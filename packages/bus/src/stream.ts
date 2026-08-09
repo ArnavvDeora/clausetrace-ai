@@ -1,5 +1,13 @@
-import Redis from 'ioredis';
+// Named import, not default: under NodeNext, ioredis' CJS default resolves to a
+// namespace, which TypeScript refuses to use as a type or constructor.
+import { Redis } from 'ioredis';
 import type { TranscriptSegment } from '@clausetrace/shared';
+
+/**
+ * Re-exported so consumers can type a client without depending on ioredis
+ * directly — the bus owns that dependency.
+ */
+export type RedisClient = Redis;
 
 const RETENTION_MS = 24 * 60 * 60 * 1000;
 
