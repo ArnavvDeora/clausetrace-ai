@@ -71,15 +71,25 @@ export async function ensureGroup(redis: Redis, incidentId: string, group: strin
   }
 }
 
+/**
+ * `shouldContinue` is checked on every iteration, including the ones where the
+ * blocking read returns nothing. Without it a caller could never stop an idle
+ * consumer: a flag checked only in the `for await` body is unreachable while the
+ * generator is looping on empty reads and yielding nothing. Stop latency is
+ * bounded by `blockMs`.
+ */
 export async function* consumeGroup(
   redis: Redis,
   incidentId: string,
   group: string,
   consumer: string,
   blockMs: number,
+  shouldContinue: () => boolean = () => true,
 ): AsyncIterable<StreamEntry> {
   const key = streamKey(incidentId);
   for (;;) {
+    if (!shouldContinue()) return;
+
     const res = (await redis.xreadgroup(
       'GROUP',
       group,
@@ -95,7 +105,10 @@ export async function* consumeGroup(
 
     if (res === null) continue;
     for (const [, raw] of res) {
-      for (const entry of toEntries(raw)) yield entry;
+      for (const entry of toEntries(raw)) {
+        yield entry;
+        if (!shouldContinue()) return;
+      }
     }
   }
 }
