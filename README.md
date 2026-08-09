@@ -1,0 +1,55 @@
+# ClauseTrace AI
+
+Real-time incident War Room copilot. Ingests live audio from an incident call, transcribes it, extracts technical entities, retrieves similar past incidents from a cross-incident memory store, streams everything to a dashboard, and on closure generates a structured post-mortem that becomes retrievable memory for the next incident.
+
+> **Status:** design and planning complete; implementation not yet started. Phase 1 is tracked in [issues #1–#12](https://github.com/ArnavvDeora/clausetrace-ai/milestone/1).
+
+## Documents
+
+| Document | What it is |
+|---|---|
+| [Design specification](docs/superpowers/specs/2026-08-09-clausetrace-design.md) | **Authoritative.** Architecture, DDL, retrieval algorithm, data flow, security, evaluation methodology, 12-week delivery plan, decision log. |
+| [Backend PRD v2](docs/prd/backend-prd-v2.md) | Product requirements for the pipeline and API. |
+| [Frontend PRD v2](docs/prd/frontend-prd-v2.md) | Product requirements for the dashboard. |
+| [Phase 1 plan](docs/superpowers/plans/2026-08-09-phase1-walking-skeleton.md) | 12 TDD tasks building the deployed walking skeleton. |
+
+Where the PRDs and the design spec disagree, the design spec wins.
+
+## Architecture
+
+Two Node/TypeScript processes. `ingest-worker` is stateful and holds live audio connections; `api` is stateless and horizontally scalable. A durable Redis Stream sits between them, which is what makes reconnect replay and zero-loss documentation possible.
+
+```
+Discord voice / WAV replay
+        │  per-speaker PCM
+        ▼
+   ingest-worker ──▶ Redis Stream ──▶ api ──▶ Socket.io ──▶ dashboard
+                     (durable,          │
+                      replayable)       ▼
+                              Postgres + pgvector
+                              Groq (NER, post-mortem)
+```
+
+**Stack:** TypeScript · Node 20 · pnpm workspaces · Express · Socket.io · Redis Streams · Supabase Postgres + pgvector · Deepgram (ASR) · Groq (LLM) · local ONNX embeddings · React + Vite + Tailwind + Zustand · Fly.io + Vercel.
+
+Every external provider sits behind an interface with a working local implementation — `WavReplaySource`, `FasterWhisperTranscriber`, `OllamaProvider` — so the system runs end-to-end with no incident content leaving the deployment.
+
+## Phase 1 — The Spine
+
+A deployed end-to-end loop before any real ML lands: a WAV file replays through the worker, produces transcript segments, flows through the stream, is persisted idempotently, and renders live in a browser — with `seq`-based reconnect replay verified by Playwright.
+
+The ordering principle is deliberate: **the thinnest end-to-end loop is deployed in week 1 and never allowed to break.** Every later phase thickens a module inside a spine that already works.
+
+Subsequent phases (real ingestion, memory, NLP, closure, evaluation, study) are listed at the end of the Phase 1 plan.
+
+## Development
+
+```bash
+pnpm install
+pnpm db:up      # Postgres (pgvector) + Redis via Docker
+pnpm test
+```
+
+## Team
+
+Aditi Kapil · Arnav Deora · Naman Sangar · Kumar Kashish · Hardik Kumar
