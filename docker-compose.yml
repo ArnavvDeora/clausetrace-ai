@@ -1,0 +1,13 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: clausetrace_test
+    # Published on 5433/6380 rather than the defaults: this machine already has a
+    # native Postgres bound to 5432, which wins for localhost and rejects the
+    # container credentials. CI sets DATABASE_URL/REDIS_URL explicitly and is unaffected.
+    ports: ['5433:5432']
+  redis:
+    image: redis:7-alpine
+    ports: ['6380:6379']

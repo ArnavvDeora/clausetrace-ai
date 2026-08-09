@@ -1,0 +1,8 @@
+[
+  { "atMs": 800,   "externalId": "s1", "speaker": "Priya", "text": "okay checkout is down",                                   "isFinal": false },
+  { "atMs": 1600,  "externalId": "s1", "speaker": "Priya", "text": "okay checkout is down, payment-svc is throwing ERR_5011", "isFinal": true  },
+  { "atMs": 4200,  "externalId": "s2", "speaker": "Dev",   "text": "timeouts started right after the 14:10 deploy",           "isFinal": true  },
+  { "atMs": 7000,  "externalId": "s3", "speaker": "Arun",  "text": "pg-primary connections are pinned at max",                "isFinal": true  },
+  { "atMs": 9500,  "externalId": "s4", "speaker": "Priya", "text": "db/pool.ts changed in that deploy",                       "isFinal": true  },
+  { "atMs": 12000, "externalId": "s5", "speaker": "Dev",   "text": "so /v2/charge is timing out on the pool",                 "isFinal": true  }
+]
