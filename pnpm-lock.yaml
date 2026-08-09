@@ -46,6 +46,15 @@ importers:
         specifier: 7.0.0
         version: 7.0.0
 
+  apps/ingest-worker:
+    dependencies:
+      '@clausetrace/bus':
+        specifier: workspace:*
+        version: link:../../packages/bus
+      '@clausetrace/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+
   packages/bus:
     dependencies:
       '@clausetrace/shared':
