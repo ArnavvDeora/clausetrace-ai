@@ -1,0 +1,62 @@
+import { test, expect } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+
+const ROOT = resolve(import.meta.dirname, '..');
+const API_URL = process.env.API_URL ?? 'http://localhost:8080';
+
+/** Shared across both tests — test 2 reloads the page seeded by test 1. */
+let incidentId = '';
+
+test.describe.serial('walking skeleton', () => {
+  test('a replayed WAV appears as live transcript in the browser', async ({ page }) => {
+    incidentId = execFileSync(process.execPath, ['scripts/seed-demo-incident.mjs'], {
+      encoding: 'utf8',
+      cwd: ROOT,
+    })
+      .trim()
+      .split('\n')
+      .pop()!
+      .trim();
+
+    await page.goto(`/?incident=${incidentId}`);
+    await expect(page.getByTestId('connection-status')).toHaveText('live');
+    await expect(page.getByText(/no transcript yet/i)).toBeVisible();
+
+    // The browser's incident:resync already started the API consumer; this is belt
+    // and braces for a headless run where no client has subscribed yet.
+    await fetch(`${API_URL}/api/incidents/${incidentId}/consume`, { method: 'POST' });
+
+    // Run the built worker directly rather than via `pnpm --filter`, which would
+    // set cwd to the package dir and break relative fixture paths. Paths are
+    // absolute so the worker's own cwd is irrelevant.
+    execFileSync(process.execPath, ['apps/ingest-worker/dist/index.js'], {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        INCIDENT_ID: incidentId,
+        REPLAY_WAV: resolve(ROOT, 'fixtures/incident-checkout.wav'),
+        REPLAY_SCRIPT: resolve(ROOT, 'fixtures/incident-checkout.script.json'),
+      },
+    });
+
+    await expect(
+      page.getByText('okay checkout is down, payment-svc is throwing ERR_5011'),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText('pg-primary connections are pinned at max')).toBeVisible({
+      timeout: 30_000,
+    });
+  });
+
+  test('a reload replays history without duplicating segments', async ({ page }) => {
+    await page.goto(`/?incident=${incidentId}`);
+    await expect(page.getByTestId('connection-status')).toHaveText('live');
+    await expect(page.getByText('pg-primary connections are pinned at max')).toBeVisible({
+      timeout: 30_000,
+    });
+
+    const texts = await page.getByTestId('segment-text').allTextContents();
+    expect(texts.length).toBeGreaterThan(0);
+    expect(new Set(texts).size).toBe(texts.length);
+  });
+});
