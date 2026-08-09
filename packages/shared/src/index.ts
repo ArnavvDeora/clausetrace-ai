@@ -1,2 +1,4 @@
 export * from './events.js';
 export * from './audio.js';
+export * from './async-queue.js';
+export * from './pcm.js';
