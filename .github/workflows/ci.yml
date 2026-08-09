@@ -27,8 +27,9 @@ jobs:
       REDIS_URL: redis://localhost:6379
     steps:
       - uses: actions/checkout@v4
+      # No `version` input: it would conflict with the "packageManager" field
+      # in package.json (ERR: Multiple versions of pnpm specified).
       - uses: pnpm/action-setup@v4
-        with: { version: 9 }
       - uses: actions/setup-node@v4
         with: { node-version: 20, cache: pnpm }
       - run: pnpm install --frozen-lockfile=false
@@ -63,8 +64,9 @@ jobs:
       WEB_URL: http://localhost:5173
     steps:
       - uses: actions/checkout@v4
+      # No `version` input: it would conflict with the "packageManager" field
+      # in package.json (ERR: Multiple versions of pnpm specified).
       - uses: pnpm/action-setup@v4
-        with: { version: 9 }
       - uses: actions/setup-node@v4
         with: { node-version: 20, cache: pnpm }
       - run: pnpm install --frozen-lockfile=false
