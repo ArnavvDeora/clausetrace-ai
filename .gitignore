@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+.env
+.env.*
+!.env.example
+
+# Superpowers brainstorming companion (mockups + session state)
+.superpowers/
+
+# Local model caches
+.models/
+*.onnx
+
+# Eval outputs are committed; scratch is not
+eval/scratch/
