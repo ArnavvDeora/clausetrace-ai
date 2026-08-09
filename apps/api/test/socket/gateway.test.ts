@@ -59,17 +59,22 @@ describe('gateway', () => {
     await once(sub, 'connect');
     await once(other, 'connect');
 
-    sub.emit('incident:subscribe', { incidentId });
-    other.emit('incident:subscribe', { incidentId: '3f8a1c2e-0000-4000-8000-0000000000ff' });
-    await new Promise((r) => setTimeout(r, 150));
-
     const received: TranscriptSegmentEvent[] = [];
     const otherReceived: TranscriptSegmentEvent[] = [];
     sub.on('transcript:segment', (e) => received.push(e));
     other.on('transcript:segment', (e) => otherReceived.push(e));
 
+    // Wait for the server's join acknowledgement rather than a fixed timer —
+    // a sleep here loses under parallel test load and makes the suite flaky.
+    const subAck = once(sub, 'incident:subscribed');
+    const otherAck = once(other, 'incident:subscribed');
+    sub.emit('incident:subscribe', { incidentId });
+    other.emit('incident:subscribe', { incidentId: '3f8a1c2e-0000-4000-8000-0000000000ff' });
+    await Promise.all([subAck, otherAck]);
+
+    const delivered = once<TranscriptSegmentEvent>(sub, 'transcript:segment');
     gateway.broadcast(event('g1', '100-0'));
-    await new Promise((r) => setTimeout(r, 200));
+    await delivered;
 
     expect(received.map((e) => e.segmentId)).toEqual(['g1']);
     expect(otherReceived).toHaveLength(0);

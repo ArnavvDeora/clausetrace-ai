@@ -31,8 +31,13 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
         socket.emit('incident:error', { error: 'invalid_subscribe' });
         return;
       }
-      void socket.join(parsed.data.incidentId);
-      deps.onSubscribe?.(parsed.data.incidentId);
+      void (async () => {
+        await socket.join(parsed.data.incidentId);
+        deps.onSubscribe?.(parsed.data.incidentId);
+        // Acknowledge, so a client knows when it is actually in the room.
+        // Without this, callers can only guess with a timer.
+        socket.emit('incident:subscribed', { incidentId: parsed.data.incidentId });
+      })();
     });
 
     socket.on('incident:resync', (payload: unknown) => {

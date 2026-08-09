@@ -6,6 +6,10 @@ primary_region = "sin"
 
 [processes]
   api = "node apps/api/dist/index.js"
+  # No `worker` process group yet. In Phase 1 the ingest worker is a one-shot
+  # replay job that exits when the WAV ends — Fly would treat that as a crash and
+  # restart it forever. It becomes a long-lived process group in Phase 2, when
+  # DiscordVoiceSource holds an open voice connection.
 
 [http_service]
   internal_port = 8080
