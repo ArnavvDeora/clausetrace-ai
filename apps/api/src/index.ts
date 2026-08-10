@@ -1,5 +1,5 @@
 import { createServer as createHttpServer } from 'node:http';
-import { createRedis } from '@clausetrace/bus';
+import { createRedis, publishControl } from '@clausetrace/bus';
 import { createServer } from './server.js';
 import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
@@ -13,6 +13,7 @@ await runMigrations(pool);
 // A consumer starts on demand — when a client subscribes to an incident, or via
 // POST /api/incidents/:id/consume. The Map makes both paths idempotent.
 const consumers = new Map<string, ConsumerHandle>();
+const controlRedis = createRedis();
 let gateway: Gateway;
 
 function consume(incidentId: string): void {
@@ -31,7 +32,23 @@ function consume(incidentId: string): void {
   console.log(JSON.stringify({ msg: 'consumer started', incidentId }));
 }
 
-const httpServer = createHttpServer(createServer({ pool, onConsume: consume }));
+const httpServer = createHttpServer(
+  createServer({
+    pool,
+    onConsume: consume,
+    onIncidentOpened: (incidentId, channelId) => {
+      consume(incidentId);
+      void publishControl(controlRedis, { type: 'join', incidentId, channelId }).catch(
+        (err: unknown) => console.error(JSON.stringify({ msg: 'join publish failed' }), err),
+      );
+    },
+    onIncidentClosed: (incidentId, channelId) => {
+      void publishControl(controlRedis, { type: 'leave', incidentId, channelId }).catch(
+        (err: unknown) => console.error(JSON.stringify({ msg: 'leave publish failed' }), err),
+      );
+    },
+  }),
+);
 gateway = attachGateway(httpServer, { pool, onSubscribe: consume });
 
 httpServer.listen(port, () => {

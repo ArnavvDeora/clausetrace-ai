@@ -1,24 +1,79 @@
 import { createRedis } from '@clausetrace/bus';
-import { WavReplaySource } from './sources/wav-replay.js';
-import { StubTranscriber, loadScript } from './transcribers/stub.js';
+import { startControlLoop } from './control.js';
+import { makeSource, makeTranscriber } from './factory.js';
 import { runIngest } from './pipeline.js';
+import { DiscordClient } from './discord/client.js';
 
-const incidentId = process.env.INCIDENT_ID;
-const wavPath = process.env.REPLAY_WAV;
-const scriptPath = process.env.REPLAY_SCRIPT;
+const env = process.env;
+const useDiscord = (env.AUDIO_SOURCE ?? 'wav') === 'discord';
 
-if (!incidentId || !wavPath || !scriptPath) {
-  console.error('INCIDENT_ID, REPLAY_WAV and REPLAY_SCRIPT are required');
-  process.exit(1);
+const discord =
+  useDiscord && env.DISCORD_BOT_TOKEN && env.DISCORD_GUILD_ID
+    ? new DiscordClient({ token: env.DISCORD_BOT_TOKEN, guildId: env.DISCORD_GUILD_ID })
+    : undefined;
+
+if (discord) await discord.connect();
+
+const active = new Set<string>();
+
+async function startCapture(incidentId: string, channelId: string | null): Promise<void> {
+  if (active.has(incidentId)) return;
+  active.add(incidentId);
+
+  const source = makeSource({ env, incidentId, channelId, discord });
+  const transcriber = await makeTranscriber(env);
+  const redis = createRedis();
+
+  void runIngest({ source, transcriber, redis, incidentId })
+    .then((published) =>
+      console.log(JSON.stringify({ msg: 'capture finished', incidentId, published })),
+    )
+    .catch((err: unknown) =>
+      console.error(JSON.stringify({ msg: 'capture failed', incidentId }), err),
+    )
+    .finally(() => {
+      active.delete(incidentId);
+      void redis.quit();
+    });
 }
 
-const redis = createRedis();
-const published = await runIngest({
-  source: new WavReplaySource({ filePath: wavPath, speaker: null, realtime: true }),
-  transcriber: new StubTranscriber(await loadScript(scriptPath)),
-  redis,
-  incidentId,
+async function stopCapture(incidentId: string): Promise<void> {
+  active.delete(incidentId);
+  // Leaving the voice channel ends the speaker streams, which ends runIngest.
+  if (discord) await discord.leave();
+}
+
+/**
+ * One-shot mode: replay a finite source for a single incident, then exit.
+ * This is how the e2e drives the worker, and it must NOT start the control
+ * loop — a daemon that never exits would hang any caller that waits on the
+ * process (which is exactly what a naive rewrite here broke).
+ */
+if (env.INCIDENT_ID && !useDiscord) {
+  const source = makeSource({ env, incidentId: env.INCIDENT_ID, channelId: null, discord });
+  const transcriber = await makeTranscriber(env);
+  const redis = createRedis();
+  const published = await runIngest({ source, transcriber, redis, incidentId: env.INCIDENT_ID });
+  console.log(
+    JSON.stringify({ msg: 'ingest complete', incidentId: env.INCIDENT_ID, published }),
+  );
+  await redis.quit();
+  process.exit(0);
+}
+
+// Daemon mode: stay alive and capture whatever the API tells us to.
+const loop = startControlLoop({
+  redis: createRedis(),
+  group: 'ingest',
+  consumer: `worker-${process.pid}`,
+  announcer: discord,
+  startCapture,
+  stopCapture,
 });
 
-console.log(JSON.stringify({ msg: 'ingest complete', incidentId, published }));
-await redis.quit();
+console.log(JSON.stringify({ msg: 'ingest worker ready', source: env.AUDIO_SOURCE ?? 'wav' }));
+
+process.on('SIGTERM', () => {
+  loop.stop();
+  void discord?.destroy();
+});
