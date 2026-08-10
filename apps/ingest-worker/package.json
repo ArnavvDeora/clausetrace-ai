@@ -9,6 +9,11 @@
   },
   "dependencies": {
     "@clausetrace/shared": "workspace:*",
-    "@clausetrace/bus": "workspace:*"
+    "@clausetrace/bus": "workspace:*",
+    "ws": "8.18.0",
+    "zod": "3.23.8"
+  },
+  "devDependencies": {
+    "@types/ws": "8.5.12"
   }
 }

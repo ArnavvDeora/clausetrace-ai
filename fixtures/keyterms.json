@@ -1,0 +1,10 @@
+[
+  "kubectl", "pgbouncer", "nginx", "systemd", "journalctl", "grafana",
+  "prometheus", "opentelemetry", "postgres", "pg-primary", "pg-replica",
+  "redis", "kafka", "envoy", "istio", "helm", "terraform",
+  "payment-svc", "auth-service", "api-gateway", "checkout-svc", "notify-svc",
+  "ERR_5011", "SQLSTATE", "ECONNREFUSED", "ETIMEDOUT", "OOMKilled",
+  "CrashLoopBackOff", "ImagePullBackOff", "502", "503", "504",
+  "connection pool", "circuit breaker", "backpressure", "rollback",
+  "canary", "blue-green", "feature flag", "rate limit", "cold start"
+]
