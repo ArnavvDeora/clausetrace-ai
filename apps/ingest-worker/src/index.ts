@@ -3,9 +3,11 @@ import { startControlLoop } from './control.js';
 import { makeSource, makeTranscriber } from './factory.js';
 import { runIngest } from './pipeline.js';
 import { DiscordClient } from './discord/client.js';
+import { reportConsent } from './consent.js';
 
 const env = process.env;
 const useDiscord = (env.AUDIO_SOURCE ?? 'wav') === 'discord';
+const apiUrl = env.API_URL ?? 'http://localhost:8080';
 
 const discord =
   useDiscord && env.DISCORD_BOT_TOKEN && env.DISCORD_GUILD_ID
@@ -67,6 +69,7 @@ const loop = startControlLoop({
   group: 'ingest',
   consumer: `worker-${process.pid}`,
   announcer: discord,
+  onConsent: (incidentId, messageId) => reportConsent(apiUrl, incidentId, messageId),
   startCapture,
   stopCapture,
 });

@@ -2,7 +2,7 @@
 
 Real-time incident War Room copilot. Ingests live audio from an incident call, transcribes it, extracts technical entities, retrieves similar past incidents from a cross-incident memory store, streams everything to a dashboard, and on closure generates a structured post-mortem that becomes retrievable memory for the next incident.
 
-> **Status:** design and planning complete; implementation not yet started. Phase 1 is tracked in [issues #1–#12](https://github.com/ArnavvDeora/clausetrace-ai/milestone/1).
+> **Status:** Phase 1 (walking skeleton, [PR #13](https://github.com/ArnavvDeora/clausetrace-ai/pull/13)) and Phase 2 (real ingestion — Discord voice plus Deepgram streaming ASR, [PR #26](https://github.com/ArnavvDeora/clausetrace-ai/pull/26)) are merged and green in CI. Phase 3 — cross-incident memory and retrieval — is next. The Fly.io deployment is stale and needs a redeploy.
 
 ## Documents
 
@@ -12,6 +12,7 @@ Real-time incident War Room copilot. Ingests live audio from an incident call, t
 | [Backend PRD v2](docs/prd/backend-prd-v2.md) | Product requirements for the pipeline and API. |
 | [Frontend PRD v2](docs/prd/frontend-prd-v2.md) | Product requirements for the dashboard. |
 | [Phase 1 plan](docs/superpowers/plans/2026-08-09-phase1-walking-skeleton.md) | 12 TDD tasks building the deployed walking skeleton. |
+| [Phase 2 plan](docs/superpowers/plans/2026-08-10-phase2-real-ingestion.md) | 12 TDD tasks replacing the WAV replay and stub ASR with Discord voice and Deepgram. |
 
 Where the PRDs and the design spec disagree, the design spec wins.
 

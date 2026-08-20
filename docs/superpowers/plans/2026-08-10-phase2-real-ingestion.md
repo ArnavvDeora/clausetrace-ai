@@ -63,7 +63,7 @@ Merging N per-speaker transcriber connections into one output iterable needs a q
 - Consumes: nothing.
 - Produces: `class AsyncQueue<T>` with `push(value: T): void`, `close(): void`, `fail(err: unknown): void`, and `[Symbol.asyncIterator](): AsyncIterator<T>`, exported from `@clausetrace/shared`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `packages/shared/test/async-queue.test.ts`:
 ```ts
@@ -129,12 +129,12 @@ describe('AsyncQueue', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pnpm vitest run packages/shared/test/async-queue.test.ts`
 Expected: FAIL — `Cannot find module '../src/async-queue.js'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `packages/shared/src/async-queue.ts`:
 ```ts
@@ -189,19 +189,19 @@ export class AsyncQueue<T> implements AsyncIterable<T> {
 }
 ```
 
-- [ ] **Step 4: Export it**
+- [x] **Step 4: Export it**
 
 Append to `packages/shared/src/index.ts`:
 ```ts
 export * from './async-queue.js';
 ```
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `pnpm vitest run packages/shared`
 Expected: PASS — 12 tests (6 existing event tests + 6 new)
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add packages/shared
@@ -227,7 +227,7 @@ Discord delivers 48 kHz 16-bit **stereo**; the pipeline requires 16 kHz 16-bit *
   - `discordPcmToPipelinePcm(stereo48: Buffer): Buffer` — the two composed
   - `const DISCORD_SAMPLE_RATE = 48_000`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `packages/shared/test/pcm.test.ts`:
 ```ts
@@ -299,12 +299,12 @@ describe('discordPcmToPipelinePcm', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pnpm vitest run packages/shared/test/pcm.test.ts`
 Expected: FAIL — `Cannot find module '../src/pcm.js'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `packages/shared/src/pcm.ts`:
 ```ts
@@ -342,19 +342,19 @@ export function discordPcmToPipelinePcm(stereo48: Buffer): Buffer {
 }
 ```
 
-- [ ] **Step 4: Export it**
+- [x] **Step 4: Export it**
 
 Append to `packages/shared/src/index.ts`:
 ```ts
 export * from './pcm.js';
 ```
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `pnpm vitest run packages/shared`
 Expected: PASS — 23 tests
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add packages/shared
@@ -375,7 +375,7 @@ Streaming every silent frame to Deepgram wastes quota and adds nothing. A simple
 - Consumes: nothing.
 - Produces: `rms(pcm: Buffer): number`, and `createVadGate(opts?: { thresholdRms?: number; hangoverMs?: number }): (chunk: Buffer, chunkMs: number) => boolean` — returns `true` when the chunk should be forwarded. Defaults: `thresholdRms: 500`, `hangoverMs: 600`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `apps/ingest-worker/test/vad.test.ts`:
 ```ts
@@ -445,12 +445,12 @@ describe('createVadGate', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/ingest-worker/test/vad.test.ts`
 Expected: FAIL — `Cannot find module '../src/audio/vad.js'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `apps/ingest-worker/src/audio/vad.ts`:
 ```ts
@@ -496,12 +496,12 @@ export function createVadGate(opts: VadOptions = {}): (chunk: Buffer, chunkMs: n
 }
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/ingest-worker/test/vad.test.ts`
 Expected: PASS — 10 tests
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/ingest-worker
@@ -526,7 +526,7 @@ The fake server is the reason this phase needs no credentials. It speaks Deepgra
   - `startFakeDeepgram(): Promise<FakeDeepgram>` from the test fake, where
     `interface FakeDeepgram { url: string; sockets: number; receivedBytes(): number; lastQuery(): URLSearchParams; lastAuthHeader(): string | undefined; emitTranscript(o: { transcript: string; isFinal: boolean; speechFinal?: boolean }): void; close(): Promise<void> }`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `apps/ingest-worker/test/deepgram-protocol.test.ts`:
 ```ts
@@ -577,12 +577,12 @@ describe('parseDeepgramMessage', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/ingest-worker/test/deepgram-protocol.test.ts`
 Expected: FAIL — `Cannot find module '../src/transcribers/deepgram-protocol.js'`
 
-- [ ] **Step 3: Add dependencies**
+- [x] **Step 3: Add dependencies**
 
 ```bash
 cd apps/ingest-worker
@@ -592,7 +592,7 @@ cd ../..
 pnpm install
 ```
 
-- [ ] **Step 4: Write the protocol module**
+- [x] **Step 4: Write the protocol module**
 
 `apps/ingest-worker/src/transcribers/deepgram-protocol.ts`:
 ```ts
@@ -629,7 +629,7 @@ export function parseDeepgramMessage(raw: string): DeepgramResults | null {
 
 Add `zod` to `apps/ingest-worker/package.json` dependencies (`"zod": "3.23.8"`) and run `pnpm install`.
 
-- [ ] **Step 5: Write the fake server**
+- [x] **Step 5: Write the fake server**
 
 `apps/ingest-worker/test/fakes/deepgram-server.ts`:
 ```ts
@@ -692,12 +692,12 @@ export async function startFakeDeepgram(): Promise<FakeDeepgram> {
 }
 ```
 
-- [ ] **Step 6: Run the tests to verify they pass**
+- [x] **Step 6: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/ingest-worker/test/deepgram-protocol.test.ts`
 Expected: PASS — 5 tests
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add apps/ingest-worker
@@ -719,7 +719,7 @@ Deepgram accepts vocabulary boosts that materially improve recognition of servic
 - Consumes: nothing.
 - Produces: `loadKeyterms(path?: string): Promise<string[]>` and `keytermParams(terms: string[]): string[]` — the latter returns repeated `keyterm=<value>` query pairs, capped at 100 terms.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `apps/ingest-worker/test/keyterms.test.ts`:
 ```ts
@@ -771,12 +771,12 @@ describe('keytermParams', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/ingest-worker/test/keyterms.test.ts`
 Expected: FAIL — `Cannot find module '../src/transcribers/keyterms.js'`
 
-- [ ] **Step 3: Write the fixture**
+- [x] **Step 3: Write the fixture**
 
 `fixtures/keyterms.json`:
 ```json
@@ -792,7 +792,7 @@ Expected: FAIL — `Cannot find module '../src/transcribers/keyterms.js'`
 ]
 ```
 
-- [ ] **Step 4: Write the implementation**
+- [x] **Step 4: Write the implementation**
 
 `apps/ingest-worker/src/transcribers/keyterms.ts`:
 ```ts
@@ -822,12 +822,12 @@ export function keytermParams(terms: string[]): string[] {
 }
 ```
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/ingest-worker/test/keyterms.test.ts`
 Expected: PASS — 7 tests
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add apps/ingest-worker fixtures/keyterms.json
@@ -847,7 +847,7 @@ git commit -m "feat: technical keyterm dictionary for ASR boosting"
 - Produces: `class DeepgramTranscriber implements AudioTranscriber`, constructed as
   `new DeepgramTranscriber({ apiKey: string; baseUrl?: string; keyterms?: string[]; model?: string })`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `apps/ingest-worker/test/deepgram.test.ts`:
 ```ts
@@ -1008,12 +1008,12 @@ describe('DeepgramTranscriber', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/ingest-worker/test/deepgram.test.ts`
 Expected: FAIL — `Cannot find module '../src/transcribers/deepgram.js'`
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 `apps/ingest-worker/src/transcribers/deepgram.ts`:
 ```ts
@@ -1145,12 +1145,12 @@ export class DeepgramTranscriber implements AudioTranscriber {
 }
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/ingest-worker/test/deepgram.test.ts`
 Expected: PASS — 8 tests
 
-- [ ] **Step 5: Run the full suite and commit**
+- [x] **Step 5: Run the full suite and commit**
 
 ```bash
 pnpm -r build && pnpm test
@@ -1176,7 +1176,7 @@ The Discord client is isolated behind two narrow ports so the source is testable
   - From `ports.ts`: `interface SpeakerAudio { userId: string; displayName: string; pcm: AsyncIterable<Buffer> }`, `interface VoiceReceiverPort { join(channelId: string): Promise<void>; leave(): Promise<void>; speakers(): AsyncIterable<SpeakerAudio> }`, `interface AnnouncerPort { announce(channelId: string, text: string): Promise<string> }`
   - From `discord-voice.ts`: `class DiscordVoiceSource implements AudioSource`, constructed as `new DiscordVoiceSource({ receiver: VoiceReceiverPort; channelId: string; vad?: boolean })`; and `const CONSENT_TEXT = '🔴 ClauseTrace is recording and transcribing this channel.'`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `apps/ingest-worker/test/discord-voice.test.ts`:
 ```ts
@@ -1270,7 +1270,7 @@ describe('DiscordVoiceSource', () => {
 });
 ```
 
-- [ ] **Step 2: Write the fakes**
+- [x] **Step 2: Write the fakes**
 
 `apps/ingest-worker/test/fakes/discord.ts`:
 ```ts
@@ -1335,12 +1335,12 @@ export class FakeAnnouncer implements AnnouncerPort {
 }
 ```
 
-- [ ] **Step 3: Run the test to verify it fails**
+- [x] **Step 3: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/ingest-worker/test/discord-voice.test.ts`
 Expected: FAIL — `Cannot find module '../../src/discord/ports.js'`
 
-- [ ] **Step 4: Write the ports**
+- [x] **Step 4: Write the ports**
 
 `apps/ingest-worker/src/discord/ports.ts`:
 ```ts
@@ -1364,7 +1364,7 @@ export interface AnnouncerPort {
 }
 ```
 
-- [ ] **Step 5: Write the source**
+- [x] **Step 5: Write the source**
 
 `apps/ingest-worker/src/sources/discord-voice.ts`:
 ```ts
@@ -1441,12 +1441,12 @@ export class DiscordVoiceSource implements AudioSource {
 }
 ```
 
-- [ ] **Step 6: Run the tests to verify they pass**
+- [x] **Step 6: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/ingest-worker/test/discord-voice.test.ts`
 Expected: PASS — 6 tests
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add apps/ingest-worker
@@ -1474,14 +1474,14 @@ The bot needs to know which voice channel to join, and closing an incident must 
   - `closeIncident(pool, incidentId): Promise<{ mttrSeconds: number } | null>` — sets `state='RESOLVED'`, `closed_at=now()`, computes `mttr_seconds`; returns `null` if the incident does not exist or is already closed
   - `POST /api/incidents/:id/close` → `200 { id, state: 'RESOLVED', mttrSeconds }`, or `404 { error: 'not_found' }`, or `409 { error: 'already_closed' }`
 
-- [ ] **Step 1: Write the migration**
+- [x] **Step 1: Write the migration**
 
 `db/migrations/002_ingestion.sql`:
 ```sql
 alter table incidents add column if not exists channel_id text;
 ```
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 `apps/api/test/db/incidents.test.ts`:
 ```ts
@@ -1605,12 +1605,12 @@ describe('POST /api/incidents/:id/close', () => {
 });
 ```
 
-- [ ] **Step 3: Run the tests to verify they fail**
+- [x] **Step 3: Run the tests to verify they fail**
 
 Run: `pnpm vitest run apps/api/test/db/incidents.test.ts apps/api/test/close-endpoint.test.ts`
 Expected: FAIL — `setConsentMessageId` and `closeIncident` are not exported
 
-- [ ] **Step 4: Extend the incidents repository**
+- [x] **Step 4: Extend the incidents repository**
 
 Replace the body of `apps/api/src/db/incidents.ts` with:
 ```ts
@@ -1701,7 +1701,7 @@ export async function closeIncident(
 }
 ```
 
-- [ ] **Step 5: Extend the server**
+- [x] **Step 5: Extend the server**
 
 In `apps/api/src/server.ts`, change the import line to:
 ```ts
@@ -1762,12 +1762,12 @@ In the `POST /api/incidents` handler, replace the `.then(...)` with:
         .catch(() => res.status(500).json({ error: 'create_failed' }));
 ```
 
-- [ ] **Step 6: Run the tests to verify they pass**
+- [x] **Step 6: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/api`
 Expected: PASS — all API tests, including 8 new
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add db apps/api
@@ -1789,7 +1789,7 @@ The API and the ingest worker are separate processes, so "start capturing this i
 - Consumes: `createRedis`, `RedisClient` from the bus.
 - Produces: `const CONTROL_STREAM = 'control:ingest'`, `ControlCommandSchema` (Zod) with `type ControlCommand = { type: 'join' | 'leave'; incidentId: string; channelId: string | null }`, `publishControl(redis, cmd): Promise<string>`, and `consumeControl(redis, group, consumer, blockMs, shouldContinue?): AsyncIterable<{ seq: string; command: ControlCommand }>`, plus `ensureControlGroup(redis, group)` and `ackControl(redis, group, seq)`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `packages/bus/test/control.test.ts`:
 ```ts
@@ -1861,12 +1861,12 @@ describe('control stream', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pnpm vitest run packages/bus/test/control.test.ts`
 Expected: FAIL — `CONTROL_STREAM` is not exported
 
-- [ ] **Step 3: Write the implementation**
+- [x] **Step 3: Write the implementation**
 
 Add `zod` to `packages/bus/package.json` dependencies (`"zod": "3.23.8"`), run `pnpm install`, then create `packages/bus/src/control.ts`:
 ```ts
@@ -1946,12 +1946,12 @@ Append to `packages/bus/src/index.ts`:
 export * from './control.js';
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `pnpm vitest run packages/bus`
 Expected: PASS — 8 tests
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add packages/bus
@@ -1974,7 +1974,7 @@ git commit -m "feat: redis control stream for incident lifecycle commands"
   - `makeTranscriber(env?: NodeJS.ProcessEnv): Promise<AudioTranscriber>` and `makeSource(opts: { env?: NodeJS.ProcessEnv; incidentId: string; channelId: string | null; discord?: DiscordClient }): AudioSource` from `factory.ts`
   - Env contract: `ASR_PROVIDER=deepgram|stub` (default `stub`), `AUDIO_SOURCE=discord|wav` (default `wav`)
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `apps/ingest-worker/test/factory.test.ts`:
 ```ts
@@ -2030,12 +2030,12 @@ describe('makeSource', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/ingest-worker/test/factory.test.ts`
 Expected: FAIL — `Cannot find module '../src/factory.js'`
 
-- [ ] **Step 3: Add Discord dependencies**
+- [x] **Step 3: Add Discord dependencies**
 
 ```bash
 cd apps/ingest-worker
@@ -2044,7 +2044,7 @@ cd ../..
 pnpm install
 ```
 
-- [ ] **Step 4: Write the real Discord client**
+- [x] **Step 4: Write the real Discord client**
 
 `apps/ingest-worker/src/discord/client.ts`:
 ```ts
@@ -2156,7 +2156,7 @@ export class DiscordClient implements VoiceReceiverPort, AnnouncerPort {
 }
 ```
 
-- [ ] **Step 5: Write the factory**
+- [x] **Step 5: Write the factory**
 
 `apps/ingest-worker/src/factory.ts`:
 ```ts
@@ -2221,12 +2221,12 @@ export function makeSource(opts: MakeSourceOptions): AudioSource {
 }
 ```
 
-- [ ] **Step 6: Run the tests to verify they pass**
+- [x] **Step 6: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/ingest-worker/test/factory.test.ts`
 Expected: PASS — 7 tests
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add apps/ingest-worker
@@ -2248,7 +2248,7 @@ git commit -m "feat: real discord adapters and env-driven provider factory"
 - Produces: `startControlLoop(deps: ControlLoopDeps): { stop(): void; done: Promise<void> }` where
   `ControlLoopDeps = { redis: RedisClient; group: string; consumer: string; announcer?: AnnouncerPort; onConsent?: (incidentId: string, messageId: string) => Promise<void>; startCapture: (incidentId: string, channelId: string | null) => Promise<void>; stopCapture: (incidentId: string) => Promise<void>; onError?: (err: unknown) => void }`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `apps/ingest-worker/test/control-loop.test.ts`:
 ```ts
@@ -2362,12 +2362,12 @@ describe('startControlLoop', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/ingest-worker/test/control-loop.test.ts`
 Expected: FAIL — `Cannot find module '../src/control.js'`
 
-- [ ] **Step 3: Write the control loop**
+- [x] **Step 3: Write the control loop**
 
 `apps/ingest-worker/src/control.ts`:
 ```ts
@@ -2441,7 +2441,7 @@ export function startControlLoop(deps: ControlLoopDeps): ControlLoopHandle {
 }
 ```
 
-- [ ] **Step 4: Wire the worker entrypoint**
+- [x] **Step 4: Wire the worker entrypoint**
 
 Replace `apps/ingest-worker/src/index.ts`:
 ```ts
@@ -2515,7 +2515,7 @@ process.on('SIGTERM', () => {
 });
 ```
 
-- [ ] **Step 5: Wire the API to publish control commands**
+- [x] **Step 5: Wire the API to publish control commands**
 
 In `apps/api/src/index.ts`, add the import:
 ```ts
@@ -2545,17 +2545,17 @@ const httpServer = createHttpServer(
 );
 ```
 
-- [ ] **Step 6: Run the full suite**
+- [x] **Step 6: Run the full suite**
 
 Run: `pnpm -r build && pnpm test`
 Expected: PASS — all suites
 
-- [ ] **Step 7: Verify the Phase 1 e2e still passes**
+- [x] **Step 7: Verify the Phase 1 e2e still passes**
 
 Run: `pnpm fixtures && pnpm --filter @clausetrace/e2e test`
 Expected: PASS — 2 tests. The walking skeleton must survive the ingestion rewrite.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add apps/ingest-worker apps/api
@@ -2577,7 +2577,7 @@ Everything above is verified without credentials. This is the one manual step th
 - Consumes: `DeepgramTranscriber`, `WavReplaySource`, `makeTranscriber`.
 - Produces: `node scripts/live-check.mjs` — exits 0 on success, non-zero with a diagnostic on failure.
 
-- [ ] **Step 1: Write the env template**
+- [x] **Step 1: Write the env template**
 
 `.env.example`:
 ```
@@ -2591,7 +2591,7 @@ DATABASE_URL=postgres://postgres:postgres@localhost:5433/clausetrace_test
 REDIS_URL=redis://localhost:6380
 ```
 
-- [ ] **Step 2: Write the live check**
+- [x] **Step 2: Write the live check**
 
 `scripts/live-check.mjs`:
 ```js
@@ -2635,7 +2635,7 @@ if (segments === 0) {
 process.exit(0);
 ```
 
-- [ ] **Step 3: Document it**
+- [x] **Step 3: Document it**
 
 Append to `README.md`:
 ```markdown
@@ -2657,12 +2657,12 @@ the bot with the **Connect** and **Speak** voice permissions plus **Send Message
 then run the worker with `AUDIO_SOURCE=discord ASR_PROVIDER=deepgram`.
 ```
 
-- [ ] **Step 4: Verify the script fails cleanly without a key**
+- [x] **Step 4: Verify the script fails cleanly without a key**
 
 Run: `DEEPGRAM_API_KEY= node scripts/live-check.mjs`
 Expected: exit code 2, message `DEEPGRAM_API_KEY is not set — nothing to check.`
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add scripts/live-check.mjs .env.example README.md
@@ -2673,13 +2673,13 @@ git commit -m "feat: credential-gated live check against real Deepgram"
 
 ## Phase 2 Definition of Done
 
-- [ ] `pnpm test` green — Phase 1's 42 tests plus roughly 60 new
-- [ ] `pnpm --filter @clausetrace/e2e test` still green (the skeleton survives the rewrite)
-- [ ] `pnpm typecheck` and `pnpm -r build` clean
-- [ ] CI green on both jobs
-- [ ] No test requires a network credential
-- [ ] `POST /api/incidents` with a `channelId` publishes a `join`; `POST /api/incidents/:id/close` publishes a `leave` and returns `mttrSeconds`
-- [ ] The consent notice is posted before capture and its message id persisted
+- [x] `pnpm test` green — Phase 1's 42 tests plus roughly 60 new
+- [x] `pnpm --filter @clausetrace/e2e test` still green (the skeleton survives the rewrite)
+- [x] `pnpm typecheck` and `pnpm -r build` clean
+- [x] CI green on both jobs
+- [x] No test requires a network credential
+- [x] `POST /api/incidents` with a `channelId` publishes a `join`; `POST /api/incidents/:id/close` publishes a `leave` and returns `mttrSeconds`
+- [x] The consent notice is posted before capture and its message id persisted — the persistence half was wired after the merge: `POST /api/incidents/:id/consent` plus `reportConsent` in the worker
 - [ ] **Deferred to the credential holder:** `node scripts/live-check.mjs` against real Deepgram, and a real Discord voice-channel capture
 
 ---

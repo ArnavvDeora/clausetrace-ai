@@ -67,7 +67,7 @@
 - Consumes: nothing (first task)
 - Produces: `TranscriptSegmentEventSchema`, `ServerEventSchema`, `EntityTypeSchema`, `IncidentStateSchema`, types `TranscriptSegmentEvent`, `ServerEvent`, `EntityType`, `IncidentState`, and interfaces `PcmChunk`, `TranscriptSegment`, `AudioSource`, `AudioTranscriber` — all exported from `@clausetrace/shared`.
 
-- [ ] **Step 1: Create workspace root files**
+- [x] **Step 1: Create workspace root files**
 
 `package.json`:
 ```json
@@ -126,7 +126,7 @@ link-workspace-packages=true
 export default ['packages/*', 'apps/api', 'apps/ingest-worker'];
 ```
 
-- [ ] **Step 2: Create the shared package manifest**
+- [x] **Step 2: Create the shared package manifest**
 
 `packages/shared/package.json`:
 ```json
@@ -156,7 +156,7 @@ export default ['packages/*', 'apps/api', 'apps/ingest-worker'];
 
 Run: `pnpm install`
 
-- [ ] **Step 3: Write the failing test**
+- [x] **Step 3: Write the failing test**
 
 `packages/shared/test/events.test.ts`:
 ```ts
@@ -204,12 +204,12 @@ describe('ServerEventSchema', () => {
 });
 ```
 
-- [ ] **Step 4: Run the test to verify it fails**
+- [x] **Step 4: Run the test to verify it fails**
 
 Run: `pnpm vitest run packages/shared`
 Expected: FAIL — `Cannot find module '../src/events.js'`
 
-- [ ] **Step 5: Write the shared source**
+- [x] **Step 5: Write the shared source**
 
 `packages/shared/src/events.ts`:
 ```ts
@@ -294,12 +294,12 @@ export * from './events.js';
 export * from './audio.js';
 ```
 
-- [ ] **Step 6: Run the tests to verify they pass**
+- [x] **Step 6: Run the tests to verify they pass**
 
 Run: `pnpm vitest run packages/shared`
 Expected: PASS — 6 tests
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add package.json pnpm-workspace.yaml tsconfig.base.json vitest.workspace.ts .npmrc packages/
@@ -322,7 +322,7 @@ Ships a live URL on day one. Everything afterwards deploys continuously.
 - Consumes: nothing from Task 1 yet.
 - Produces: `createServer(): express.Express` from `apps/api/src/server.ts` — an Express app with routes mounted but no `listen()` call, so tests can drive it directly.
 
-- [ ] **Step 1: Create the API package**
+- [x] **Step 1: Create the API package**
 
 `apps/api/package.json`:
 ```json
@@ -359,7 +359,7 @@ Ships a live URL on day one. Everything afterwards deploys continuously.
 
 Run: `pnpm install`
 
-- [ ] **Step 2: Write the failing test**
+- [x] **Step 2: Write the failing test**
 
 `apps/api/test/server.test.ts`:
 ```ts
@@ -384,12 +384,12 @@ describe('unknown routes', () => {
 });
 ```
 
-- [ ] **Step 3: Run the test to verify it fails**
+- [x] **Step 3: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/api`
 Expected: FAIL — `Cannot find module '../src/server.js'`
 
-- [ ] **Step 4: Write the server**
+- [x] **Step 4: Write the server**
 
 `apps/api/src/server.ts`:
 ```ts
@@ -421,12 +421,12 @@ createServer().listen(port, () => {
 });
 ```
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/api`
 Expected: PASS — 2 tests
 
-- [ ] **Step 6: Add the Dockerfile and Fly config**
+- [x] **Step 6: Add the Dockerfile and Fly config**
 
 `.dockerignore`:
 ```
@@ -487,7 +487,7 @@ primary_region = "sin"
 
 `auto_stop_machines = false` and `min_machines_running = 1` are deliberate — a sleeping demo is a failed demo.
 
-- [ ] **Step 7: Add CI**
+- [x] **Step 7: Add CI**
 
 `.github/workflows/ci.yml`:
 ```yaml
@@ -530,7 +530,7 @@ jobs:
       - run: pnpm test
 ```
 
-- [ ] **Step 8: Deploy and verify the live URL**
+- [x] **Step 8: Deploy and verify the live URL**
 
 ```bash
 fly launch --no-deploy --copy-config --name clausetrace
@@ -539,7 +539,7 @@ curl https://clausetrace.fly.dev/api/health
 ```
 Expected: `{"status":"ok","service":"clausetrace-api"}`
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add apps/api Dockerfile .dockerignore fly.toml .github/
@@ -564,7 +564,7 @@ git commit -m "feat: deployable api skeleton with health endpoint and CI"
   - `insertSegment(pool, s: PersistableSegment): Promise<void>` and `readSegmentsAfter(pool, incidentId, afterSeq: string | null, limit: number): Promise<PersistableSegment[]>` from `db/segments.ts`
   - `interface PersistableSegment { incidentId: string; externalId: string; speaker: string | null; text: string; isFinal: boolean; ts: string; seq: string }`
 
-- [ ] **Step 1: Add local infrastructure**
+- [x] **Step 1: Add local infrastructure**
 
 `docker-compose.yml`:
 ```yaml
@@ -582,7 +582,7 @@ services:
 
 Run: `pnpm db:up`
 
-- [ ] **Step 2: Write the migration**
+- [x] **Step 2: Write the migration**
 
 `db/migrations/001_init.sql`:
 ```sql
@@ -646,7 +646,7 @@ create policy segments_org_isolation on transcript_segments
 
 **Important and deliberate:** RLS policies are defined now so they never have to be retrofitted, but the Phase 1 API connects as the table owner, and **a table owner bypasses RLS unless `force row level security` is set**. Phase 1 therefore has policies in place but not enforced. The auth task in a later phase introduces a restricted role and adds `force`. Do not describe Phase 1 as tenant-isolated.
 
-- [ ] **Step 3: Write the failing test**
+- [x] **Step 3: Write the failing test**
 
 `apps/api/test/db/segments.test.ts`:
 ```ts
@@ -704,12 +704,12 @@ describe('readSegmentsAfter', () => {
 });
 ```
 
-- [ ] **Step 4: Run the test to verify it fails**
+- [x] **Step 4: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/api/test/db`
 Expected: FAIL — `Cannot find module '../../src/db/pool.js'`
 
-- [ ] **Step 5: Write the database layer**
+- [x] **Step 5: Write the database layer**
 
 Add to `apps/api/package.json` dependencies: `"pg": "8.12.0"`; devDependencies: `"@types/pg": "8.11.8"`. Run `pnpm install`.
 
@@ -847,12 +847,12 @@ export async function readSegmentsAfter(
 
 Redis Stream IDs are `<milliseconds>-<counter>`. Because millisecond values are the same width for the lifetime of this project, plain text ordering matches numeric ordering. The `transcript_segments_incident_seq_idx` index serves this comparison.
 
-- [ ] **Step 6: Run the tests to verify they pass**
+- [x] **Step 6: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/api/test/db`
 Expected: PASS — 3 tests
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add docker-compose.yml db/ apps/api
@@ -879,7 +879,7 @@ git commit -m "feat: schema v1 with idempotent segment repository"
   - `ackEntry(redis, incidentId, group, seq): Promise<void>`
   - `interface StreamEntry { seq: string; segment: TranscriptSegment }`
 
-- [ ] **Step 1: Create the bus package**
+- [x] **Step 1: Create the bus package**
 
 `packages/bus/package.json`:
 ```json
@@ -912,7 +912,7 @@ git commit -m "feat: schema v1 with idempotent segment repository"
 
 Run: `pnpm install`
 
-- [ ] **Step 2: Write the failing test**
+- [x] **Step 2: Write the failing test**
 
 `packages/bus/test/stream.test.ts`:
 ```ts
@@ -983,12 +983,12 @@ describe('consumeGroup', () => {
 
 `ensureGroup` is created with `$` (new entries only), so the group test sees only `s3`.
 
-- [ ] **Step 3: Run the test to verify it fails**
+- [x] **Step 3: Run the test to verify it fails**
 
 Run: `pnpm vitest run packages/bus`
 Expected: FAIL — `Cannot find module '../src/stream.js'`
 
-- [ ] **Step 4: Write the bus**
+- [x] **Step 4: Write the bus**
 
 `packages/bus/src/stream.ts`:
 ```ts
@@ -1092,12 +1092,12 @@ export async function ackEntry(
 export * from './stream.js';
 ```
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `pnpm vitest run packages/bus`
 Expected: PASS — 5 tests
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add packages/bus
@@ -1117,7 +1117,7 @@ git commit -m "feat: redis stream bus with consumer groups and range replay"
 - Consumes: `AudioSource`, `PcmChunk`, `BYTES_PER_MS` from `@clausetrace/shared`.
 - Produces: `class WavReplaySource implements AudioSource`, constructed as `new WavReplaySource({ filePath, speaker, chunkMs?, realtime? })`. `chunkMs` defaults to 20, `realtime` defaults to `true`.
 
-- [ ] **Step 1: Create the worker package**
+- [x] **Step 1: Create the worker package**
 
 `apps/ingest-worker/package.json`:
 ```json
@@ -1148,7 +1148,7 @@ git commit -m "feat: redis stream bus with consumer groups and range replay"
 
 Run: `pnpm install`
 
-- [ ] **Step 2: Write the WAV test helper**
+- [x] **Step 2: Write the WAV test helper**
 
 `apps/ingest-worker/test/helpers/wav.ts`:
 ```ts
@@ -1177,7 +1177,7 @@ export function buildWav(durationMs: number): Buffer {
 }
 ```
 
-- [ ] **Step 3: Write the failing test**
+- [x] **Step 3: Write the failing test**
 
 `apps/ingest-worker/test/wav-replay.test.ts`:
 ```ts
@@ -1237,12 +1237,12 @@ describe('WavReplaySource', () => {
 });
 ```
 
-- [ ] **Step 4: Run the test to verify it fails**
+- [x] **Step 4: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/ingest-worker`
 Expected: FAIL — `Cannot find module '../src/sources/wav-replay.js'`
 
-- [ ] **Step 5: Write the source**
+- [x] **Step 5: Write the source**
 
 `apps/ingest-worker/src/sources/wav-replay.ts`:
 ```ts
@@ -1330,12 +1330,12 @@ export class WavReplaySource implements AudioSource {
 
 A trailing partial chunk is intentionally dropped — the transcriber's timing model assumes uniform chunk sizes, and at 20 ms the discarded remainder is inaudible.
 
-- [ ] **Step 6: Run the tests to verify they pass**
+- [x] **Step 6: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/ingest-worker`
 Expected: PASS — 4 tests
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add apps/ingest-worker
@@ -1355,7 +1355,7 @@ git commit -m "feat: WavReplaySource for deterministic pipeline replay"
 - Consumes: `AudioTranscriber`, `PcmChunk`, `TranscriptSegment`, `BYTES_PER_MS` from `@clausetrace/shared`.
 - Produces: `interface ScriptedLine { atMs: number; externalId: string; speaker: string | null; text: string; isFinal: boolean }`, `class StubTranscriber implements AudioTranscriber` constructed as `new StubTranscriber(lines: ScriptedLine[])`, and `loadScript(path: string): Promise<ScriptedLine[]>`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `apps/ingest-worker/test/stub-transcriber.test.ts`:
 ```ts
@@ -1426,12 +1426,12 @@ describe('StubTranscriber', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/ingest-worker/test/stub-transcriber.test.ts`
 Expected: FAIL — `Cannot find module '../src/transcribers/stub.js'`
 
-- [ ] **Step 3: Write the transcriber**
+- [x] **Step 3: Write the transcriber**
 
 `apps/ingest-worker/src/transcribers/stub.ts`:
 ```ts
@@ -1499,12 +1499,12 @@ export class StubTranscriber implements AudioTranscriber {
 }
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/ingest-worker/test/stub-transcriber.test.ts`
 Expected: PASS — 4 tests
 
-- [ ] **Step 5: Add the demo script fixture**
+- [x] **Step 5: Add the demo script fixture**
 
 `fixtures/incident-checkout.script.json`:
 ```json
@@ -1518,7 +1518,7 @@ Expected: PASS — 4 tests
 ]
 ```
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add apps/ingest-worker fixtures/
@@ -1537,7 +1537,7 @@ git commit -m "feat: StubTranscriber with deterministic audio-clock scripting"
 - Consumes: `WavReplaySource`, `StubTranscriber`, `publishSegment`, `createRedis`, `streamKey`, `readRange`.
 - Produces: `runIngest(deps: { source: AudioSource; transcriber: AudioTranscriber; redis: Redis; incidentId: string }): Promise<number>` from `pipeline.ts` — returns the count of segments published.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `apps/ingest-worker/test/pipeline.integration.test.ts`:
 ```ts
@@ -1588,12 +1588,12 @@ describe('runIngest', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/ingest-worker/test/pipeline.integration.test.ts`
 Expected: FAIL — `Cannot find module '../src/pipeline.js'`
 
-- [ ] **Step 3: Write the pipeline**
+- [x] **Step 3: Write the pipeline**
 
 `apps/ingest-worker/src/pipeline.ts`:
 ```ts
@@ -1648,12 +1648,12 @@ console.log(JSON.stringify({ msg: 'ingest complete', incidentId, published }));
 await redis.quit();
 ```
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/ingest-worker`
 Expected: PASS — all ingest-worker tests
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/ingest-worker
@@ -1672,7 +1672,7 @@ git commit -m "feat: ingest worker wiring source through transcriber to the bus"
 - Consumes: `consumeGroup`, `ensureGroup`, `ackEntry`, `publishSegment`, `createRedis` from `@clausetrace/bus`; `insertSegment`, `readSegmentsAfter` from `db/segments.js`.
 - Produces: `startConsumer(deps: ConsumerDeps): { stop(): void; done: Promise<void> }` where `ConsumerDeps = { redis: Redis; pool: Pool; incidentId: string; group: string; consumer: string; onEvent: (e: TranscriptSegmentEvent) => void }`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `apps/api/test/pipeline/consumer.test.ts`:
 ```ts
@@ -1745,12 +1745,12 @@ describe('startConsumer', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/api/test/pipeline`
 Expected: FAIL — `Cannot find module '../../src/pipeline/consumer.js'`
 
-- [ ] **Step 3: Write the consumer**
+- [x] **Step 3: Write the consumer**
 
 Add to `apps/api/package.json` dependencies: `"@clausetrace/bus": "workspace:*"`, `"ioredis": "5.4.1"`. Run `pnpm install`.
 
@@ -1829,12 +1829,12 @@ export function startConsumer(deps: ConsumerDeps): ConsumerHandle {
 
 `stop()` takes effect on the next loop iteration; the 200 ms `BLOCK` bounds shutdown latency. The consumer owns its own Redis connection because `XREADGROUP ... BLOCK` monopolises it.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/api/test/pipeline`
 Expected: PASS — 1 test
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add apps/api
@@ -1855,7 +1855,7 @@ git commit -m "feat: api consumer persisting final segments and emitting events"
 - Consumes: `readSegmentsAfter` from `db/segments.js`, `ResyncRequestSchema` and `TranscriptSegmentEvent` from `@clausetrace/shared`.
 - Produces: `attachGateway(httpServer: http.Server, deps: { pool: Pool }): { io: Server; broadcast(e: TranscriptSegmentEvent): void; close(): Promise<void> }`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `apps/api/test/socket/gateway.test.ts`:
 ```ts
@@ -1979,12 +1979,12 @@ describe('gateway', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/api/test/socket`
 Expected: FAIL — `Cannot find module '../../src/socket/gateway.js'`
 
-- [ ] **Step 3: Write the gateway**
+- [x] **Step 3: Write the gateway**
 
 Add to `apps/api/package.json` dependencies: `"socket.io": "4.7.5"`; devDependencies: `"socket.io-client": "4.7.5"`. Run `pnpm install`.
 
@@ -2067,7 +2067,7 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
 
 Because only final segments are persisted, replay contains no interim text — which is correct: interim text is display-only and meaningless after the fact.
 
-- [ ] **Step 4: Add incident REST routes**
+- [x] **Step 4: Add incident REST routes**
 
 Replace `apps/api/src/server.ts`:
 ```ts
@@ -2136,7 +2136,7 @@ export function createServer(deps: ServerDeps = {}): Express {
 
 The existing `apps/api/test/server.test.ts` calls `createServer()` with no arguments, which still works because `deps` defaults to `{}`.
 
-- [ ] **Step 5: Wire the process entrypoint**
+- [x] **Step 5: Wire the process entrypoint**
 
 Replace `apps/api/src/index.ts`:
 ```ts
@@ -2211,12 +2211,12 @@ In the `incident:resync` handler, after `await socket.join(incidentId);` add:
 
 `onSubscribe` is optional, so the Task 9 gateway tests continue to construct `attachGateway(httpServer, { pool })` unchanged.
 
-- [ ] **Step 6: Run the tests to verify they pass**
+- [x] **Step 6: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/api`
 Expected: PASS — all API tests, 4 of them in the gateway suite
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add apps/api
@@ -2240,7 +2240,7 @@ git commit -m "feat: socket gateway with room scoping and seq-based resync"
   - `applyEvent(state: IncidentState, event: TranscriptSegmentEvent): IncidentState` — pure
   - `useIncidentStore` (Zustand) with actions `enqueue(event)`, `flush()`, `setConnection(status)`, `reset()`
 
-- [ ] **Step 1: Create the web package**
+- [x] **Step 1: Create the web package**
 
 `apps/web/package.json`:
 ```json
@@ -2316,7 +2316,7 @@ export default ['packages/*', 'apps/api', 'apps/ingest-worker', 'apps/web'];
 
 Run: `pnpm install`
 
-- [ ] **Step 2: Write the failing test**
+- [x] **Step 2: Write the failing test**
 
 `apps/web/test/incidentStore.test.ts`:
 ```ts
@@ -2389,12 +2389,12 @@ describe('useIncidentStore buffering', () => {
 });
 ```
 
-- [ ] **Step 3: Run the test to verify it fails**
+- [x] **Step 3: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/web`
 Expected: FAIL — `Cannot find module '../src/store/incidentStore.js'`
 
-- [ ] **Step 4: Write the store**
+- [x] **Step 4: Write the store**
 
 `apps/web/src/store/incidentStore.ts`:
 ```ts
@@ -2473,12 +2473,12 @@ export function startFlushLoop(intervalMs = 100): () => void {
 
 Redis Stream IDs are fixed-width millisecond values for this project's lifetime, so lexicographic `>` on `seq` matches chronological order.
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/web`
 Expected: PASS — 8 tests
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add apps/web vitest.workspace.ts
@@ -2499,7 +2499,7 @@ git commit -m "feat: incident store with pure reducer and buffer-flush batching"
 - Consumes: `useIncidentStore`, `startFlushLoop` from the store; `TranscriptSegmentEventSchema` from shared.
 - Produces: `connectIncidentSocket(incidentId: string, url: string): () => void` from `socket/client.ts`; `<TranscriptPanel />` from `panels/TranscriptPanel.tsx`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `apps/web/test/TranscriptPanel.test.tsx`:
 ```tsx
@@ -2550,12 +2550,12 @@ describe('TranscriptPanel', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `pnpm vitest run apps/web/test/TranscriptPanel.test.tsx`
 Expected: FAIL — `Cannot find module '../src/panels/TranscriptPanel.js'`
 
-- [ ] **Step 3: Write the panel**
+- [x] **Step 3: Write the panel**
 
 `apps/web/src/panels/TranscriptPanel.tsx`:
 ```tsx
@@ -2593,12 +2593,12 @@ export function TranscriptPanel(): JSX.Element {
 
 The panel subscribes to the `segments` slice only, so unrelated store changes do not re-render it.
 
-- [ ] **Step 4: Run the tests to verify they pass**
+- [x] **Step 4: Run the tests to verify they pass**
 
 Run: `pnpm vitest run apps/web/test/TranscriptPanel.test.tsx`
 Expected: PASS — 4 tests
 
-- [ ] **Step 5: Write the socket client and app shell**
+- [x] **Step 5: Write the socket client and app shell**
 
 `apps/web/src/socket/client.ts`:
 ```ts
@@ -2710,12 +2710,12 @@ export default {
 export default { plugins: { tailwindcss: {}, autoprefixer: {} } };
 ```
 
-- [ ] **Step 6: Verify the build and full test suite**
+- [x] **Step 6: Verify the build and full test suite**
 
 Run: `pnpm --filter @clausetrace/web build && pnpm test`
 Expected: build succeeds; all suites pass
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add apps/web
@@ -2736,7 +2736,7 @@ git commit -m "feat: transcript panel and reconnect-aware socket client"
 - Consumes: everything above.
 - Produces: `pnpm e2e` — a green end-to-end run proving the walking skeleton.
 
-- [ ] **Step 1: Write the seed script**
+- [x] **Step 1: Write the seed script**
 
 `scripts/seed-demo-incident.ts`:
 ```ts
@@ -2754,7 +2754,7 @@ console.log(incidentId);
 await pool.end();
 ```
 
-- [ ] **Step 2: Write the failing E2E test**
+- [x] **Step 2: Write the failing E2E test**
 
 `e2e/playwright.config.ts`:
 ```ts
@@ -2804,7 +2804,7 @@ test('a reload replays history without duplicating segments', async ({ page }) =
 });
 ```
 
-- [ ] **Step 3: Generate the demo WAV fixture**
+- [x] **Step 3: Generate the demo WAV fixture**
 
 The script fixture ends at 12 000 ms, so the audio must be at least that long.
 
@@ -2813,7 +2813,7 @@ Run:
 node -e "const{writeFileSync}=require('fs');const ms=15000,sr=16000,n=Math.round(sr*ms/1000),d=n*2;const h=Buffer.alloc(44);h.write('RIFF',0);h.writeUInt32LE(36+d,4);h.write('WAVE',8);h.write('fmt ',12);h.writeUInt32LE(16,16);h.writeUInt16LE(1,20);h.writeUInt16LE(1,22);h.writeUInt32LE(sr,24);h.writeUInt32LE(sr*2,28);h.writeUInt16LE(2,32);h.writeUInt16LE(16,34);h.write('data',36);h.writeUInt32LE(d,40);writeFileSync('fixtures/incident-checkout.wav',Buffer.concat([h,Buffer.alloc(d)]));"
 ```
 
-- [ ] **Step 4: Run the E2E test to verify it fails**
+- [x] **Step 4: Run the E2E test to verify it fails**
 
 ```bash
 pnpm db:up
@@ -2835,7 +2835,7 @@ Expected: FAIL — `fixtures/incident-checkout.wav` does not exist yet (Step 3 c
 }
 ```
 
-- [ ] **Step 5: Run the E2E test to verify it passes**
+- [x] **Step 5: Run the E2E test to verify it passes**
 
 The API already starts a consumer on subscribe (Task 9), so no code change is needed here — the browser's `incident:resync` is what activates the consumer before the worker publishes.
 
@@ -2844,7 +2844,7 @@ cd e2e && pnpm playwright test
 ```
 Expected: PASS — 2 tests
 
-- [ ] **Step 6: Deploy both process groups**
+- [x] **Step 6: Deploy both process groups**
 
 Update `fly.toml`:
 ```toml
@@ -2866,7 +2866,7 @@ cd apps/web && vercel --prod
 ```
 Set `VITE_API_URL=https://clausetrace.fly.dev` in the Vercel project environment.
 
-- [ ] **Step 7: Add the E2E job to CI**
+- [x] **Step 7: Add the E2E job to CI**
 
 Append to `.github/workflows/ci.yml`:
 ```yaml
@@ -2906,7 +2906,7 @@ Append to `.github/workflows/ci.yml`:
       - run: cd e2e && pnpm playwright install --with-deps chromium && pnpm playwright test
 ```
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add e2e scripts fixtures fly.toml .github/ apps/api
@@ -2917,12 +2917,12 @@ git commit -m "feat: end-to-end walking skeleton verification and full deploymen
 
 ## Phase 1 Definition of Done
 
-- [ ] `pnpm test` is green across `shared`, `bus`, `api`, `ingest-worker`, and `web`
-- [ ] `pnpm e2e` is green
-- [ ] CI runs both jobs on every push
-- [ ] `https://clausetrace.fly.dev/api/health` returns `{"status":"ok",…}`
-- [ ] The Vercel dashboard renders live transcript from a replayed WAV against the deployed API
-- [ ] A page reload replays history with no duplicated or missing segments
+- [x] `pnpm test` is green across `shared`, `bus`, `api`, `ingest-worker`, and `web`
+- [x] `pnpm e2e` is green
+- [x] CI runs both jobs on every push
+- [ ] `https://clausetrace.fly.dev/api/health` returns `{"status":"ok",…}` — **not currently live**; the host does not respond (2026-08-20). Needs a `fly deploy`.
+- [ ] The Vercel dashboard renders live transcript from a replayed WAV against the deployed API — blocked on the deploy above
+- [x] A page reload replays history with no duplicated or missing segments
 
 ---
 
