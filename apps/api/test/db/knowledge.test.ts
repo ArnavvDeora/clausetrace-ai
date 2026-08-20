@@ -1,0 +1,147 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import type { Pool } from 'pg';
+import { createPool } from '../../src/db/pool.js';
+import { runMigrations } from '../../src/db/migrate.js';
+import {
+  chunkTexts,
+  upsertKnowledgeDoc,
+  replaceChunks,
+  replaceDocEntities,
+  refreshIdf,
+} from '../../src/db/knowledge.js';
+
+let pool: Pool;
+
+const base = {
+  source: 'MINED_PUBLIC' as const,
+  title: 'Checkout outage',
+  symptoms: 'checkout-api returned ERR_5011 for eleven minutes',
+  rootCause: 'the connection pool in src/db/pool.ts was halved by a deploy',
+  resolution: 'rolled back and raised the ceiling',
+  sourceUrl: 'https://example.test/pm/1',
+  contentHash: 'hash-1',
+};
+
+/** A vector whose values are distinct per seed, so chunks are distinguishable. */
+function vec(seed: number): Float32Array {
+  return Float32Array.from({ length: 384 }, (_, i) => ((i + seed) % 17) / 17);
+}
+
+beforeAll(async () => {
+  pool = createPool();
+  await runMigrations(pool);
+});
+afterAll(async () => {
+  await pool.end();
+});
+beforeEach(async () => {
+  await pool.query("delete from knowledge_docs where source_url like 'https://example.test/pm/%'");
+});
+
+describe('chunkTexts', () => {
+  it('produces one chunk per populated section', () => {
+    expect(chunkTexts(base).map((c) => c.kind)).toEqual(['SYMPTOMS', 'ROOT_CAUSE', 'RESOLUTION']);
+  });
+
+  it('adds a timeline chunk only when there is a timeline', () => {
+    const withTimeline = { ...base, timeline: [{ ts: '14:02', text: 'alert fired' }] };
+    expect(chunkTexts(withTimeline).map((c) => c.kind)).toContain('TIMELINE');
+  });
+});
+
+describe('upsertKnowledgeDoc', () => {
+  it('inserts a new document', async () => {
+    const { id, changed } = await upsertKnowledgeDoc(pool, base);
+    expect(changed).toBe(true);
+    const { rows } = await pool.query('select title from knowledge_docs where id = $1', [id]);
+    expect(rows[0].title).toBe('Checkout outage');
+  });
+
+  it('is a no-op when the content hash is unchanged', async () => {
+    const first = await upsertKnowledgeDoc(pool, base);
+    const second = await upsertKnowledgeDoc(pool, base);
+    expect(second.id).toBe(first.id);
+    expect(second.changed).toBe(false);
+  });
+
+  it('updates in place when the content changed', async () => {
+    const first = await upsertKnowledgeDoc(pool, base);
+    const second = await upsertKnowledgeDoc(pool, {
+      ...base,
+      resolution: 'a better fix',
+      contentHash: 'hash-2',
+    });
+    expect(second.id).toBe(first.id);
+    expect(second.changed).toBe(true);
+    const { rows } = await pool.query('select resolution from knowledge_docs where id = $1', [
+      first.id,
+    ]);
+    expect(rows[0].resolution).toBe('a better fix');
+  });
+});
+
+describe('replaceChunks', () => {
+  it('stores chunks with their embeddings', async () => {
+    const { id } = await upsertKnowledgeDoc(pool, base);
+    await replaceChunks(pool, id, [
+      { kind: 'SYMPTOMS', text: base.symptoms, embedding: vec(1) },
+      { kind: 'ROOT_CAUSE', text: base.rootCause, embedding: vec(2) },
+    ]);
+    const { rows } = await pool.query(
+      'select count(*)::int as n from knowledge_chunks where doc_id=$1',
+      [id],
+    );
+    expect(rows[0].n).toBe(2);
+  });
+
+  it('replaces rather than duplicating on a re-seed', async () => {
+    const { id } = await upsertKnowledgeDoc(pool, base);
+    const chunks = [{ kind: 'SYMPTOMS' as const, text: base.symptoms, embedding: vec(1) }];
+    await replaceChunks(pool, id, chunks);
+    await replaceChunks(pool, id, chunks);
+    const { rows } = await pool.query(
+      'select count(*)::int as n from knowledge_chunks where doc_id=$1',
+      [id],
+    );
+    expect(rows[0].n).toBe(1);
+  });
+});
+
+describe('replaceDocEntities', () => {
+  it('extracts and stores the entities found in the document text', async () => {
+    const { id } = await upsertKnowledgeDoc(pool, base);
+    await replaceDocEntities(pool, id, `${base.symptoms} ${base.rootCause}`);
+    const { rows } = await pool.query(
+      'select type, canonical_value from doc_entities where doc_id=$1 order by canonical_value',
+      [id],
+    );
+    const found = rows.map((r) => `${r.type}:${r.canonical_value}`);
+    expect(found).toContain('ERROR_CODE:ERR_5011');
+    expect(found).toContain('SERVICE_NAME:checkout-api');
+    expect(found).toContain('FILE_PATH:src/db/pool.ts');
+  });
+});
+
+describe('refreshIdf', () => {
+  it('scores a rare entity above a ubiquitous one', async () => {
+    const rare = await upsertKnowledgeDoc(pool, base);
+    const common = await upsertKnowledgeDoc(pool, {
+      ...base,
+      sourceUrl: 'https://example.test/pm/2',
+      contentHash: 'hash-3',
+      symptoms: 'checkout-api was slow',
+    });
+    await replaceDocEntities(pool, rare.id, 'ERR_5011 in checkout-api');
+    await replaceDocEntities(pool, common.id, 'checkout-api again');
+
+    await refreshIdf(pool);
+
+    const { rows } = await pool.query(
+      `select canonical_value, idf from doc_entities
+        where doc_id in ($1,$2) and canonical_value in ('ERR_5011','checkout-api')`,
+      [rare.id, common.id],
+    );
+    const idf = Object.fromEntries(rows.map((r) => [r.canonical_value, Number(r.idf)]));
+    expect(idf['ERR_5011']).toBeGreaterThan(idf['checkout-api']);
+  });
+});

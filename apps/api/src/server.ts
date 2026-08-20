@@ -1,6 +1,8 @@
 import express, { type Express } from 'express';
 import { z } from 'zod';
 import type { Pool } from 'pg';
+import { ENTITY_TYPES } from '@clausetrace/extract';
+import type { Match, SearchRequest } from './retrieval/search.js';
 import {
   createIncident,
   getIncident,
@@ -19,6 +21,14 @@ const ConsentSchema = z.object({
   messageId: z.string().min(1),
 });
 
+const SearchSchema = z.object({
+  situationText: z.string().min(1),
+  entities: z
+    .array(z.object({ type: z.enum(ENTITY_TYPES), canonicalValue: z.string().min(1) }))
+    .default([]),
+  limit: z.number().int().min(1).max(50).optional(),
+});
+
 export interface ServerDeps {
   pool?: Pool;
   /** Starts (or no-ops on) a stream consumer for this incident. */
@@ -27,6 +37,8 @@ export interface ServerDeps {
   onIncidentOpened?: (incidentId: string, channelId: string | null) => void;
   /** Notified after an incident is closed, so ingestion can be torn down. */
   onIncidentClosed?: (incidentId: string, channelId: string | null) => void;
+  /** Runs hybrid retrieval. Absent in deployments with no corpus loaded. */
+  search?: (req: SearchRequest) => Promise<Match[]>;
 }
 
 export function createServer(deps: ServerDeps = {}): Express {
@@ -35,6 +47,22 @@ export function createServer(deps: ServerDeps = {}): Express {
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'clausetrace-api' });
+  });
+
+  app.post('/api/search', (req, res) => {
+    if (!deps.search) {
+      res.status(501).json({ error: 'retrieval_not_available' });
+      return;
+    }
+    const parsed = SearchSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'invalid_body' });
+      return;
+    }
+    void deps
+      .search(parsed.data)
+      .then((matches) => res.json({ matches }))
+      .catch(() => res.status(500).json({ error: 'search_failed' }));
   });
 
   if (deps.pool) {

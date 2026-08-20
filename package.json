@@ -13,6 +13,9 @@
     "db:up": "docker compose up -d",
     "db:down": "docker compose down -v",
     "fixtures": "node scripts/make-fixture-wav.mjs",
+    "models": "node scripts/fetch-model.mjs",
+    "mine": "node scripts/mine-corpus.mjs",
+    "seed:corpus": "node scripts/seed-corpus.mjs",
     "e2e": "pnpm fixtures && pnpm --filter @clausetrace/e2e test"
   },
   "devDependencies": {
