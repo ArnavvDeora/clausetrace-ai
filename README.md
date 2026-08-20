@@ -60,9 +60,14 @@ The corpus of public post-mortems is mined once and committed as structured JSON
 summaries and source links, never verbatim article text — then seeded into Postgres:
 
 ```bash
+pnpm sources                  # rebuild the url list from danluu/post-mortems (optional)
 GROQ_API_KEY=... pnpm mine    # fixtures/corpus-sources.json -> fixtures/corpus/*.json
 pnpm seed:corpus              # -> knowledge_docs, embedded chunks, entities, IDF
 ```
+
+`pnpm sources` fetches the public index, drops aggregators, essays and non-software
+failures, and keeps only URLs that still resolve to a real article — a dead link
+costs a Groq call during mining and yields nothing.
 
 Mining is incremental: an already-mined URL is skipped unless `--force`, so a run
 interrupted by a rate limit resumes rather than restarting. `POST /api/search` then
