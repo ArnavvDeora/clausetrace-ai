@@ -6,7 +6,7 @@
 
 **Architecture:** Seeded knowledge and earned knowledge share one table (`knowledge_docs`), distinguished only by provenance, so a closed incident later becomes retrievable by an `INSERT`. Documents are chunked by section — `SYMPTOMS`, `ROOT_CAUSE`, `RESOLUTION`, `TIMELINE` — and matched on symptoms and root cause while returning the resolution, because a war room produces symptoms and needs the fix back. Three retrieval arms (exact entity overlap weighted by IDF, lexical `ts_rank_cd`, semantic pgvector cosine) each run their own SQL and are fused in TypeScript by Reciprocal Rank Fusion, which is what lets Phase 6 ablate an arm with a config flag instead of a rewrite.
 
-**Tech Stack:** TypeScript 5.5, Node 20, pnpm 9, Postgres 16 + pgvector, `@huggingface/transformers` 4.2.0 (local ONNX, all-MiniLM-L6-v2, 384-d), `@mozilla/readability` 0.6.0 + `jsdom` 30.0.1 (article extraction), Groq via `fetch` (corpus structuring only), Vitest 2, plus everything from Phases 1 and 2.
+**Tech Stack:** TypeScript 5.5, Node 20, pnpm 9, Postgres 16 + pgvector, `@huggingface/transformers` 4.2.0 (local ONNX, all-MiniLM-L6-v2, 384-d), `@mozilla/readability` 0.6.0 + `jsdom` 29.1.1 (article extraction — 30.x requires Node 22+), Groq via `fetch` (corpus structuring only), Vitest 2, plus everything from Phases 1 and 2.
 
 **Source spec:** `docs/superpowers/specs/2026-08-09-clausetrace-design.md` (§4.1–4.5, §4.6)
 **Design addendum:** `docs/superpowers/specs/2026-08-20-phase3-memory-design.md`
@@ -838,7 +838,7 @@ describe('the store', () => {
   },
   "dependencies": {
     "zod": "3.23.8",
-    "jsdom": "30.0.1",
+    "jsdom": "29.1.1",
     "@mozilla/readability": "0.6.0"
   },
   "devDependencies": { "@types/jsdom": "21.1.7" }
