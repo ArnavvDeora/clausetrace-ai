@@ -17,7 +17,7 @@ export async function fetchArticle(url: string, fetchImpl: typeof fetch = fetch)
 
   const dom = new JSDOM(await res.text(), { url });
   const parsed = new Readability(dom.window.document).parse();
-  const text = parsed?.textContent.trim() ?? '';
+  const text = parsed?.textContent?.trim() ?? '';
 
   if (text.length < MIN_CHARS) {
     throw new Error(`article too short (${text.length} chars) for ${url}`);

@@ -21,7 +21,7 @@ export function canonicalise(type: EntityType, raw: string): string {
     case 'VERSION':
       return raw.trim().replace(/^v/i, '');
     case 'API_ENDPOINT': {
-      const [verb, ...rest] = raw.trim().split(/\s+/);
+      const [verb = '', ...rest] = raw.trim().split(/\s+/);
       return `${verb.toUpperCase()} ${rest.join(' ')}`;
     }
     case 'FILE_PATH':
