@@ -2,7 +2,13 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { mineCorpus, readDocs, type StructurerPort, type Article } from '../src/index.js';
+import {
+  mineCorpus,
+  readDocs,
+  RateLimitError,
+  type StructurerPort,
+  type Article,
+} from '../src/index.js';
 import { startPageServer, postMortemHtml } from './fakes/page-server.js';
 
 let dir: string;
@@ -124,5 +130,96 @@ describe('mineCorpus', () => {
     });
 
     expect(seen).toEqual([[`${server.baseUrl}/a`, 'mined']]);
+  });
+});
+
+describe('mineCorpus — free-tier limits', () => {
+  function limitedStructurer(succeedFor: number): StructurerPort & { calls: number } {
+    const state = {
+      calls: 0,
+      async structure(article: Article) {
+        state.calls += 1;
+        if (state.calls > succeedFor) throw new RateLimitError(429);
+        return {
+          title: article.title,
+          symptoms: 'Checkout returned 503.',
+          rootCause: 'The pool was halved by a deploy.',
+          resolution: 'Rolled the deploy back.',
+        };
+      },
+    };
+    return state;
+  }
+
+  it('stops the run on a rate limit instead of attempting every remaining url', async () => {
+    const server = await startPageServer({
+      '/a': { body: postMortemHtml('A', [LONG]) },
+      '/b': { body: postMortemHtml('B', [LONG]) },
+      '/c': { body: postMortemHtml('C', [LONG]) },
+      '/d': { body: postMortemHtml('D', [LONG]) },
+    });
+    close = server.close;
+    const structurer = limitedStructurer(2);
+
+    const result = await mineCorpus({
+      urls: ['a', 'b', 'c', 'd'].map((p) => `${server.baseUrl}/${p}`),
+      dir,
+      structurer,
+    });
+
+    expect(result.mined).toBe(2);
+    expect(result.rateLimited).toBe(true);
+    // The third call hit the limit; the fourth url was never attempted.
+    expect(structurer.calls).toBe(3);
+    expect(result.remaining).toBe(2);
+  });
+
+  it('keeps what it mined before the limit, so the next run resumes', async () => {
+    const server = await startPageServer({
+      '/a': { body: postMortemHtml('A', [LONG]) },
+      '/b': { body: postMortemHtml('B', [LONG]) },
+    });
+    close = server.close;
+
+    await mineCorpus({
+      urls: [`${server.baseUrl}/a`, `${server.baseUrl}/b`],
+      dir,
+      structurer: limitedStructurer(1),
+    });
+
+    expect(await readDocs(dir)).toHaveLength(1);
+  });
+
+  it('reports rateLimited false on a clean run', async () => {
+    const server = await startPageServer({ '/a': { body: postMortemHtml('A', [LONG]) } });
+    close = server.close;
+
+    const result = await mineCorpus({
+      urls: [`${server.baseUrl}/a`],
+      dir,
+      structurer: limitedStructurer(10),
+    });
+
+    expect(result.rateLimited).toBe(false);
+    expect(result.remaining).toBe(0);
+  });
+
+  it('paces requests when a minimum interval is set', async () => {
+    const server = await startPageServer({
+      '/a': { body: postMortemHtml('A', [LONG]) },
+      '/b': { body: postMortemHtml('B', [LONG]) },
+    });
+    close = server.close;
+
+    const started = Date.now();
+    await mineCorpus({
+      urls: [`${server.baseUrl}/a`, `${server.baseUrl}/b`],
+      dir,
+      structurer: limitedStructurer(10),
+      minIntervalMs: 150,
+    });
+
+    // Only the gap between the two urls is paced, not the first request.
+    expect(Date.now() - started).toBeGreaterThanOrEqual(150);
   });
 });

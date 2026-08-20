@@ -20,8 +20,25 @@ const ChatCompletionSchema = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string() }) })).min(1),
 });
 
-/** Groq's context is finite and post-mortems can be very long; the incident detail is at the top. */
-const MAX_ARTICLE_CHARS = 16000;
+/**
+ * Groq's free tier is capped on tokens per day, not requests, so the length of each
+ * article is what decides how much of the corpus fits in a day. Post-mortems put
+ * impact and cause near the top, so a tighter budget costs less than it sounds like:
+ * 6000 characters is roughly 1.5k tokens, or about 60 documents a day on the free
+ * tier against 100k. Override with CORPUS_MAX_CHARS when a key is not rate limited.
+ */
+const DEFAULT_MAX_ARTICLE_CHARS = 6000;
+
+/**
+ * Distinguishable so the miner can stop the run rather than burning through every
+ * remaining url against a limit that will reject all of them.
+ */
+export class RateLimitError extends Error {
+  constructor(status: number) {
+    super(`groq rate limit or quota reached: ${status}`);
+    this.name = 'RateLimitError';
+  }
+}
 
 const SYSTEM_PROMPT = [
   'You convert a published engineering post-mortem into structured fields.',
@@ -38,6 +55,7 @@ export interface GroqStructurerOptions {
   model?: string;
   baseUrl?: string;
   fetchImpl?: typeof fetch;
+  maxArticleChars?: number;
 }
 
 export class GroqStructurer implements StructurerPort {
@@ -45,6 +63,7 @@ export class GroqStructurer implements StructurerPort {
   private readonly model: string;
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly maxArticleChars: number;
 
   constructor(opts: GroqStructurerOptions) {
     this.apiKey = opts.apiKey;
@@ -52,6 +71,9 @@ export class GroqStructurer implements StructurerPort {
     this.model = opts.model ?? process.env.GROQ_MODEL ?? 'llama-3.3-70b-versatile';
     this.baseUrl = opts.baseUrl ?? 'https://api.groq.com/openai/v1';
     this.fetchImpl = opts.fetchImpl ?? fetch;
+    this.maxArticleChars =
+      opts.maxArticleChars ??
+      Number(process.env.CORPUS_MAX_CHARS ?? DEFAULT_MAX_ARTICLE_CHARS);
   }
 
   async structure(article: Article): Promise<StructuredFields> {
@@ -69,12 +91,14 @@ export class GroqStructurer implements StructurerPort {
           { role: 'system', content: SYSTEM_PROMPT },
           {
             role: 'user',
-            content: `Title: ${article.title}\n\n${article.text.slice(0, MAX_ARTICLE_CHARS)}`,
+            content: `Title: ${article.title}\n\n${article.text.slice(0, this.maxArticleChars)}`,
           },
         ],
       }),
     });
 
+    // 429 is the per-minute limit; 413 is how an over-budget request is refused.
+    if (res.status === 429 || res.status === 413) throw new RateLimitError(res.status);
     if (!res.ok) throw new Error(`groq request failed: ${res.status}`);
 
     const envelope = ChatCompletionSchema.parse(await res.json());

@@ -1,7 +1,7 @@
 import { fetchArticle } from './article.js';
 import { contentHash } from './schema.js';
 import { hasDoc, writeDoc } from './store.js';
-import type { StructurerPort } from './structurer.js';
+import { RateLimitError, type StructurerPort } from './structurer.js';
 
 export interface MineOptions {
   urls: string[];
@@ -9,6 +9,8 @@ export interface MineOptions {
   structurer: StructurerPort;
   fetchImpl?: typeof fetch;
   force?: boolean;
+  /** Minimum gap between requests, to stay inside a provider's per-minute limit. */
+  minIntervalMs?: number;
   onProgress?: (url: string, outcome: 'mined' | 'skipped' | 'failed') => void;
 }
 
@@ -16,6 +18,10 @@ export interface MineResult {
   mined: number;
   skipped: number;
   failed: Array<{ url: string; error: string }>;
+  /** True when the run stopped early because the provider refused on quota. */
+  rateLimited: boolean;
+  /** Urls never attempted, which the next run will pick up. */
+  remaining: number;
 }
 
 /**
@@ -24,9 +30,12 @@ export interface MineResult {
  * collect rate limits from Groq.
  */
 export async function mineCorpus(opts: MineOptions): Promise<MineResult> {
-  const result: MineResult = { mined: 0, skipped: 0, failed: [] };
+  const result: MineResult = { mined: 0, skipped: 0, failed: [], rateLimited: false, remaining: 0 };
+  let attempted = 0;
+  let index = 0;
 
   for (const url of opts.urls) {
+    index += 1;
     try {
       if (opts.force !== true && (await hasDoc(opts.dir, url))) {
         result.skipped += 1;
@@ -34,7 +43,14 @@ export async function mineCorpus(opts: MineOptions): Promise<MineResult> {
         continue;
       }
 
+      // Paced before the request rather than after, and only once something has
+      // actually been sent — skipped urls cost the provider nothing.
+      if (opts.minIntervalMs !== undefined && attempted > 0) {
+        await new Promise((resolve) => setTimeout(resolve, opts.minIntervalMs));
+      }
+
       const article = await fetchArticle(url, opts.fetchImpl);
+      attempted += 1;
       const fields = await opts.structurer.structure(article);
 
       const withoutHash = { ...fields, source: 'MINED_PUBLIC' as const, sourceUrl: url };
@@ -43,6 +59,18 @@ export async function mineCorpus(opts: MineOptions): Promise<MineResult> {
       result.mined += 1;
       opts.onProgress?.(url, 'mined');
     } catch (err: unknown) {
+      // A quota refusal will reject every remaining url too, and recording 150
+      // identical failures would bury the one fact that matters: stop, and resume
+      // when the window resets.
+      if (err instanceof RateLimitError) {
+        result.rateLimited = true;
+        // The refused url wrote no document, so it is still outstanding — counting it
+        // as done would under-report what the next run has left to do.
+        result.remaining = opts.urls.length - index + 1;
+        opts.onProgress?.(url, 'failed');
+        return result;
+      }
+
       // One unreachable blog must not cost the other 149 documents.
       result.failed.push({ url, error: err instanceof Error ? err.message : String(err) });
       opts.onProgress?.(url, 'failed');

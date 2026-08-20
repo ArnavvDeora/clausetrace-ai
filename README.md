@@ -60,10 +60,20 @@ The corpus of public post-mortems is mined once and committed as structured JSON
 summaries and source links, never verbatim article text — then seeded into Postgres:
 
 ```bash
-pnpm sources                  # rebuild the url list from danluu/post-mortems (optional)
-GROQ_API_KEY=... pnpm mine    # fixtures/corpus-sources.json -> fixtures/corpus/*.json
-pnpm seed:corpus              # -> knowledge_docs, embedded chunks, entities, IDF
+pnpm sources                       # rebuild the url list from danluu/post-mortems (optional)
+GROQ_API_KEY=... pnpm mine         # fixtures/corpus-sources.json -> fixtures/corpus/*.json
+pnpm seed:corpus                   # -> knowledge_docs, embedded chunks, entities, IDF
 ```
+
+**On Groq's free tier**, the daily token budget will stop a full run part way through.
+That is expected and harmless: mining is incremental, so running `pnpm mine` again
+after the window resets picks up where it stopped. Exit code 3 means "quota reached,
+run me again"; the output reports how much of the corpus exists so far.
+
+Each request sends the first `CORPUS_MAX_CHARS` characters of an article — 6000 by
+default, roughly 1.5k tokens, which fits about 60 documents into a free day.
+`pnpm mine --limit 50` caps a single session; requests are paced to stay under 30 a
+minute.
 
 `pnpm sources` fetches the public index, drops aggregators, essays and non-software
 failures, and keeps only URLs that still resolve to a real article — a dead link
