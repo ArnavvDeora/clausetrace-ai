@@ -33,10 +33,6 @@ describe('extractEntities', () => {
     ]);
   });
 
-  it('finds semantic versions', () => {
-    expect(values('rolled back to v2.14.3', 'VERSION')).toEqual(['2.14.3']);
-  });
-
   it('records the character offsets of every mention', () => {
     const text = 'error ERR_5011 here';
     const [entity] = extractEntities(text);
@@ -59,10 +55,6 @@ describe('canonicalise', () => {
 
   it('lower-cases service names', () => {
     expect(canonicalise('SERVICE_NAME', 'Payment-SVC')).toBe('payment-svc');
-  });
-
-  it('strips a leading v from versions', () => {
-    expect(canonicalise('VERSION', 'v2.14.3')).toBe('2.14.3');
   });
 
   it('normalises the verb of an endpoint to upper case', () => {

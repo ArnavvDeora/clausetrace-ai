@@ -1,10 +1,11 @@
-export const ENTITY_TYPES = [
-  'ERROR_CODE',
-  'FILE_PATH',
-  'API_ENDPOINT',
-  'SERVICE_NAME',
-  'VERSION',
-] as const;
+import { EntityTypeSchema } from '@clausetrace/shared';
+
+/**
+ * Re-exported from the shared schema rather than declared here. Phase 3 declared a
+ * second, conflicting list — dropping STACK_TRACE and inventing VERSION — which the
+ * database enum then inherited. One source, so that cannot recur.
+ */
+export const ENTITY_TYPES = EntityTypeSchema.options;
 
 export type EntityType = (typeof ENTITY_TYPES)[number];
 
