@@ -26,6 +26,9 @@ importers:
       '@clausetrace/bus':
         specifier: workspace:*
         version: link:../../packages/bus
+      '@clausetrace/embed':
+        specifier: workspace:*
+        version: link:../../packages/embed
       '@clausetrace/extract':
         specifier: workspace:*
         version: link:../../packages/extract
