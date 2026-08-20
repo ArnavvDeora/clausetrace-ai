@@ -6,10 +6,18 @@ primary_region = "sin"
 
 [processes]
   api = "node apps/api/dist/index.js"
-  # No `worker` process group yet. In Phase 1 the ingest worker is a one-shot
-  # replay job that exits when the WAV ends — Fly would treat that as a crash and
-  # restart it forever. It becomes a long-lived process group in Phase 2, when
-  # DiscordVoiceSource holds an open voice connection.
+  # Long-lived since Phase 2: with no INCIDENT_ID set the worker skips one-shot
+  # replay and runs the control loop, waiting on Redis for join/leave commands.
+  # (In Phase 1 it was a one-shot WAV replay that exited, which Fly would have
+  # treated as a crash and restarted forever — hence no process group then.)
+  worker = "node apps/ingest-worker/dist/index.js"
+
+[env]
+  AUDIO_SOURCE = "discord"
+  ASR_PROVIDER = "deepgram"
+  # Process-scoped internal DNS: only api machines listen on 8080, so addressing
+  # the app-wide `clausetrace.internal` would round-robin onto worker machines.
+  API_URL = "http://api.process.clausetrace.internal:8080"
 
 [http_service]
   internal_port = 8080

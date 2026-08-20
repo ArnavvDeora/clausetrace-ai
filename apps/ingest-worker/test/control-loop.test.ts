@@ -109,4 +109,35 @@ describe('startControlLoop', () => {
     loop.stop();
     await loop.done;
   }, 20000);
+
+  it('survives a join it cannot serve and keeps consuming', async () => {
+    await ensureControlGroup(redis, 'loop-3');
+    const errors: unknown[] = [];
+    const started: string[] = [];
+    const first = '3f8a1c2e-0000-4000-8000-000000000042';
+    const second = '3f8a1c2e-0000-4000-8000-000000000043';
+
+    const loop = startControlLoop({
+      redis: createRedis(),
+      group: 'loop-3',
+      consumer: 'c1',
+      // A missing credential or an unknown provider throws here. On a long-lived
+      // Fly process that must not end the loop — the next incident still needs it.
+      startCapture: async (incidentId) => {
+        if (incidentId === first) throw new Error('DEEPGRAM_API_KEY is required');
+        started.push(incidentId);
+      },
+      stopCapture: async () => undefined,
+      onError: (err) => errors.push(err),
+    });
+
+    await publishControl(redis, { type: 'join', incidentId: first, channelId: null });
+    await waitFor(() => errors.length === 1);
+
+    await publishControl(redis, { type: 'join', incidentId: second, channelId: null });
+    await waitFor(() => started.includes(second));
+
+    loop.stop();
+    await loop.done;
+  }, 20000);
 });
