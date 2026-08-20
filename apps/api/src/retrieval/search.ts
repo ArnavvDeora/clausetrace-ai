@@ -1,0 +1,105 @@
+import type { Pool } from 'pg';
+import { entityArm, lexicalArm, semanticArm } from './arms.js';
+import { fuse, type Ranking } from './rrf.js';
+import type { ArmName, QueryEntity } from './types.js';
+
+export interface RetrievalConfig {
+  entity: boolean;
+  lexical: boolean;
+  semantic: boolean;
+}
+
+export const DEFAULT_CONFIG: RetrievalConfig = { entity: true, lexical: true, semantic: true };
+
+export interface SearchRequest {
+  situationText: string;
+  entities: QueryEntity[];
+  limit?: number;
+}
+
+export interface Match {
+  docId: string;
+  title: string;
+  resolution: string;
+  sourceUrl: string | null;
+  score: number;
+  signals: Record<ArmName, number | null>;
+}
+
+export interface SearchDeps {
+  pool: Pool;
+  embedder: { embed(text: string): Promise<Float32Array> };
+  config?: RetrievalConfig;
+}
+
+/** Each arm returns more candidates than the caller wants, so fusion has something to reorder. */
+const CANDIDATES_PER_ARM = 50;
+
+/** `or` is an operator to websearch_to_tsquery, so it must not survive as a search term. */
+const OPERATORS = new Set(['or', 'and', 'not']);
+
+/**
+ * Retrieval wants documents sharing *some* of the situation, and websearch_to_tsquery
+ * ANDs bare terms — so passing a sentence through unchanged demands that a document
+ * contain every word of it, and appending an error code then narrows it to nothing.
+ * Joining with `or` makes ts_rank_cd do the discriminating, which is its job.
+ */
+export function toOrQuery(text: string): string {
+  const terms = text
+    .toLowerCase()
+    .split(/[^\w./-]+/)
+    .filter((t) => t.length > 1 && !OPERATORS.has(t));
+  return [...new Set(terms)].join(' or ');
+}
+
+export async function search(deps: SearchDeps, req: SearchRequest): Promise<Match[]> {
+  const config = deps.config ?? DEFAULT_CONFIG;
+  const limit = req.limit ?? 5;
+
+  // The lexical arm sees the entity values too — an identifier is a strong literal
+  // token, and ts_rank_cd rewards it even when the surrounding prose differs.
+  const lexicalText = toOrQuery(
+    [req.situationText, ...req.entities.map((e) => e.canonicalValue)].join(' '),
+  );
+
+  const [entity, lexical, semantic] = await Promise.all([
+    config.entity ? entityArm(deps.pool, req.entities, CANDIDATES_PER_ARM) : Promise.resolve([]),
+    config.lexical ? lexicalArm(deps.pool, lexicalText, CANDIDATES_PER_ARM) : Promise.resolve([]),
+    config.semantic
+      ? deps.embedder
+          .embed(req.situationText)
+          .then((v) => semanticArm(deps.pool, v, CANDIDATES_PER_ARM))
+      : Promise.resolve([]),
+  ]);
+
+  const rankings: Ranking[] = [];
+  if (config.entity) rankings.push({ arm: 'entity', docs: entity });
+  if (config.lexical) rankings.push({ arm: 'lexical', docs: lexical });
+  if (config.semantic) rankings.push({ arm: 'semantic', docs: semantic });
+
+  const fused = fuse(rankings).slice(0, limit);
+  if (fused.length === 0) return [];
+
+  const { rows } = await deps.pool.query(
+    `select id, title, resolution, source_url from knowledge_docs where id = any($1::uuid[])`,
+    [fused.map((f) => f.docId)],
+  );
+  const meta = new Map<string, { title: string; resolution: string; source_url: string | null }>(
+    rows.map((r) => [
+      r.id as string,
+      { title: r.title as string, resolution: r.resolution as string, source_url: r.source_url },
+    ]),
+  );
+
+  return fused.map((f) => {
+    const row = meta.get(f.docId);
+    return {
+      docId: f.docId,
+      title: row?.title ?? '',
+      resolution: row?.resolution ?? '',
+      sourceUrl: row?.source_url ?? null,
+      score: f.score,
+      signals: f.signals,
+    };
+  });
+}
