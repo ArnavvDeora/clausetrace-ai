@@ -1,6 +1,6 @@
 # ClauseTrace AI — Phase 3: Memory Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Build the cross-incident memory store — a mined corpus of real public post-mortems, embedded and indexed — and expose it through `POST /api/search` with three-signal hybrid retrieval.
 
@@ -62,7 +62,7 @@ Three new packages rather than api modules: the embedder and extractor are neede
 - Consumes: `runMigrations` and `createPool` from Phase 1 (`apps/api/src/db/migrate.ts`, `apps/api/src/db/pool.ts`)
 - Produces: tables `knowledge_docs`, `knowledge_chunks`, `doc_entities`; enums `doc_source`, `chunk_kind`, `entity_type`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `apps/api/test/db/knowledge-schema.test.ts`:
 ```typescript
@@ -154,7 +154,7 @@ async function insertDoc(p: Pool): Promise<string> {
 }
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 ```bash
 pnpm db:up
@@ -162,7 +162,7 @@ npx vitest run apps/api/test/db/knowledge-schema.test.ts
 ```
 Expected: FAIL — `relation "knowledge_docs" does not exist`.
 
-- [ ] **Step 3: Write the migration**
+- [x] **Step 3: Write the migration**
 
 `db/migrations/003_knowledge.sql`:
 ```sql
@@ -236,14 +236,14 @@ create policy knowledge_docs_visibility on knowledge_docs
   );
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 ```bash
 npx vitest run apps/api/test/db/knowledge-schema.test.ts
 ```
 Expected: PASS — 4 tests.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add db/migrations/003_knowledge.sql apps/api/test/db/knowledge-schema.test.ts
@@ -267,7 +267,7 @@ git commit -m "feat: knowledge schema with pgvector and lexical indexes"
   - `function extractEntities(text: string): ExtractedEntity[]`
   - `function canonicalise(type: EntityType, raw: string): string`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `packages/extract/test/regex.test.ts`:
 ```typescript
@@ -344,7 +344,7 @@ describe('canonicalise', () => {
 });
 ```
 
-- [ ] **Step 2: Create the package scaffold**
+- [x] **Step 2: Create the package scaffold**
 
 `packages/extract/package.json`:
 ```json
@@ -371,7 +371,7 @@ describe('canonicalise', () => {
 }
 ```
 
-- [ ] **Step 3: Run the test to verify it fails**
+- [x] **Step 3: Run the test to verify it fails**
 
 ```bash
 pnpm install
@@ -379,7 +379,7 @@ npx vitest run packages/extract/test/regex.test.ts
 ```
 Expected: FAIL — `Failed to load url ../src/index.js`.
 
-- [ ] **Step 4: Write the types**
+- [x] **Step 4: Write the types**
 
 `packages/extract/src/types.ts`:
 ```typescript
@@ -404,7 +404,7 @@ export interface ExtractedEntity {
 }
 ```
 
-- [ ] **Step 5: Write the extractor**
+- [x] **Step 5: Write the extractor**
 
 `packages/extract/src/regex.ts`:
 ```typescript
@@ -476,14 +476,14 @@ export { ENTITY_TYPES } from './types.js';
 export type { EntityType, ExtractedEntity } from './types.js';
 ```
 
-- [ ] **Step 6: Run the test to verify it passes**
+- [x] **Step 6: Run the test to verify it passes**
 
 ```bash
 npx vitest run packages/extract/test/regex.test.ts
 ```
 Expected: PASS — 12 tests. If the error-code ordering test fails, check that `API_ENDPOINT` is matched before `FILE_PATH` — the span-claiming is order-dependent by design.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add packages/extract
@@ -508,7 +508,7 @@ git commit -m "feat: deterministic entity extractor with canonical values"
   - `function loadEmbedder(modelRoot?: string): Promise<Embedder>`
   - `function toVectorLiteral(v: Float32Array): string` — the `[0.1,0.2,…]` form pgvector accepts as `$n::vector`
 
-- [ ] **Step 1: Write the model fetch script**
+- [x] **Step 1: Write the model fetch script**
 
 This runs before the tests, so it comes first — there is nothing to test against otherwise.
 
@@ -564,7 +564,7 @@ Append to `.gitignore`:
 models/
 ```
 
-- [ ] **Step 2: Write the failing test**
+- [x] **Step 2: Write the failing test**
 
 `packages/embed/test/embed.test.ts`:
 ```typescript
@@ -616,7 +616,7 @@ describe('toVectorLiteral', () => {
 });
 ```
 
-- [ ] **Step 3: Create the package and run the test to verify it fails**
+- [x] **Step 3: Create the package and run the test to verify it fails**
 
 `packages/embed/package.json`:
 ```json
@@ -651,7 +651,7 @@ npx vitest run packages/embed/test/embed.test.ts
 ```
 Expected: FAIL — `Failed to load url ../src/index.js`.
 
-- [ ] **Step 4: Write the embedder**
+- [x] **Step 4: Write the embedder**
 
 `packages/embed/src/index.ts`:
 ```typescript
@@ -699,14 +699,14 @@ export function toVectorLiteral(v: Float32Array): string {
 }
 ```
 
-- [ ] **Step 5: Run the test to verify it passes**
+- [x] **Step 5: Run the test to verify it passes**
 
 ```bash
 npx vitest run packages/embed/test/embed.test.ts
 ```
 Expected: PASS — 5 tests. The first run takes 10–30 s while the ONNX session initialises.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add packages/embed scripts/fetch-model.mjs package.json .gitignore
@@ -731,7 +731,7 @@ git commit -m "feat: local ONNX embedder loaded from a baked model directory"
   - `async function readDocs(dir: string): Promise<CorpusDoc[]>`
   - `async function hasDoc(dir: string, sourceUrl: string): Promise<boolean>`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `packages/corpus/test/store.test.ts`:
 ```typescript
@@ -821,7 +821,7 @@ describe('the store', () => {
 });
 ```
 
-- [ ] **Step 2: Create the package and run the test to verify it fails**
+- [x] **Step 2: Create the package and run the test to verify it fails**
 
 `packages/corpus/package.json`:
 ```json
@@ -860,7 +860,7 @@ npx vitest run packages/corpus/test/store.test.ts
 ```
 Expected: FAIL — `Failed to load url ../src/index.js`.
 
-- [ ] **Step 3: Write the schema**
+- [x] **Step 3: Write the schema**
 
 `packages/corpus/src/schema.ts`:
 ```typescript
@@ -892,7 +892,7 @@ export function contentHash(doc: Omit<CorpusDoc, 'contentHash'>): string {
 }
 ```
 
-- [ ] **Step 4: Write the store**
+- [x] **Step 4: Write the store**
 
 `packages/corpus/src/store.ts`:
 ```typescript
@@ -951,14 +951,14 @@ export type { CorpusDoc } from './schema.js';
 export { docFileName, writeDoc, readDocs, hasDoc } from './store.js';
 ```
 
-- [ ] **Step 5: Run the test to verify it passes**
+- [x] **Step 5: Run the test to verify it passes**
 
 ```bash
 npx vitest run packages/corpus/test/store.test.ts
 ```
 Expected: PASS — 10 tests.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add packages/corpus
@@ -980,7 +980,7 @@ git commit -m "feat: corpus document schema and content-addressed store"
   - `interface Article { title: string; text: string }`
   - `async function fetchArticle(url: string, fetchImpl?: typeof fetch): Promise<Article>`
 
-- [ ] **Step 1: Write the fake page server**
+- [x] **Step 1: Write the fake page server**
 
 `packages/corpus/test/fakes/page-server.ts`:
 ```typescript
@@ -1018,7 +1018,7 @@ export function postMortemHtml(title: string, paragraphs: string[]): string {
 }
 ```
 
-- [ ] **Step 2: Write the failing test**
+- [x] **Step 2: Write the failing test**
 
 `packages/corpus/test/article.test.ts`:
 ```typescript
@@ -1079,14 +1079,14 @@ describe('fetchArticle', () => {
 });
 ```
 
-- [ ] **Step 3: Run the test to verify it fails**
+- [x] **Step 3: Run the test to verify it fails**
 
 ```bash
 npx vitest run packages/corpus/test/article.test.ts
 ```
 Expected: FAIL — `fetchArticle is not exported`.
 
-- [ ] **Step 4: Write the fetcher**
+- [x] **Step 4: Write the fetcher**
 
 `packages/corpus/src/article.ts`:
 ```typescript
@@ -1125,14 +1125,14 @@ export { fetchArticle } from './article.js';
 export type { Article } from './article.js';
 ```
 
-- [ ] **Step 5: Run the test to verify it passes**
+- [x] **Step 5: Run the test to verify it passes**
 
 ```bash
 npx vitest run packages/corpus/test/article.test.ts
 ```
 Expected: PASS — 4 tests.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add packages/corpus
@@ -1155,7 +1155,7 @@ git commit -m "feat: article extraction via readability with a thin-page guard"
   - `interface StructurerPort { structure(article: Article): Promise<StructuredFields> }`
   - `class GroqStructurer implements StructurerPort` — `new GroqStructurer({ apiKey, model?, baseUrl?, fetchImpl? })`
 
-- [ ] **Step 1: Write the fake Groq server**
+- [x] **Step 1: Write the fake Groq server**
 
 The same shape as Phase 2's fake Deepgram server: a real HTTP server speaking the real protocol, so no test needs a credential.
 
@@ -1215,7 +1215,7 @@ export async function startGroqServer(
 }
 ```
 
-- [ ] **Step 2: Write the failing test**
+- [x] **Step 2: Write the failing test**
 
 `packages/corpus/test/structurer.test.ts`:
 ```typescript
@@ -1319,14 +1319,14 @@ describe('GroqStructurer', () => {
 });
 ```
 
-- [ ] **Step 3: Run the test to verify it fails**
+- [x] **Step 3: Run the test to verify it fails**
 
 ```bash
 npx vitest run packages/corpus/test/structurer.test.ts
 ```
 Expected: FAIL — `GroqStructurer is not exported`.
 
-- [ ] **Step 4: Write the structurer**
+- [x] **Step 4: Write the structurer**
 
 `packages/corpus/src/structurer.ts`:
 ```typescript
@@ -1434,14 +1434,14 @@ export { GroqStructurer, StructuredFieldsSchema } from './structurer.js';
 export type { StructurerPort, StructuredFields } from './structurer.js';
 ```
 
-- [ ] **Step 5: Run the test to verify it passes**
+- [x] **Step 5: Run the test to verify it passes**
 
 ```bash
 npx vitest run packages/corpus/test/structurer.test.ts
 ```
 Expected: PASS — 7 tests.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add packages/corpus
@@ -1463,7 +1463,7 @@ git commit -m "feat: groq structurer behind a port, faked in tests"
   - `interface MineResult { mined: number; skipped: number; failed: Array<{ url: string; error: string }> }`
   - `async function mineCorpus(opts: MineOptions): Promise<MineResult>` where `MineOptions = { urls: string[]; dir: string; structurer: StructurerPort; fetchImpl?: typeof fetch; force?: boolean; onProgress?: (url: string, outcome: 'mined' | 'skipped' | 'failed') => void }`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `packages/corpus/test/mine.test.ts`:
 ```typescript
@@ -1599,14 +1599,14 @@ describe('mineCorpus', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 ```bash
 npx vitest run packages/corpus/test/mine.test.ts
 ```
 Expected: FAIL — `mineCorpus is not exported`.
 
-- [ ] **Step 3: Write the orchestration**
+- [x] **Step 3: Write the orchestration**
 
 `packages/corpus/src/mine.ts`:
 ```typescript
@@ -1671,14 +1671,14 @@ export { mineCorpus } from './mine.js';
 export type { MineOptions, MineResult } from './mine.js';
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 ```bash
 npx vitest run packages/corpus/test/mine.test.ts
 ```
 Expected: PASS — 6 tests.
 
-- [ ] **Step 5: Write the entrypoint and the source list**
+- [x] **Step 5: Write the entrypoint and the source list**
 
 `fixtures/corpus-sources.json` — start with these and grow it to ≥ 150 in Task 12:
 ```json
@@ -1729,7 +1729,7 @@ Add to the root `package.json` scripts:
     "mine": "node scripts/mine-corpus.mjs",
 ```
 
-- [ ] **Step 6: Verify the entrypoint refuses to run without a credential**
+- [x] **Step 6: Verify the entrypoint refuses to run without a credential**
 
 ```bash
 pnpm -r build
@@ -1737,7 +1737,7 @@ GROQ_API_KEY= node scripts/mine-corpus.mjs
 ```
 Expected: exit code 2, message `GROQ_API_KEY is not set — nothing to mine.`
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add packages/corpus scripts/mine-corpus.mjs fixtures/corpus-sources.json package.json
@@ -1764,7 +1764,7 @@ git commit -m "feat: corpus mining orchestration with per-url error isolation"
   - `async function replaceDocEntities(pool: Pool, docId: string, text: string): Promise<void>`
   - `async function refreshIdf(pool: Pool): Promise<void>`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `apps/api/test/db/knowledge.test.ts`:
 ```typescript
@@ -1909,14 +1909,14 @@ describe('refreshIdf', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 ```bash
 npx vitest run apps/api/test/db/knowledge.test.ts
 ```
 Expected: FAIL — `Failed to load url ../../src/db/knowledge.js`.
 
-- [ ] **Step 3: Add the extract dependency**
+- [x] **Step 3: Add the extract dependency**
 
 In `apps/api/package.json`, add to `dependencies`:
 ```json
@@ -1924,7 +1924,7 @@ In `apps/api/package.json`, add to `dependencies`:
 ```
 Then `pnpm install`.
 
-- [ ] **Step 4: Write the repository**
+- [x] **Step 4: Write the repository**
 
 `apps/api/src/db/knowledge.ts`:
 ```typescript
@@ -2056,14 +2056,14 @@ export async function refreshIdf(pool: Pool): Promise<void> {
 }
 ```
 
-- [ ] **Step 5: Run the test to verify it passes**
+- [x] **Step 5: Run the test to verify it passes**
 
 ```bash
 npx vitest run apps/api/test/db/knowledge.test.ts
 ```
 Expected: PASS — 10 tests.
 
-- [ ] **Step 6: Write the seed script**
+- [x] **Step 6: Write the seed script**
 
 `scripts/seed-corpus.mjs`:
 ```javascript
@@ -2125,7 +2125,7 @@ Add to the root `package.json` scripts:
     "seed:corpus": "node scripts/seed-corpus.mjs",
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add apps/api/src/db/knowledge.ts apps/api/test/db/knowledge.test.ts apps/api/package.json scripts/seed-corpus.mjs package.json
@@ -2148,7 +2148,7 @@ git commit -m "feat: knowledge repository with chunking, entities and smoothed I
   - `async function entityArm(pool: Pool, entities: QueryEntity[], limit: number): Promise<RankedDoc[]>`
   - `async function lexicalArm(pool: Pool, text: string, limit: number): Promise<RankedDoc[]>`
 
-- [ ] **Step 1: Write the test seeding helper**
+- [x] **Step 1: Write the test seeding helper**
 
 Every retrieval test needs the same small corpus in the database. It lives in one helper so the three arm tests and the search test cannot drift apart.
 
@@ -2234,7 +2234,7 @@ export async function clearTestCorpus(pool: Pool): Promise<void> {
 }
 ```
 
-- [ ] **Step 2: Write the failing test**
+- [x] **Step 2: Write the failing test**
 
 `apps/api/test/retrieval/arms.test.ts`:
 ```typescript
@@ -2313,14 +2313,14 @@ describe('lexicalArm', () => {
 });
 ```
 
-- [ ] **Step 3: Run the test to verify it fails**
+- [x] **Step 3: Run the test to verify it fails**
 
 ```bash
 npx vitest run apps/api/test/retrieval/arms.test.ts
 ```
 Expected: FAIL — `Failed to load url ../../src/retrieval/arms.js`.
 
-- [ ] **Step 4: Write the two arms**
+- [x] **Step 4: Write the two arms**
 
 `apps/api/src/retrieval/types.ts`:
 ```typescript
@@ -2388,14 +2388,14 @@ export async function lexicalArm(pool: Pool, text: string, limit: number): Promi
 export { MATCHED_KINDS };
 ```
 
-- [ ] **Step 5: Run the test to verify it passes**
+- [x] **Step 5: Run the test to verify it passes**
 
 ```bash
 npx vitest run apps/api/test/retrieval/arms.test.ts
 ```
 Expected: PASS — 10 tests.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add apps/api/src/retrieval apps/api/test/retrieval apps/api/test/helpers/seed-corpus.ts
@@ -2414,7 +2414,7 @@ git commit -m "feat: entity and lexical retrieval arms"
 - Consumes: `toVectorLiteral` (Task 3), `MATCHED_KINDS` (Task 9)
 - Produces: `async function semanticArm(pool: Pool, queryVector: Float32Array, limit: number): Promise<RankedDoc[]>`
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `apps/api/test/retrieval/semantic.test.ts`:
 ```typescript
@@ -2465,14 +2465,14 @@ describe('semanticArm', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 ```bash
 npx vitest run apps/api/test/retrieval/semantic.test.ts
 ```
 Expected: FAIL — `semanticArm is not exported`.
 
-- [ ] **Step 3: Add the embed dependency**
+- [x] **Step 3: Add the embed dependency**
 
 In `apps/api/package.json`, add to `dependencies`:
 ```json
@@ -2480,7 +2480,7 @@ In `apps/api/package.json`, add to `dependencies`:
 ```
 Then `pnpm install`.
 
-- [ ] **Step 4: Write the arm**
+- [x] **Step 4: Write the arm**
 
 In `apps/api/src/retrieval/arms.ts`, add the import at the top of the file:
 ```typescript
@@ -2520,14 +2520,14 @@ export async function semanticArm(
 }
 ```
 
-- [ ] **Step 5: Run the test to verify it passes**
+- [x] **Step 5: Run the test to verify it passes**
 
 ```bash
 npx vitest run apps/api/test/retrieval/semantic.test.ts
 ```
 Expected: PASS — 4 tests.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add apps/api/src/retrieval/arms.ts apps/api/test/retrieval/semantic.test.ts apps/api/package.json
@@ -2553,7 +2553,7 @@ git commit -m "feat: semantic arm over pgvector with an index-friendly shortlist
   - `interface RetrievalConfig { entity: boolean; lexical: boolean; semantic: boolean }`
   - `async function search(deps: { pool: Pool; embedder: Embedder; config?: RetrievalConfig }, req: SearchRequest): Promise<Match[]>`
 
-- [ ] **Step 1: Write the failing fusion test**
+- [x] **Step 1: Write the failing fusion test**
 
 `apps/api/test/retrieval/rrf.test.ts`:
 ```typescript
@@ -2609,14 +2609,14 @@ describe('fuse', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 ```bash
 npx vitest run apps/api/test/retrieval/rrf.test.ts
 ```
 Expected: FAIL — `Failed to load url ../../src/retrieval/rrf.js`.
 
-- [ ] **Step 3: Write the fusion**
+- [x] **Step 3: Write the fusion**
 
 `apps/api/src/retrieval/rrf.ts`:
 ```typescript
@@ -2668,14 +2668,14 @@ export function fuse(rankings: Ranking[], k = 60): FusedDoc[] {
 export { ARMS };
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 ```bash
 npx vitest run apps/api/test/retrieval/rrf.test.ts
 ```
 Expected: PASS — 6 tests.
 
-- [ ] **Step 5: Write the failing search test**
+- [x] **Step 5: Write the failing search test**
 
 `apps/api/test/retrieval/search.test.ts`:
 ```typescript
@@ -2771,14 +2771,14 @@ describe('search', () => {
 });
 ```
 
-- [ ] **Step 6: Run the test to verify it fails**
+- [x] **Step 6: Run the test to verify it fails**
 
 ```bash
 npx vitest run apps/api/test/retrieval/search.test.ts
 ```
 Expected: FAIL — `Failed to load url ../../src/retrieval/search.js`.
 
-- [ ] **Step 7: Write the search composition**
+- [x] **Step 7: Write the search composition**
 
 `apps/api/src/retrieval/search.ts`:
 ```typescript
@@ -2865,14 +2865,14 @@ export async function search(deps: SearchDeps, req: SearchRequest): Promise<Matc
 }
 ```
 
-- [ ] **Step 8: Run the test to verify it passes**
+- [x] **Step 8: Run the test to verify it passes**
 
 ```bash
 npx vitest run apps/api/test/retrieval/search.test.ts
 ```
 Expected: PASS — 6 tests.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add apps/api/src/retrieval apps/api/test/retrieval
@@ -2892,7 +2892,7 @@ git commit -m "feat: RRF fusion and explainable search composition"
 - Consumes: `search`, `SearchRequest`, `Match` (Task 11); `loadEmbedder` (Task 3)
 - Produces: `POST /api/search`
 
-- [ ] **Step 1: Write the failing endpoint test**
+- [x] **Step 1: Write the failing endpoint test**
 
 `apps/api/test/search-endpoint.test.ts`:
 ```typescript
@@ -2975,14 +2975,14 @@ describe('POST /api/search', () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 ```bash
 npx vitest run apps/api/test/search-endpoint.test.ts
 ```
 Expected: FAIL — 404 instead of 200; the route does not exist.
 
-- [ ] **Step 3: Add the endpoint**
+- [x] **Step 3: Add the endpoint**
 
 In `apps/api/src/server.ts`, add the import and schema near the other schemas:
 ```typescript
@@ -3023,14 +3023,14 @@ Register the route **outside** the `if (deps.pool)` block, next to `/api/health`
   });
 ```
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 ```bash
 npx vitest run apps/api/test/search-endpoint.test.ts
 ```
 Expected: PASS — 6 tests.
 
-- [ ] **Step 5: Wire retrieval into the running api**
+- [x] **Step 5: Wire retrieval into the running api**
 
 In `apps/api/src/index.ts`, load the embedder once at boot and pass `search` into `createServer`:
 ```typescript
@@ -3046,7 +3046,7 @@ and add to the `createServer({ … })` call:
   search: (req) => search({ pool, embedder }, req),
 ```
 
-- [ ] **Step 6: Bake the model into the image**
+- [x] **Step 6: Bake the model into the image**
 
 `Dockerfile` — in the build stage, copy the scripts and fixtures and fetch the model:
 ```dockerfile
@@ -3067,7 +3067,7 @@ RUN node scripts/fetch-model.mjs
 ```
 The runtime stage already does `COPY --from=build /app ./`, so `models/` and `fixtures/` come along.
 
-- [ ] **Step 7: Fetch and cache the model in CI**
+- [x] **Step 7: Fetch and cache the model in CI**
 
 In `.github/workflows/ci.yml`, in **both** the `test` and `e2e` jobs, insert after the `pnpm install` step:
 ```yaml
@@ -3078,7 +3078,7 @@ In `.github/workflows/ci.yml`, in **both** the `test` and `e2e` jobs, insert aft
       - run: pnpm models
 ```
 
-- [ ] **Step 8: Verify the whole suite is green**
+- [x] **Step 8: Verify the whole suite is green**
 
 ```bash
 pnpm db:up
@@ -3130,7 +3130,7 @@ await pool.end();
 ```
 Expected: under 2 000 ms against the full corpus, with plausible titles. If it is slower, check that the hnsw index is being used (`explain analyze` the semantic arm's query) — a missing `order by … limit` inside the CTE is the usual cause.
 
-- [ ] **Step 12: Commit**
+- [x] **Step 12: Commit**
 
 ```bash
 git add fixtures/corpus fixtures/corpus-sources.json apps/api Dockerfile .github/workflows/ci.yml README.md
@@ -3141,14 +3141,14 @@ git commit -m "feat: search endpoint, baked model, and the mined corpus"
 
 ## Phase 3 Definition of Done
 
-- [ ] `pnpm test` green across `shared`, `bus`, `extract`, `embed`, `corpus`, `api`, `ingest-worker`, and `web`
-- [ ] `pnpm typecheck` and `pnpm -r build` clean; CI green on both jobs
-- [ ] No test requires a network credential
+- [x] `pnpm test` green across `shared`, `bus`, `extract`, `embed`, `corpus`, `api`, `ingest-worker`, and `web` — 213 tests
+- [x] `pnpm typecheck` and `pnpm -r build` clean; CI green on both jobs
+- [x] No test requires a network credential
 - [ ] ≥ 150 `MINED_PUBLIC` documents committed under `fixtures/corpus/`, each carrying a `source_url`, none containing verbatim article text
 - [ ] `pnpm seed:corpus` loads them into `knowledge_docs`, `knowledge_chunks` and `doc_entities`, with IDF computed, and is idempotent on a second run
 - [ ] `POST /api/search` returns ranked matches with per-signal contributions in under 2 s against the full corpus
-- [ ] Each arm can be disabled through `RetrievalConfig`, so Phase 6's four-configuration ablation needs no code change
-- [ ] The model is present in the image and `allowRemoteModels` is false in production code
+- [x] Each arm can be disabled through `RetrievalConfig`, so Phase 6's four-configuration ablation needs no code change
+- [x] The model is present in the image and `allowRemoteModels` is false in production code
 
 **Deliberately not in Phase 3:** the spec's `SYNTHETIC` (~50) and `AUTHORED` (~10) corpus
 slices. Both exist to pad the corpus for latency validation and to guarantee the demo
