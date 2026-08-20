@@ -34,15 +34,24 @@ export function startControlLoop(deps: ControlLoopDeps): ControlLoopHandle {
     )) {
       const { type, incidentId, channelId } = entry.command;
 
-      if (type === 'join') {
-        // Consent is posted BEFORE capture begins — a legal requirement, not a nicety.
-        if (deps.announcer && channelId !== null) {
-          const messageId = await deps.announcer.announce(channelId, CONSENT_TEXT);
-          await deps.onConsent?.(incidentId, messageId);
+      // One unserviceable command — a missing credential, a channel the bot cannot
+      // join — must not end the loop: the worker is a long-lived process and the
+      // next incident still needs it. The entry is acked either way, so a poison
+      // command is not redelivered forever.
+      try {
+        if (type === 'join') {
+          // Consent is posted BEFORE capture begins — a legal requirement, not a nicety.
+          if (deps.announcer && channelId !== null) {
+            const messageId = await deps.announcer.announce(channelId, CONSENT_TEXT);
+            await deps.onConsent?.(incidentId, messageId);
+          }
+          await deps.startCapture(incidentId, channelId);
+        } else {
+          await deps.stopCapture(incidentId);
         }
-        await deps.startCapture(incidentId, channelId);
-      } else {
-        await deps.stopCapture(incidentId);
+      } catch (err: unknown) {
+        if (deps.onError) deps.onError(err);
+        else console.error(JSON.stringify({ msg: 'control command failed', type, incidentId }), err);
       }
 
       await ackControl(deps.redis, deps.group, entry.seq);
