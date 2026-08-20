@@ -13,6 +13,8 @@ Real-time incident War Room copilot. Ingests live audio from an incident call, t
 | [Frontend PRD v2](docs/prd/frontend-prd-v2.md) | Product requirements for the dashboard. |
 | [Phase 1 plan](docs/superpowers/plans/2026-08-09-phase1-walking-skeleton.md) | 12 TDD tasks building the deployed walking skeleton. |
 | [Phase 2 plan](docs/superpowers/plans/2026-08-10-phase2-real-ingestion.md) | 12 TDD tasks replacing the WAV replay and stub ASR with Discord voice and Deepgram. |
+| [Phase 3 design addendum](docs/superpowers/specs/2026-08-20-phase3-memory-design.md) | The four Phase 3 decisions the design spec does not make. |
+| [Phase 3 plan](docs/superpowers/plans/2026-08-20-phase3-memory.md) | 12 TDD tasks building the corpus, the embedder and hybrid retrieval. |
 
 Where the PRDs and the design spec disagree, the design spec wins.
 
@@ -48,8 +50,24 @@ Subsequent phases (real ingestion, memory, NLP, closure, evaluation, study) are 
 ```bash
 pnpm install
 pnpm db:up      # Postgres (pgvector) + Redis via Docker
+pnpm models     # download the local ONNX embedding model into models/
 pnpm test
 ```
+
+## Memory and retrieval
+
+The corpus of public post-mortems is mined once and committed as structured JSON —
+summaries and source links, never verbatim article text — then seeded into Postgres:
+
+```bash
+GROQ_API_KEY=... pnpm mine    # fixtures/corpus-sources.json -> fixtures/corpus/*.json
+pnpm seed:corpus              # -> knowledge_docs, embedded chunks, entities, IDF
+```
+
+Mining is incremental: an already-mined URL is skipped unless `--force`, so a run
+interrupted by a rate limit resumes rather than restarting. `POST /api/search` then
+takes a situation summary plus an entity set and returns ranked matches, each carrying
+the per-signal contributions that produced its score.
 
 ## Live verification (needs credentials)
 
