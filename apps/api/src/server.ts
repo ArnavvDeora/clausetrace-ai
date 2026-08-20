@@ -1,13 +1,22 @@
 import express, { type Express } from 'express';
 import { z } from 'zod';
 import type { Pool } from 'pg';
-import { createIncident, getIncident, closeIncident } from './db/incidents.js';
+import {
+  createIncident,
+  getIncident,
+  closeIncident,
+  setConsentMessageId,
+} from './db/incidents.js';
 
 const CreateIncidentSchema = z.object({
   orgId: z.string().uuid(),
   title: z.string().min(1),
   severity: z.string().min(1).default('SEV-3'),
   channelId: z.string().min(1).nullish(),
+});
+
+const ConsentSchema = z.object({
+  messageId: z.string().min(1),
 });
 
 export interface ServerDeps {
@@ -49,6 +58,25 @@ export function createServer(deps: ServerDeps = {}): Express {
       void getIncident(pool, req.params.id)
         .then((row) => (row ? res.json(row) : res.status(404).json({ error: 'not_found' })))
         .catch(() => res.status(500).json({ error: 'read_failed' }));
+    });
+
+    // The ingest worker posts the consent notice into the voice channel, so only it
+    // knows the message id. Recording it here is what makes consent auditable later.
+    app.post('/api/incidents/:id/consent', (req, res) => {
+      const parsed = ConsentSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'invalid_body' });
+        return;
+      }
+      const id = req.params.id;
+      void (async () => {
+        if ((await getIncident(pool, id)) === null) {
+          res.status(404).json({ error: 'not_found' });
+          return;
+        }
+        await setConsentMessageId(pool, id, parsed.data.messageId);
+        res.status(204).end();
+      })().catch(() => res.status(500).json({ error: 'consent_failed' }));
     });
 
     app.post('/api/incidents/:id/consume', (req, res) => {
