@@ -1,6 +1,8 @@
 name: ci
 on:
-  push: { branches: [main, phase-1-spine] }
+  # Every branch, so work is verified before a PR exists. Naming branches
+  # individually here does not scale past one phase.
+  push:
   pull_request:
 
 jobs:

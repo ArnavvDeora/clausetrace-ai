@@ -50,6 +50,20 @@ pnpm db:up      # Postgres (pgvector) + Redis via Docker
 pnpm test
 ```
 
+## Live verification (needs credentials)
+
+Everything in CI runs against fakes — no test requires a network credential. To verify the real services:
+
+```bash
+cp .env.example .env    # fill in DEEPGRAM_API_KEY
+pnpm -r build
+node scripts/live-check.mjs path/to/real-speech.wav
+```
+
+The committed fixture is **silence**, so it returns zero segments and exits 1 — supply a WAV of real speech (16 kHz, 16-bit, mono).
+
+For Discord, additionally set `DISCORD_BOT_TOKEN` and `DISCORD_GUILD_ID`, invite the bot with the **Connect** and **Speak** voice permissions plus **Send Messages**, then run the worker with `AUDIO_SOURCE=discord ASR_PROVIDER=deepgram`.
+
 ## Team
 
 Aditi Kapil · Arnav Deora · Naman Sangar · Kumar Kashish · Hardik Kumar

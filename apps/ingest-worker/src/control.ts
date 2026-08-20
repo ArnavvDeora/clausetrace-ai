@@ -1,0 +1,63 @@
+import { ackControl, consumeControl, ensureControlGroup, type RedisClient } from '@clausetrace/bus';
+import type { AnnouncerPort } from './discord/ports.js';
+import { CONSENT_TEXT } from './sources/discord-voice.js';
+
+export interface ControlLoopDeps {
+  redis: RedisClient;
+  group: string;
+  consumer: string;
+  announcer?: AnnouncerPort;
+  /** Persist the consent message id against the incident. */
+  onConsent?: (incidentId: string, messageId: string) => Promise<void>;
+  startCapture: (incidentId: string, channelId: string | null) => Promise<void>;
+  stopCapture: (incidentId: string) => Promise<void>;
+  onError?: (err: unknown) => void;
+}
+
+export interface ControlLoopHandle {
+  stop(): void;
+  done: Promise<void>;
+}
+
+export function startControlLoop(deps: ControlLoopDeps): ControlLoopHandle {
+  let running = true;
+
+  const done = (async () => {
+    await ensureControlGroup(deps.redis, deps.group);
+
+    for await (const entry of consumeControl(
+      deps.redis,
+      deps.group,
+      deps.consumer,
+      200,
+      () => running,
+    )) {
+      const { type, incidentId, channelId } = entry.command;
+
+      if (type === 'join') {
+        // Consent is posted BEFORE capture begins — a legal requirement, not a nicety.
+        if (deps.announcer && channelId !== null) {
+          const messageId = await deps.announcer.announce(channelId, CONSENT_TEXT);
+          await deps.onConsent?.(incidentId, messageId);
+        }
+        await deps.startCapture(incidentId, channelId);
+      } else {
+        await deps.stopCapture(incidentId);
+      }
+
+      await ackControl(deps.redis, deps.group, entry.seq);
+    }
+
+    await deps.redis.quit();
+  })().catch((err: unknown) => {
+    if (deps.onError) deps.onError(err);
+    else console.error(JSON.stringify({ msg: 'control loop failed' }), err);
+  });
+
+  return {
+    stop() {
+      running = false;
+    },
+    done,
+  };
+}

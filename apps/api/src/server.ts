@@ -1,18 +1,23 @@
 import express, { type Express } from 'express';
 import { z } from 'zod';
 import type { Pool } from 'pg';
-import { createIncident, getIncident } from './db/incidents.js';
+import { createIncident, getIncident, closeIncident } from './db/incidents.js';
 
 const CreateIncidentSchema = z.object({
   orgId: z.string().uuid(),
   title: z.string().min(1),
   severity: z.string().min(1).default('SEV-3'),
+  channelId: z.string().min(1).nullish(),
 });
 
 export interface ServerDeps {
   pool?: Pool;
   /** Starts (or no-ops on) a stream consumer for this incident. */
   onConsume?: (incidentId: string) => void;
+  /** Notified after an incident is created, so ingestion can be provisioned. */
+  onIncidentOpened?: (incidentId: string, channelId: string | null) => void;
+  /** Notified after an incident is closed, so ingestion can be torn down. */
+  onIncidentClosed?: (incidentId: string, channelId: string | null) => void;
 }
 
 export function createServer(deps: ServerDeps = {}): Express {
@@ -33,7 +38,10 @@ export function createServer(deps: ServerDeps = {}): Express {
         return;
       }
       void createIncident(pool, parsed.data)
-        .then((id) => res.status(201).json({ id }))
+        .then((id) => {
+          deps.onIncidentOpened?.(id, parsed.data.channelId ?? null);
+          res.status(201).json({ id });
+        })
         .catch(() => res.status(500).json({ error: 'create_failed' }));
     });
 
@@ -50,6 +58,24 @@ export function createServer(deps: ServerDeps = {}): Express {
       }
       deps.onConsume(req.params.id);
       res.status(202).json({ consuming: req.params.id });
+    });
+
+    app.post('/api/incidents/:id/close', (req, res) => {
+      const id = req.params.id;
+      void (async () => {
+        const existing = await getIncident(pool, id);
+        if (existing === null) {
+          res.status(404).json({ error: 'not_found' });
+          return;
+        }
+        const closed = await closeIncident(pool, id);
+        if (closed === null) {
+          res.status(409).json({ error: 'already_closed' });
+          return;
+        }
+        deps.onIncidentClosed?.(id, existing.channelId);
+        res.json({ id, state: 'RESOLVED', mttrSeconds: closed.mttrSeconds });
+      })().catch(() => res.status(500).json({ error: 'close_failed' }));
     });
   }
 

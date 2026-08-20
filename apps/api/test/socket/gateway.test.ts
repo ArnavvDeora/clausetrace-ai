@@ -52,12 +52,23 @@ function once<T>(socket: Socket, ev: string): Promise<T> {
   return new Promise((resolve) => socket.once(ev, resolve));
 }
 
+/**
+ * Resolves immediately if the socket is already connected. Awaiting
+ * `once(socket, 'connect')` races: a socket that connects while an earlier
+ * await is pending fires the event before the listener is attached, and the
+ * test then hangs forever.
+ */
+function connected(socket: Socket): Promise<void> {
+  if (socket.connected) return Promise.resolve();
+  return new Promise((resolve) => socket.once('connect', () => resolve()));
+}
+
 describe('gateway', () => {
   it('delivers broadcasts only to subscribers of that incident', async () => {
     const sub = connect();
     const other = connect();
-    await once(sub, 'connect');
-    await once(other, 'connect');
+    await connected(sub);
+    await connected(other);
 
     const received: TranscriptSegmentEvent[] = [];
     const otherReceived: TranscriptSegmentEvent[] = [];
@@ -103,7 +114,7 @@ describe('gateway', () => {
     });
 
     const sock = connect();
-    await once(sock, 'connect');
+    await connected(sock);
     const replayed: TranscriptSegmentEvent[] = [];
     sock.on('transcript:segment', (e) => replayed.push(e));
 
@@ -116,7 +127,7 @@ describe('gateway', () => {
 
   it('sends the full history when lastSeq is null', async () => {
     const sock = connect();
-    await once(sock, 'connect');
+    await connected(sock);
     const replayed: TranscriptSegmentEvent[] = [];
     sock.on('transcript:segment', (e) => replayed.push(e));
 
@@ -130,7 +141,7 @@ describe('gateway', () => {
 
   it('ignores a malformed resync payload without crashing', async () => {
     const sock = connect();
-    await once(sock, 'connect');
+    await connected(sock);
     sock.emit('incident:resync', { incidentId: 'not-a-uuid', lastSeq: null });
     const err = await once<{ error: string }>(sock, 'incident:error');
     expect(err.error).toBe('invalid_resync');
