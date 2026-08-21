@@ -10,6 +10,13 @@ import {
   setConsentMessageId,
 } from './db/incidents.js';
 import { readPostmortem } from './db/postmortems.js';
+import {
+  createStudySession,
+  recordStudyEvent,
+  finishStudySession,
+  STUDY_EVENT_KINDS,
+  STUDY_CONDITIONS,
+} from './db/study.js';
 import { verifyJwt } from './auth/jwt.js';
 
 /** Postgres raises 22P02 on a malformed uuid, which would surface as a 500 and read
@@ -21,6 +28,22 @@ const CreateIncidentSchema = z.object({
   title: z.string().min(1),
   severity: z.string().min(1).default('SEV-3'),
   channelId: z.string().min(1).nullish(),
+});
+
+const StudySessionSchema = z.object({
+  participant: z.string().min(1),
+  condition: z.enum(STUDY_CONDITIONS),
+  scenario: z.string().min(1),
+});
+
+const StudyEventSchema = z.object({
+  kind: z.enum(STUDY_EVENT_KINDS),
+  payload: z.string().nullish(),
+});
+
+const StudyFinishSchema = z.object({
+  confidence: z.number().int().min(1).max(5).nullish(),
+  susScore: z.number().min(0).max(100).nullish(),
 });
 
 const ConsentSchema = z.object({
@@ -204,6 +227,44 @@ export function createServer(deps: ServerDeps = {}): Express {
         }
         res.json(doc);
       })().catch(() => res.status(500).json({ error: 'read_failed' }));
+    });
+
+    // §7.6. The study's clock lives in the event log rather than in somebody's
+    // stopwatch, so every figure in the write-up is derived from the system.
+    app.post('/api/study/sessions', (req, res) => {
+      const parsed = StudySessionSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'invalid_body' });
+        return;
+      }
+      void createStudySession(pool, parsed.data)
+        .then((id) => res.status(201).json({ id }))
+        .catch(() => res.status(500).json({ error: 'session_failed' }));
+    });
+
+    app.post('/api/study/sessions/:id/events', (req, res) => {
+      const parsed = StudyEventSchema.safeParse(req.body);
+      if (!parsed.success || !UUID.test(req.params.id)) {
+        res.status(400).json({ error: 'invalid_body' });
+        return;
+      }
+      void recordStudyEvent(pool, req.params.id, parsed.data.kind, parsed.data.payload ?? null)
+        .then((ok) => (ok ? res.status(204).end() : res.status(404).json({ error: 'not_found' })))
+        .catch(() => res.status(500).json({ error: 'event_failed' }));
+    });
+
+    app.post('/api/study/sessions/:id/finish', (req, res) => {
+      const parsed = StudyFinishSchema.safeParse(req.body);
+      if (!parsed.success || !UUID.test(req.params.id)) {
+        res.status(400).json({ error: 'invalid_body' });
+        return;
+      }
+      void finishStudySession(pool, req.params.id, {
+        confidence: parsed.data.confidence ?? null,
+        susScore: parsed.data.susScore ?? null,
+      })
+        .then((ok) => (ok ? res.status(204).end() : res.status(404).json({ error: 'not_found' })))
+        .catch(() => res.status(500).json({ error: 'finish_failed' }));
     });
 
     app.post('/api/incidents/:id/consume', (req, res) => {

@@ -2,10 +2,19 @@ import type { JSX } from 'react';
 import type { HistoricalMatch } from '@clausetrace/shared';
 import { useIncidentStore } from '../store/incidentStore.js';
 import { PanelShell, type PanelStatus } from '../components/PanelShell.js';
+import { logStudyEvent } from '../study.js';
+
+const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
 
 function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
   return (
-    <article data-testid="match-card" className="border-b border-slate-800 p-3">
+    <article
+      data-testid="match-card"
+      // The treatment arm's primary measure: which match the participant read, and
+      // when. Outside a study session this logs nothing.
+      onClick={() => logStudyEvent(API_URL, 'match_opened', match.docId)}
+      className="border-b border-slate-800 p-3"
+    >
       <div className="flex items-baseline gap-2">
         <h3 className="text-sm font-semibold text-slate-100">{match.title}</h3>
         <span

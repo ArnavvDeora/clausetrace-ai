@@ -24,3 +24,5 @@ export type {
   AgreementSummary,
   JudgeAgreement,
 } from './judge.js';
+export { describeGroup, cohensD, welchT, compareConditions } from './study.js';
+export type { GroupSummary, EffectSize, TTest, ConditionComparison } from './study.js';
