@@ -125,25 +125,40 @@ describe('replaceDocEntities', () => {
 
 describe('refreshIdf', () => {
   it('scores a rare entity above a ubiquitous one', async () => {
-    const rare = await upsertKnowledgeDoc(pool, base);
-    const common = await upsertKnowledgeDoc(pool, {
-      ...base,
-      sourceUrl: 'https://example.test/pm/2',
-      contentHash: 'hash-3',
-      symptoms: 'checkout-api was slow',
-    });
-    await replaceDocEntities(pool, rare.id, 'ERR_5011 in checkout-api');
-    await replaceDocEntities(pool, common.id, 'checkout-api again');
+    // Both identifiers are invented for this test and written by it. The earlier
+    // version used ERR_5011 and checkout-api, which appear throughout the mined
+    // corpus and in every post-mortem the demo writes — so the two frequencies drew
+    // level and the test failed on a claim about IDF that was really a claim about
+    // whatever else happened to be in the database.
+    const RARE = 'ERR_IDF1';
+    const COMMON = 'idf-common-svc';
+
+    const docs = [];
+    for (let i = 0; i < 4; i += 1) {
+      docs.push(
+        await upsertKnowledgeDoc(pool, {
+          ...base,
+          sourceUrl: `https://example.test/idf/${i}`,
+          contentHash: `idf-hash-${i}`,
+        }),
+      );
+    }
+
+    // The rare one appears in a single document; the common one in all four.
+    await replaceDocEntities(pool, docs[0]!.id, `${RARE} seen in ${COMMON}`);
+    for (const doc of docs.slice(1)) {
+      await replaceDocEntities(pool, doc.id, `${COMMON} again`);
+    }
 
     await refreshIdf(pool);
 
     const { rows } = await pool.query(
       `select canonical_value, idf from doc_entities
-        where doc_id in ($1,$2) and canonical_value in ('ERR_5011','checkout-api')`,
-      [rare.id, common.id],
+        where doc_id = $1 and canonical_value in ($2, $3)`,
+      [docs[0]!.id, RARE, COMMON],
     );
     const idf = Object.fromEntries(rows.map((r) => [r.canonical_value, Number(r.idf)]));
-    expect(idf['ERR_5011']).toBeGreaterThan(idf['checkout-api']);
+    expect(idf[RARE]).toBeGreaterThan(idf[COMMON]);
   });
 });
 

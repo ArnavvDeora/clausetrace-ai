@@ -8,6 +8,11 @@
 //   pnpm demo              # replay the fixture call, then hold the room open
 //   pnpm demo --no-replay  # open an empty room and drive it yourself
 //   pnpm demo --keep       # reuse the last incident instead of opening a new one
+//   pnpm demo --reset      # clear previous demo incidents first, so a rehearsal does
+//                          # not leave five copies of itself in the rail
+//   pnpm demo --second     # a *new* incident describing the same failure in other
+//                          # words, so the post-mortem the first one wrote comes back
+//                          # in the rail labelled "Ours" (acceptance criterion 6)
 //
 // Requires: pnpm install && pnpm -r build && pnpm models && pnpm db:up
 import { spawn } from 'node:child_process';
@@ -26,6 +31,8 @@ const LAST_INCIDENT = join(ROOT, '.demo-incident');
 const argv = process.argv.slice(2);
 const replay = !argv.includes('--no-replay');
 const keep = argv.includes('--keep');
+const second = argv.includes('--second');
+const reset = argv.includes('--reset');
 
 const children = [];
 let shuttingDown = false;
@@ -150,6 +157,25 @@ if (rows[0].n < onDisk) {
   console.log(`  ${rows[0].n} corpus documents indexed`);
 }
 
+// Every rehearsal closes an incident, and every close writes a document the next run
+// retrieves. Five identical matches in the rail reads as a broken system rather than
+// as five faithful runs, so a rehearsal can clear what it left behind.
+if (reset) {
+  const { rowCount } = await pool.query(
+    `delete from knowledge_docs
+      where source = 'INCIDENT'
+        and source_url in (
+          select 'incident://' || i.id from incidents i
+          join orgs o on o.id = i.org_id
+         where o.name = 'demo-org'
+        )`,
+  );
+  await pool.query(
+    `delete from incidents where org_id in (select id from orgs where name = 'demo-org')`,
+  );
+  say('1/6', `Cleared ${rowCount} document(s) from previous demo runs`);
+}
+
 // ── The room ───────────────────────────────────────────────────────────────────
 
 say('2/6', 'Starting the api');
@@ -174,7 +200,7 @@ if (keep && existsSync(LAST_INCIDENT)) {
   const orgId = await createOrg(pool, 'demo-org');
   incidentId = await createIncident(pool, {
     orgId,
-    title: 'Checkout failures — payment-svc',
+    title: second ? 'Checkout errors again — payment-svc' : 'Checkout failures — payment-svc',
     severity: 'SEV-1',
   });
   await writeFile(LAST_INCIDENT, incidentId, 'utf8');
@@ -202,20 +228,36 @@ if (!replay) {
     INCIDENT_ID: incidentId,
     AUDIO_SOURCE: 'wav',
     REPLAY_WAV: resolve(ROOT, 'fixtures/incident-checkout.wav'),
-    REPLAY_SCRIPT: resolve(ROOT, 'fixtures/incident-checkout.script.json'),
+    REPLAY_SCRIPT: resolve(
+      ROOT,
+      second ? 'fixtures/incident-followup.script.json' : 'fixtures/incident-checkout.script.json',
+    ),
   });
 
-  console.log(`
+  console.log(
+    second
+      ? `
+[32m  The second call has finished playing.[0m
+
+  Look at "Seen before". A match labelled [1mOurs[0m is the post-mortem the first
+  incident wrote minutes ago, retrieved because this call described the same failure
+  in different words. That is the loop.
+
+  Ctrl-C when you are done.
+`
+      : `
 [32m  The call has finished playing.[0m
 
   Try, in this order:
-    1. Click an entity chip — the transcript highlights every mention
+    1. Click an entity chip — its mentions ring, everything else dims
     2. Click MITIGATING on the stepper — the state moves once the server confirms
     3. Turn wi-fi off and on — the pill goes Offline, then the room comes back whole
-    4. Click "Close incident" — a post-mortem is written and indexed for next time
+    4. Click "Close incident", then "Post-mortem ready" — read what it wrote
+    5. Leave this running, and in another terminal: [1mpnpm demo --second[0m
 
   Ctrl-C when you are done.
-`);
+`,
+  );
 }
 
 // Held open deliberately: the api and dashboard stay up for the walkthrough above.

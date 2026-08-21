@@ -190,3 +190,60 @@ test.describe.serial('the local asr path', () => {
     });
   });
 });
+
+/**
+ * Acceptance criterion 6: a closed incident's post-mortem is retrievable as a match by
+ * a subsequent incident. It has been implemented and unit-tested since Phase 5a; this
+ * is the first time it is asserted through the product, which is the only place the
+ * claim actually matters.
+ */
+test.describe.serial('the loop', () => {
+  test('a second incident retrieves the post-mortem the first one wrote', async ({ page }) => {
+    test.setTimeout(180_000);
+
+    const seed = (): string =>
+      execFileSync(process.execPath, ['scripts/seed-demo-incident.mjs'], {
+        encoding: 'utf8',
+        cwd: ROOT,
+      })
+        .trim()
+        .split('\n')
+        .pop()!
+        .trim();
+
+    const replay = (id: string, script: string): void => {
+      execFileSync(process.execPath, ['apps/ingest-worker/dist/index.js'], {
+        cwd: ROOT,
+        env: {
+          ...process.env,
+          INCIDENT_ID: id,
+          AUDIO_SOURCE: 'wav',
+          REPLAY_WAV: resolve(ROOT, 'fixtures/incident-checkout.wav'),
+          REPLAY_SCRIPT: resolve(ROOT, script),
+        },
+      });
+    };
+
+    // First call: run it, then close it so a post-mortem is written and indexed.
+    const first = seed();
+    await page.goto(`/?incident=${first}`);
+    await fetch(`${API_URL}/api/incidents/${first}/consume`, { method: 'POST' });
+    replay(first, 'fixtures/incident-checkout.script.json');
+    await expect(page.getByTestId('entity-chip').first()).toBeVisible({ timeout: 30_000 });
+
+    await page.getByRole('button', { name: /close incident/i }).click();
+    // Closure runs through a redis stream, so the document appears a moment later.
+    await expect(page.getByRole('button', { name: /post-mortem ready/i })).toBeVisible({
+      timeout: 60_000,
+    });
+
+    // Second call: the same failure, different words.
+    const second = seed();
+    await page.goto(`/?incident=${second}`);
+    await fetch(`${API_URL}/api/incidents/${second}/consume`, { method: 'POST' });
+    replay(second, 'fixtures/incident-followup.script.json');
+
+    const ours = page.getByTestId('match-provenance').filter({ hasText: 'Ours' });
+    await expect(ours.first()).toBeVisible({ timeout: 60_000 });
+  });
+});

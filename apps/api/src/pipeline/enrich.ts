@@ -159,7 +159,9 @@ export function createEnricher(deps: EnricherDeps): Enricher {
             signals: Object.entries(m.signals)
               .filter(([, v]) => v !== null)
               .map(([k]) => k),
-            source: 'MINED_PUBLIC' as const,
+            // Not hardcoded: a document written by a previous incident comes back
+            // labelled "Ours", which is the loop this product exists to close.
+            source: m.source,
           })),
         });
       } catch (err: unknown) {
