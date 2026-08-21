@@ -1,0 +1,1 @@
+{"id":"q-0001","split":"dev","situationText":"checkout is returning errors and the connection pool looks exhausted, postgres connections keep timing out after the deploy","entities":[{"type":"ERROR_CODE","canonicalValue":"ERR_5011"}],"relevant":["https://incident.io/blog/clouds-caches-and-connection-conundrums"]}
