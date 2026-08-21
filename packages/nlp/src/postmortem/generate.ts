@@ -1,5 +1,5 @@
 import { TemplateGenerator } from './template.js';
-import { GroqPostmortemGenerator } from './groq.js';
+import { OpenAiCompatiblePostmortemGenerator } from './openai-compatible.js';
 import type { Postmortem, PostmortemGenerator, PostmortemInput } from './types.js';
 
 /**
@@ -25,9 +25,29 @@ export async function generateWithFallback(
   }
 }
 
+/**
+ * Loopback by default (§6): the local build is the one that claims no incident
+ * content leaves the deployment, so its default destination has to be inside it.
+ */
+export function defaultOllamaBaseUrl(): string {
+  return process.env.OLLAMA_BASE_URL ?? 'http://127.0.0.1:11434/v1';
+}
+
+const DEFAULT_OLLAMA_MODEL = 'llama3.1:8b';
+
 export function chooseGenerator(env: NodeJS.ProcessEnv): PostmortemGenerator {
+  // Checked before the key: the flag is an egress decision, and a key left in the
+  // environment must not quietly send the transcript somewhere the operator has
+  // said it must not go.
+  if (env.LLM_PROVIDER === 'ollama') {
+    return new OpenAiCompatiblePostmortemGenerator({
+      baseUrl: env.OLLAMA_BASE_URL ?? defaultOllamaBaseUrl(),
+      model: env.OLLAMA_POSTMORTEM_MODEL ?? DEFAULT_OLLAMA_MODEL,
+    });
+  }
+
   const key = env.GROQ_API_KEY;
   return key === undefined || key === ''
     ? new TemplateGenerator()
-    : new GroqPostmortemGenerator({ apiKey: key });
+    : new OpenAiCompatiblePostmortemGenerator({ apiKey: key });
 }

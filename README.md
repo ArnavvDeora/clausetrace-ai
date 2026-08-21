@@ -108,6 +108,45 @@ The committed fixture is **silence**, so it returns zero segments and exits 1 �
 
 For Discord, additionally set `DISCORD_BOT_TOKEN` and `DISCORD_GUILD_ID`, invite the bot with the **Connect** and **Speak** voice permissions plus **Send Messages**, then run the worker with `AUDIO_SOURCE=discord ASR_PROVIDER=deepgram`.
 
+## Running with nothing leaving the machine
+
+§6 of the design claims that with the local providers set, no incident content leaves
+the deployment. Two pieces of software make that true, and neither is bundled:
+
+```bash
+# The LLM — post-mortems and, optionally, entity extraction
+winget install Ollama.Ollama        # or: brew install ollama
+ollama pull llama3.1:8b
+ollama serve                        # listens on 127.0.0.1:11434
+
+# ASR — a local faster-whisper server speaking OpenAI's transcription API
+docker run --rm -p 8000:8000 ghcr.io/speaches-ai/speaches:latest-cpu
+```
+
+Then:
+
+```bash
+LLM_PROVIDER=ollama NER_PROVIDER=ollama node apps/api/dist/index.js
+ASR_PROVIDER=faster-whisper AUDIO_SOURCE=wav REPLAY_WAV=... node apps/ingest-worker/dist/index.js
+```
+
+The api prints where transcript text goes at startup, so the claim can be read back
+rather than inferred:
+
+```json
+{"msg":"ner configured","provider":"ollama","endpoint":"http://127.0.0.1:11434/v1"}
+```
+
+What you give up, and it is not nothing: the local transcriber buffers audio into
+four-second windows, so there are **no interim results**, a segment lands up to four
+seconds after the words were said rather than 300 ms, and a sentence spanning a window
+boundary becomes two segments. This is the demo fallback (§10.1), not the demo.
+
+`NER_PROVIDER=ollama` is optional and usually the wrong choice on a laptop: an 8B
+model on CPU takes seconds per call against a 500 ms budget, and the pipeline will sit
+at degrade level 1–2 the whole call. Leaving `NER_PROVIDER` unset uses the regex
+extractor, which sends nothing anywhere either.
+
 ## Team
 
 Aditi Kapil · Arnav Deora · Naman Sangar · Kumar Kashish · Hardik Kumar

@@ -6,14 +6,7 @@ import { runMigrations } from './db/migrate.js';
 import { attachGateway, type Gateway } from './socket/gateway.js';
 import { statusForLevel, type MatchHistoricalEvent, type ServerEvent } from '@clausetrace/shared';
 import { loadEmbedder } from '@clausetrace/embed';
-import {
-  GroqEntityExtractor,
-  RegexEntityExtractor,
-  chooseGenerator,
-  loadKeyterms,
-  withFallback,
-  type EntityExtractor,
-} from '@clausetrace/nlp';
+import { chooseGenerator, loadKeyterms } from '@clausetrace/nlp';
 import { search } from './retrieval/search.js';
 import { createEnricher } from './pipeline/enrich.js';
 import { startClosureConsumer } from './pipeline/closure.js';
@@ -22,6 +15,7 @@ import { setIncidentState } from './db/state.js';
 import { incidentSnapshot } from './db/snapshot.js';
 import { startConsumer, type ConsumerHandle } from './pipeline/consumer.js';
 import { startEnrichmentQueue } from './pipeline/queue.js';
+import { chooseExtractor, extractorEndpoint } from './pipeline/extractor-factory.js';
 
 const port = Number(process.env.PORT ?? 8080);
 const pool = createPool();
@@ -34,21 +28,16 @@ const embedder = await loadEmbedder();
 // Regex is the live default: the free tier cannot serve per-segment LLM calls inside
 // the latency budget (§2.4), and a degraded extractor that runs beats a better one
 // that cannot. The pipeline announces the degradation rather than hiding it.
-const nerKey = process.env.GROQ_API_KEY;
-const useGroq = process.env.NER_PROVIDER === 'groq' && nerKey !== undefined && nerKey !== '';
-
-/**
- * Built per incident (§5.4 level 3): the handover to regex is permanent once it
- * happens, and a provider outage during one incident should not condemn the next.
- */
-function makeExtractor(onFallback: (err: unknown) => void): EntityExtractor {
-  if (!useGroq) return new RegexEntityExtractor();
-  return withFallback({
-    primary: new GroqEntityExtractor({ apiKey: nerKey! }),
-    fallback: new RegexEntityExtractor(),
-    onFallback,
-  });
-}
+const nerEndpoint = extractorEndpoint(process.env);
+console.log(
+  JSON.stringify({
+    msg: 'ner configured',
+    provider: process.env.NER_PROVIDER ?? 'regex',
+    // Printed at startup so the operator can read back where transcript text goes,
+    // rather than inferring it from which environment variables they set (§6).
+    endpoint: nerEndpoint ?? 'none — nothing leaves this process',
+  }),
+);
 
 const keyterms = await loadKeyterms();
 
@@ -80,7 +69,7 @@ function consume(incidentId: string): void {
 
   // The handover raises the queue's floor, so the room is told that entities are
   // regex-only for the rest of this incident rather than left to notice.
-  const extractor = makeExtractor((err: unknown) => {
+  const extractor = chooseExtractor(process.env, (err: unknown) => {
     console.error(JSON.stringify({ msg: 'ner fell back to regex', incidentId }), err);
     queue.raiseFloor(3);
   });

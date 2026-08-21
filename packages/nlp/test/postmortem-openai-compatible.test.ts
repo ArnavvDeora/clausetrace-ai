@@ -1,8 +1,9 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import {
-  GroqPostmortemGenerator,
+  OpenAiCompatiblePostmortemGenerator,
   TemplateGenerator,
   chooseGenerator,
+  defaultOllamaBaseUrl,
   generateWithFallback,
   type PostmortemInput,
 } from '../src/index.js';
@@ -36,12 +37,12 @@ const good = JSON.stringify({
   affectedServices: ['payment-svc'],
 });
 
-describe('GroqPostmortemGenerator', () => {
+describe('OpenAiCompatiblePostmortemGenerator', () => {
   it('returns the model post-mortem', async () => {
     const server = await startGroqServer(() => ({ content: good }));
     close = server.close;
 
-    const pm = await new GroqPostmortemGenerator({
+    const pm = await new OpenAiCompatiblePostmortemGenerator({
       apiKey: 'k',
       baseUrl: server.baseUrl,
     }).generate(input);
@@ -51,7 +52,7 @@ describe('GroqPostmortemGenerator', () => {
   });
 
   it('names itself as the llm path', () => {
-    expect(new GroqPostmortemGenerator({ apiKey: 'k' }).name).toBe('llm');
+    expect(new OpenAiCompatiblePostmortemGenerator({ apiKey: 'k' }).name).toBe('llm');
   });
 
   it('retries once when the reply does not validate, and accepts the repair', async () => {
@@ -62,7 +63,7 @@ describe('GroqPostmortemGenerator', () => {
     });
     close = server.close;
 
-    const pm = await new GroqPostmortemGenerator({
+    const pm = await new OpenAiCompatiblePostmortemGenerator({
       apiKey: 'k',
       baseUrl: server.baseUrl,
     }).generate(input);
@@ -79,7 +80,7 @@ describe('GroqPostmortemGenerator', () => {
     });
     close = server.close;
 
-    await new GroqPostmortemGenerator({ apiKey: 'k', baseUrl: server.baseUrl }).generate(input);
+    await new OpenAiCompatiblePostmortemGenerator({ apiKey: 'k', baseUrl: server.baseUrl }).generate(input);
 
     // A bare "try again" wastes the retry; the repair prompt carries the failure.
     expect(server.calls[1]?.userMessage).toMatch(/symptoms|required|invalid/i);
@@ -90,7 +91,7 @@ describe('GroqPostmortemGenerator', () => {
     close = server.close;
 
     await expect(
-      new GroqPostmortemGenerator({ apiKey: 'k', baseUrl: server.baseUrl }).generate(input),
+      new OpenAiCompatiblePostmortemGenerator({ apiKey: 'k', baseUrl: server.baseUrl }).generate(input),
     ).rejects.toThrow();
   });
 
@@ -98,7 +99,7 @@ describe('GroqPostmortemGenerator', () => {
     const server = await startGroqServer(() => ({ content: good }));
     close = server.close;
 
-    await new GroqPostmortemGenerator({ apiKey: 'secret', baseUrl: server.baseUrl }).generate(input);
+    await new OpenAiCompatiblePostmortemGenerator({ apiKey: 'secret', baseUrl: server.baseUrl }).generate(input);
 
     expect(server.calls[0]?.authorization).toBe('Bearer secret');
     expect(server.calls[0]?.userMessage).toContain('ERR_5011');
@@ -111,7 +112,7 @@ describe('generateWithFallback', () => {
     close = server.close;
 
     const result = await generateWithFallback(
-      new GroqPostmortemGenerator({ apiKey: 'k', baseUrl: server.baseUrl }),
+      new OpenAiCompatiblePostmortemGenerator({ apiKey: 'k', baseUrl: server.baseUrl }),
       input,
     );
 
@@ -124,7 +125,7 @@ describe('generateWithFallback', () => {
     close = server.close;
 
     const result = await generateWithFallback(
-      new GroqPostmortemGenerator({ apiKey: 'k', baseUrl: server.baseUrl }),
+      new OpenAiCompatiblePostmortemGenerator({ apiKey: 'k', baseUrl: server.baseUrl }),
       input,
     );
 
@@ -134,7 +135,7 @@ describe('generateWithFallback', () => {
 
   it('falls back on a transport failure', async () => {
     const result = await generateWithFallback(
-      new GroqPostmortemGenerator({ apiKey: 'k', baseUrl: 'http://127.0.0.1:1' }),
+      new OpenAiCompatiblePostmortemGenerator({ apiKey: 'k', baseUrl: 'http://127.0.0.1:1' }),
       input,
     );
 
@@ -146,7 +147,7 @@ describe('generateWithFallback', () => {
     close = server.close;
 
     const result = await generateWithFallback(
-      new GroqPostmortemGenerator({ apiKey: 'k', baseUrl: server.baseUrl }),
+      new OpenAiCompatiblePostmortemGenerator({ apiKey: 'k', baseUrl: server.baseUrl }),
       input,
     );
 
@@ -156,6 +157,25 @@ describe('generateWithFallback', () => {
   it('uses the template directly when it is the primary', async () => {
     const result = await generateWithFallback(new TemplateGenerator(), input);
     expect(result.generatedBy).toBe('template_fallback');
+  });
+});
+
+describe('chooseGenerator — the local provider', () => {
+  it('uses the local model when LLM_PROVIDER is ollama, with no key needed', () => {
+    // Acceptance criterion 10: the on-prem build must not require, or use, a hosted
+    // credential — and must not silently fall back to the template because it lacks
+    // one it never needed.
+    expect(chooseGenerator({ LLM_PROVIDER: 'ollama' }).name).toBe('llm');
+  });
+
+  it('prefers ollama over a groq key that happens to be present', () => {
+    // The flag is an egress decision. A key left in the environment must not quietly
+    // send the transcript somewhere the operator has said it must not go.
+    expect(chooseGenerator({ LLM_PROVIDER: 'ollama', GROQ_API_KEY: 'k' }).name).toBe('llm');
+  });
+
+  it('defaults the local model to loopback', () => {
+    expect(defaultOllamaBaseUrl()).toMatch(/^http:\/\/(127\.0\.0\.1|localhost):11434/);
   });
 });
 

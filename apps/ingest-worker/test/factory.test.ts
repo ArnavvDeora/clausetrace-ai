@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { makeTranscriber, makeSource } from '../src/factory.js';
 import { DeepgramTranscriber } from '../src/transcribers/deepgram.js';
 import { StubTranscriber } from '../src/transcribers/stub.js';
+import { FasterWhisperTranscriber } from '../src/transcribers/faster-whisper.js';
 import { WavReplaySource } from '../src/sources/wav-replay.js';
 import { DiscordVoiceSource } from '../src/sources/discord-voice.js';
 import { FakeVoiceReceiver } from './fakes/discord.js';
@@ -21,6 +22,26 @@ describe('makeTranscriber', () => {
     await expect(makeTranscriber({ ASR_PROVIDER: 'deepgram' })).rejects.toThrow(
       /DEEPGRAM_API_KEY/,
     );
+  });
+
+  it('builds a local faster-whisper transcriber when asked', async () => {
+    const t = await makeTranscriber({ ASR_PROVIDER: 'faster-whisper' });
+    expect(t).toBeInstanceOf(FasterWhisperTranscriber);
+  });
+
+  it('needs no credential for the local provider', async () => {
+    // Acceptance criterion 10: the on-prem build must not require a hosted key, and
+    // must not refuse to start for the want of one it never uses.
+    await expect(makeTranscriber({ ASR_PROVIDER: 'faster-whisper' })).resolves.toBeDefined();
+  });
+
+  it('points the local transcriber at loopback by default', async () => {
+    // §6 claims no incident content leaves the deployment. That claim is about where
+    // the bytes go, so it is a test rather than a paragraph.
+    const t = (await makeTranscriber({
+      ASR_PROVIDER: 'faster-whisper',
+    })) as FasterWhisperTranscriber;
+    expect(t.baseUrl).toMatch(/^http:\/\/(127\.0\.0\.1|localhost):/);
   });
 
   it('rejects an unknown provider instead of silently falling back', async () => {
