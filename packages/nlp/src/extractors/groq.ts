@@ -49,19 +49,15 @@ export class GroqEntityExtractor implements EntityExtractor {
   }
 
   /**
-   * Never throws. Entities are enrichment on top of a transcript that has already
-   * been persisted and broadcast, so a provider failure degrades the context rather
-   * than interrupting the call.
+   * Throws on a provider failure. Returning an empty list instead would be
+   * indistinguishable from a segment that genuinely contained no entities, so an
+   * outage looked exactly like quiet and nobody was told. The policy that a failure
+   * must never interrupt the call lives in `withFallback`, which catches this and
+   * extracts the batch with regex.
    */
   async extract(segments: PipelineSegment[]): Promise<LiveEntity[]> {
     if (segments.length === 0) return [];
-
-    try {
-      const answer = await this.ask(segments);
-      return normalise(this.locate(answer, segments));
-    } catch {
-      return [];
-    }
+    return normalise(this.locate(await this.ask(segments), segments));
   }
 
   private async ask(segments: PipelineSegment[]): Promise<z.infer<typeof ModelAnswerSchema>> {

@@ -300,3 +300,39 @@ describe('a floor level, for an extractor that is degraded by configuration', ()
     await queue.stop();
   });
 });
+
+describe('raiseFloor', () => {
+  it('lifts the reported level when the extractor hands over mid-incident', async () => {
+    const levels: number[] = [];
+    const queue = startEnrichmentQueue({
+      enrich: async () => undefined,
+      onLevel: (level) => levels.push(level),
+    });
+    await tick();
+
+    queue.raiseFloor(3);
+
+    expect(queue.level()).toBe(3);
+    // Level 0 is the client's assumption, so only the departure from it is said.
+    expect(levels).toEqual([3]);
+    await queue.stop();
+  });
+
+  it('holds the new floor once the queue drains', async () => {
+    const queue = startEnrichmentQueue({ enrich: async () => undefined });
+    queue.raiseFloor(3);
+
+    queue.enqueue(segment('a'));
+    await queue.idle();
+
+    expect(queue.level()).toBe(3);
+    await queue.stop();
+  });
+
+  it('only ever raises, because the handover does not come back', async () => {
+    const queue = startEnrichmentQueue({ enrich: async () => undefined, floorLevel: 3 });
+    queue.raiseFloor(1);
+    expect(queue.level()).toBe(3);
+    await queue.stop();
+  });
+});

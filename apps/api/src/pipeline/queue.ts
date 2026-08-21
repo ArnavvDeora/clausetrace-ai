@@ -13,6 +13,11 @@ export interface EnrichmentQueue {
   enqueue(event: TranscriptSegmentEvent): void;
   depth(): number;
   level(): number;
+  /**
+   * Raises the floor for the rest of the incident — the extractor handing over to
+   * regex (§5.4 level 3) is not a load condition and does not come back.
+   */
+  raiseFloor(level: number): void;
   /** Resolves when the queue has drained — so tests await work, not a timer. */
   idle(): Promise<void>;
   stop(): Promise<void>;
@@ -43,7 +48,7 @@ export interface EnrichmentQueueDeps {
  */
 export function startEnrichmentQueue(deps: EnrichmentQueueDeps): EnrichmentQueue {
   const pending: TranscriptSegmentEvent[] = [];
-  const floor = deps.floorLevel ?? 0;
+  let floor = deps.floorLevel ?? 0;
   let running = true;
   let level = 0;
   let working = false;
@@ -114,6 +119,12 @@ export function startEnrichmentQueue(deps: EnrichmentQueueDeps): EnrichmentQueue
 
     level() {
       return level;
+    },
+
+    raiseFloor(next) {
+      if (next <= floor) return;
+      floor = next;
+      setLevel(levelForDepth(pending.length));
     },
 
     idle() {

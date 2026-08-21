@@ -107,30 +107,26 @@ describe('GroqEntityExtractor', () => {
     expect(new GroqEntityExtractor({ apiKey: 'k' }).name).toBe('groq');
   });
 
-  it('returns nothing rather than throwing when the provider fails', async () => {
-    // A failed NER call must not stop the transcript: entities are enrichment, and
-    // the segment has already been persisted and broadcast by this point.
+  it('reports a provider failure rather than returning nothing', async () => {
+    // An empty list is indistinguishable from a segment that genuinely contained no
+    // entities, so swallowing the failure meant an outage looked like quiet. The
+    // never-interrupt-the-call policy lives in withFallback, which catches this and
+    // extracts the batch with regex instead.
     const server = await startGroqServer(() => ({ status: 500 }));
     close = server.close;
 
-    const found = await new GroqEntityExtractor({
-      apiKey: 'k',
-      baseUrl: server.baseUrl,
-    }).extract(segments);
-
-    expect(found).toEqual([]);
+    await expect(
+      new GroqEntityExtractor({ apiKey: 'k', baseUrl: server.baseUrl }).extract(segments),
+    ).rejects.toThrow(/500/);
   });
 
-  it('returns nothing when the model answers with prose instead of json', async () => {
+  it('reports an answer that is prose rather than json', async () => {
     const server = await startGroqServer(() => ({ content: 'I think it is the pool' }));
     close = server.close;
 
-    const found = await new GroqEntityExtractor({
-      apiKey: 'k',
-      baseUrl: server.baseUrl,
-    }).extract(segments);
-
-    expect(found).toEqual([]);
+    await expect(
+      new GroqEntityExtractor({ apiKey: 'k', baseUrl: server.baseUrl }).extract(segments),
+    ).rejects.toThrow();
   });
 
   it('makes one call for a batch of segments', async () => {

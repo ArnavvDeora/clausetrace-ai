@@ -11,6 +11,7 @@ import {
   RegexEntityExtractor,
   chooseGenerator,
   loadKeyterms,
+  withFallback,
   type EntityExtractor,
 } from '@clausetrace/nlp';
 import { search } from './retrieval/search.js';
@@ -34,10 +35,20 @@ const embedder = await loadEmbedder();
 // the latency budget (§2.4), and a degraded extractor that runs beats a better one
 // that cannot. The pipeline announces the degradation rather than hiding it.
 const nerKey = process.env.GROQ_API_KEY;
-const extractor: EntityExtractor =
-  process.env.NER_PROVIDER === 'groq' && nerKey !== undefined && nerKey !== ''
-    ? new GroqEntityExtractor({ apiKey: nerKey })
-    : new RegexEntityExtractor();
+const useGroq = process.env.NER_PROVIDER === 'groq' && nerKey !== undefined && nerKey !== '';
+
+/**
+ * Built per incident (§5.4 level 3): the handover to regex is permanent once it
+ * happens, and a provider outage during one incident should not condemn the next.
+ */
+function makeExtractor(onFallback: (err: unknown) => void): EntityExtractor {
+  if (!useGroq) return new RegexEntityExtractor();
+  return withFallback({
+    primary: new GroqEntityExtractor({ apiKey: nerKey! }),
+    fallback: new RegexEntityExtractor(),
+    onFallback,
+  });
+}
 
 const keyterms = await loadKeyterms();
 
@@ -67,6 +78,13 @@ let gateway: Gateway;
 function consume(incidentId: string): void {
   if (consumers.has(incidentId)) return;
 
+  // The handover raises the queue's floor, so the room is told that entities are
+  // regex-only for the rest of this incident rather than left to notice.
+  const extractor = makeExtractor((err: unknown) => {
+    console.error(JSON.stringify({ msg: 'ner fell back to regex', incidentId }), err);
+    queue.raiseFloor(3);
+  });
+
   const enricher = createEnricher({
     pool,
     incidentId,
@@ -78,7 +96,7 @@ function consume(incidentId: string): void {
 
   // Enrichment runs off the read loop (§2.4): the consumer hands segments over and
   // returns, and the queue decides from its own depth how much work each one gets.
-  const queue = startEnrichmentQueue({
+  const queue: ReturnType<typeof startEnrichmentQueue> = startEnrichmentQueue({
     enrich: (segments, policy) => enricher.enrich(segments, policy),
     // Regex is a real reduction in capability, not a healthy state, so the reported
     // level never drops below it (§5.4 level 3).
