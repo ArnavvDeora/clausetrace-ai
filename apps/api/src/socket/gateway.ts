@@ -35,6 +35,12 @@ export interface GatewayDeps {
   /** Persists and broadcasts the change. Throwing rejects it for that one client. */
   onSetState?: (req: SetStateRequest) => Promise<void>;
   snapshot?: (incidentId: string) => Promise<IncidentSnapshot>;
+  /**
+   * Whether this client may touch this incident. The socket is the other door into an
+   * incident, and an api that scopes its http endpoints and not this one is not
+   * scoped. Absent means development: everything is permitted.
+   */
+  authorise?: (incidentId: string, token: string | null) => Promise<boolean>;
 }
 
 export interface Gateway {
@@ -60,6 +66,22 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
   });
 
   io.on('connection', (socket) => {
+    // socket.io carries auth in the handshake rather than a header, and a browser
+    // cannot set headers on a websocket.
+    const token =
+      typeof socket.handshake.auth?.token === 'string' ? socket.handshake.auth.token : null;
+
+    const permitted = async (incidentId: string): Promise<boolean> => {
+      if (deps.authorise === undefined) return true;
+      try {
+        return await deps.authorise(incidentId, token);
+      } catch {
+        // A failed check is a refusal. Failing open here would make an outage in the
+        // auth path into a tenancy breach.
+        return false;
+      }
+    };
+
     socket.on('incident:subscribe', (payload: unknown) => {
       const parsed = ResyncRequestSchema.safeParse({
         incidentId: (payload as { incidentId?: unknown })?.incidentId,
@@ -70,6 +92,10 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
         return;
       }
       void (async () => {
+        if (!(await permitted(parsed.data.incidentId))) {
+          socket.emit('incident:error', { error: 'forbidden' });
+          return;
+        }
         await socket.join(parsed.data.incidentId);
         deps.onSubscribe?.(parsed.data.incidentId);
         // Acknowledge, so a client knows when it is actually in the room.
@@ -86,6 +112,10 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
       }
 
       void (async () => {
+        if (!(await permitted(parsed.data.incidentId))) {
+          socket.emit('incident:error', { error: 'forbidden' });
+          return;
+        }
         try {
           await deps.onSetState?.(parsed.data);
           // The change itself arrives as a broadcast incident:state, through the same
@@ -108,6 +138,10 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
       const { incidentId, lastSeq } = parsed.data;
 
       void (async () => {
+        if (!(await permitted(incidentId))) {
+          socket.emit('incident:error', { error: 'forbidden' });
+          return;
+        }
         await socket.join(incidentId);
         deps.onSubscribe?.(incidentId);
 

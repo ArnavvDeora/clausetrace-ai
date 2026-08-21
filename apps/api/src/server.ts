@@ -1,4 +1,4 @@
-import express, { type Express } from 'express';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import type { Pool } from 'pg';
 import { ENTITY_TYPES } from '@clausetrace/extract';
@@ -10,6 +10,7 @@ import {
   setConsentMessageId,
 } from './db/incidents.js';
 import { readPostmortem } from './db/postmortems.js';
+import { verifyJwt } from '@clausetrace/shared';
 
 /** Postgres raises 22P02 on a malformed uuid, which would surface as a 500 and read
  *  as an outage rather than as the bad request it is. */
@@ -36,6 +37,13 @@ const SearchSchema = z.object({
 
 export interface ServerDeps {
   pool?: Pool;
+  /**
+   * HS256 secret for the org-scoped JWT. Absent means development: no token is
+   * required and every request is served. Auth that cannot be turned off makes the
+   * demo path a second system nobody exercises, so the api announces which mode it
+   * is in rather than hiding the difference.
+   */
+  authSecret?: string;
   /** Origin permitted to call the api from a browser. Defaults to CORS_ORIGIN, then any. */
   corsOrigin?: string;
   /** Starts (or no-ops on) a stream consumer for this incident. */
@@ -70,9 +78,48 @@ export function createServer(deps: ServerDeps = {}): Express {
     next();
   });
 
+  // Open: a health probe has no token, and refusing one would make the deployment
+  // look dead to its own orchestrator.
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'clausetrace-api' });
   });
+
+  const authSecret = deps.authSecret ?? process.env.AUTH_JWT_SECRET;
+
+  app.use((req: Request & { orgId?: string }, res: Response, next: NextFunction) => {
+    if (authSecret === undefined || authSecret === '') {
+      next();
+      return;
+    }
+
+    const header = req.headers.authorization ?? '';
+    const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';
+    const result = verifyJwt(token, authSecret);
+
+    if (!result.ok) {
+      // The reason goes to the log, not the response: telling a caller whether a
+      // token expired or was forged is telling them how close they got.
+      console.warn(JSON.stringify({ msg: 'rejected request', reason: result.reason }));
+      res.status(401).json({ error: 'unauthorized' });
+      return;
+    }
+
+    req.orgId = result.claims.org;
+    next();
+  });
+
+  /** Null in development, where every org is visible and nothing is scoped. */
+  const orgOf = (req: Request): string | null => (req as { orgId?: string }).orgId ?? null;
+
+  /**
+   * 404 rather than 403 for another tenant's incident. A 403 confirms it exists, and
+   * a tenant that can tell "not yours" from "not there" can enumerate the other
+   * tenant's incident ids.
+   */
+  const visible = <T extends { orgId: string }>(req: Request, row: T | null): row is T => {
+    const org = orgOf(req);
+    return row !== null && (org === null || row.orgId === org);
+  };
 
   app.post('/api/search', (req, res) => {
     if (!deps.search) {
@@ -99,7 +146,10 @@ export function createServer(deps: ServerDeps = {}): Express {
         res.status(400).json({ error: 'invalid_body' });
         return;
       }
-      void createIncident(pool, parsed.data)
+      // The token wins over the body: the body is attacker-controlled and the token
+      // is not.
+      const orgId = orgOf(req) ?? parsed.data.orgId;
+      void createIncident(pool, { ...parsed.data, orgId })
         .then((id) => {
           deps.onIncidentOpened?.(id, parsed.data.channelId ?? null);
           res.status(201).json({ id });
@@ -109,7 +159,9 @@ export function createServer(deps: ServerDeps = {}): Express {
 
     app.get('/api/incidents/:id', (req, res) => {
       void getIncident(pool, req.params.id)
-        .then((row) => (row ? res.json(row) : res.status(404).json({ error: 'not_found' })))
+        .then((row) =>
+          visible(req, row) ? res.json(row) : res.status(404).json({ error: 'not_found' }),
+        )
         .catch(() => res.status(500).json({ error: 'read_failed' }));
     });
 
@@ -123,7 +175,7 @@ export function createServer(deps: ServerDeps = {}): Express {
       }
       const id = req.params.id;
       void (async () => {
-        if ((await getIncident(pool, id)) === null) {
+        if (!visible(req, await getIncident(pool, id))) {
           res.status(404).json({ error: 'not_found' });
           return;
         }
@@ -139,9 +191,19 @@ export function createServer(deps: ServerDeps = {}): Express {
         res.status(400).json({ error: 'invalid_id' });
         return;
       }
-      void readPostmortem(pool, req.params.id)
-        .then((doc) => (doc ? res.json(doc) : res.status(404).json({ error: 'not_found' })))
-        .catch(() => res.status(500).json({ error: 'read_failed' }));
+      void (async () => {
+        const incident = await getIncident(pool, req.params.id);
+        if (!visible(req, incident)) {
+          res.status(404).json({ error: 'not_found' });
+          return;
+        }
+        const doc = await readPostmortem(pool, req.params.id);
+        if (doc === null) {
+          res.status(404).json({ error: 'not_found' });
+          return;
+        }
+        res.json(doc);
+      })().catch(() => res.status(500).json({ error: 'read_failed' }));
     });
 
     app.post('/api/incidents/:id/consume', (req, res) => {
@@ -157,7 +219,7 @@ export function createServer(deps: ServerDeps = {}): Express {
       const id = req.params.id;
       void (async () => {
         const existing = await getIncident(pool, id);
-        if (existing === null) {
+        if (!visible(req, existing)) {
           res.status(404).json({ error: 'not_found' });
           return;
         }

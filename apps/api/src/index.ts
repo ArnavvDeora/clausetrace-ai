@@ -4,7 +4,13 @@ import { createServer } from './server.js';
 import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
 import { attachGateway, type Gateway } from './socket/gateway.js';
-import { statusForLevel, type MatchHistoricalEvent, type ServerEvent } from '@clausetrace/shared';
+import {
+  statusForLevel,
+  verifyJwt,
+  type MatchHistoricalEvent,
+  type ServerEvent,
+} from '@clausetrace/shared';
+import { getIncident } from './db/incidents.js';
 import { loadEmbedder } from '@clausetrace/embed';
 import { chooseGenerator, loadKeyterms } from '@clausetrace/nlp';
 import { search } from './retrieval/search.js';
@@ -143,9 +149,29 @@ const httpServer = createHttpServer(
     },
   }),
 );
+const authSecret = process.env.AUTH_JWT_SECRET;
+console.log(
+  JSON.stringify({
+    msg: 'auth configured',
+    mode: authSecret === undefined || authSecret === '' ? 'open (development)' : 'jwt',
+  }),
+);
+
 gateway = attachGateway(httpServer, {
   pool,
   onSubscribe: consume,
+  // The socket checks the same claim the http endpoints do. Without a secret every
+  // client is permitted, which is the development posture and is announced above.
+  authorise: async (incidentId, token) => {
+    if (authSecret === undefined || authSecret === '') return true;
+    if (token === null) return false;
+
+    const result = verifyJwt(token, authSecret);
+    if (!result.ok) return false;
+
+    const incident = await getIncident(pool, incidentId);
+    return incident !== null && incident.orgId === result.claims.org;
+  },
   // Broadcast rather than reply: the commander who clicked applies the change through
   // the same reducer as everyone else, so there is exactly one path that moves state
   // on a client and it is the authoritative one.

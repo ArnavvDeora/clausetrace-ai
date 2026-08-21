@@ -15,6 +15,9 @@ let incidentId: string;
 let url: string;
 let gateway: ReturnType<typeof attachGateway>;
 
+/** Defaults to permitting everything, which is the development posture. */
+let authorise: (incidentId: string, token: string | null) => Promise<boolean> = async () => true;
+
 /** Swapped per test, so the gateway stays a transport and the tests stay hermetic. */
 let setStateHandler: (req: SetStateRequest) => Promise<void> = async () => undefined;
 let snapshotFor: (incidentId: string) => Promise<IncidentSnapshot> = async () => ({
@@ -44,6 +47,7 @@ beforeAll(async () => {
   gateway = attachGateway(httpServer, {
     pool,
     onSetState: (req) => setStateHandler(req),
+    authorise: (incidentId, token) => authorise(incidentId, token),
     snapshot: (id) => snapshotFor(id),
   });
   await new Promise<void>((r) => httpServer.listen(0, r));
@@ -315,6 +319,62 @@ describe('resync restores the room', () => {
     await once(sock, 'incident:replay:done');
 
     expect(replayed.length).toBeGreaterThan(0);
+    sock.close();
+  });
+});
+
+describe('gateway — tenancy', () => {
+  it('refuses to join an incident the caller cannot see', async () => {
+    // The socket is the other door into an incident. An api that scopes its HTTP
+    // endpoints and not this one is not scoped.
+    authorise = async () => false;
+    const sock = connect();
+    await connected(sock);
+
+    sock.emit('incident:subscribe', { incidentId });
+    const err = await once<{ error: string }>(sock, 'incident:error');
+
+    expect(err.error).toBe('forbidden');
+    sock.close();
+  });
+
+  it('refuses to resync an incident the caller cannot see', async () => {
+    authorise = async () => false;
+    const sock = connect();
+    await connected(sock);
+
+    sock.emit('incident:resync', { incidentId, lastSeq: null });
+    const err = await once<{ error: string }>(sock, 'incident:error');
+
+    expect(err.error).toBe('forbidden');
+    sock.close();
+  });
+
+  it('refuses to set the state of an incident the caller cannot see', async () => {
+    authorise = async () => false;
+    let called = false;
+    setStateHandler = async () => {
+      called = true;
+    };
+
+    const sock = connect();
+    await connected(sock);
+    sock.emit('incident:setState', { incidentId, state: 'MITIGATING', actor: 'mallory' });
+    const err = await once<{ error: string }>(sock, 'incident:error');
+
+    expect(err.error).toBe('forbidden');
+    expect(called).toBe(false);
+    sock.close();
+  });
+
+  it('lets an authorised client in, as before', async () => {
+    authorise = async () => true;
+    const sock = connect();
+    await connected(sock);
+
+    sock.emit('incident:subscribe', { incidentId });
+    await once(sock, 'incident:subscribed');
+
     sock.close();
   });
 });
