@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import type { Pool } from 'pg';
-import { signJwt } from '@clausetrace/shared';
+import { signJwt } from '../src/auth/jwt.js';
 import { createPool } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { createOrg, createIncident } from '../src/db/incidents.js';

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createHmac } from 'node:crypto';
-import { signJwt, verifyJwt } from '../src/index.js';
+import { signJwt, verifyJwt } from '../../src/auth/jwt.js';
 
 const SECRET = 'a-test-secret-that-is-long-enough';
 const ORG = '3f8a1c2e-0000-4000-8000-000000000010';

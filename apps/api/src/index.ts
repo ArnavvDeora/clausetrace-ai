@@ -4,12 +4,8 @@ import { createServer } from './server.js';
 import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
 import { attachGateway, type Gateway } from './socket/gateway.js';
-import {
-  statusForLevel,
-  verifyJwt,
-  type MatchHistoricalEvent,
-  type ServerEvent,
-} from '@clausetrace/shared';
+import { statusForLevel, type MatchHistoricalEvent, type ServerEvent } from '@clausetrace/shared';
+import { verifyJwt } from './auth/jwt.js';
 import { getIncident } from './db/incidents.js';
 import { loadEmbedder } from '@clausetrace/embed';
 import { chooseGenerator, loadKeyterms } from '@clausetrace/nlp';

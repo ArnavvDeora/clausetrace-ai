@@ -10,7 +10,7 @@ import {
   setConsentMessageId,
 } from './db/incidents.js';
 import { readPostmortem } from './db/postmortems.js';
-import { verifyJwt } from '@clausetrace/shared';
+import { verifyJwt } from './auth/jwt.js';
 
 /** Postgres raises 22P02 on a malformed uuid, which would surface as a 500 and read
  *  as an outage rather than as the bad request it is. */
