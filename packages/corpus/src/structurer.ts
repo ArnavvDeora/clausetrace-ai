@@ -40,6 +40,18 @@ export class RateLimitError extends Error {
   }
 }
 
+/**
+ * A wrong model id or a rejected key fails identically for every url in the run, so
+ * it is a stop condition rather than a per-url failure. Groq retires model ids
+ * without warning — 404 here means the id in GROQ_MODEL no longer exists.
+ */
+export class ConfigurationError extends Error {
+  constructor(status: number, detail: string) {
+    super(`groq rejected the request as misconfigured (${status}): ${detail}`);
+    this.name = 'ConfigurationError';
+  }
+}
+
 const SYSTEM_PROMPT = [
   'You convert a published engineering post-mortem into structured fields.',
   'Reply with a JSON object and nothing else, with keys:',
@@ -67,8 +79,10 @@ export class GroqStructurer implements StructurerPort {
 
   constructor(opts: GroqStructurerOptions) {
     this.apiKey = opts.apiKey;
-    // Groq retires model ids faster than this repository changes; keep it in config.
-    this.model = opts.model ?? process.env.GROQ_MODEL ?? 'llama-3.3-70b-versatile';
+    // Groq retires model ids without warning — llama-3.3-70b-versatile was the
+    // default until it started answering 404. Keep it in config, and check
+    // GET /openai/v1/models when a run stops on a configuration error.
+    this.model = opts.model ?? process.env.GROQ_MODEL ?? 'openai/gpt-oss-120b';
     this.baseUrl = opts.baseUrl ?? 'https://api.groq.com/openai/v1';
     this.fetchImpl = opts.fetchImpl ?? fetch;
     this.maxArticleChars =
@@ -99,6 +113,11 @@ export class GroqStructurer implements StructurerPort {
 
     // 429 is the per-minute limit; 413 is how an over-budget request is refused.
     if (res.status === 429 || res.status === 413) throw new RateLimitError(res.status);
+    // 404 is an unknown model, 401/403 a rejected key. All three are the same for
+    // every url, so they stop the run instead of being counted 182 times.
+    if (res.status === 404 || res.status === 401 || res.status === 403) {
+      throw new ConfigurationError(res.status, `model ${this.model}`);
+    }
     if (!res.ok) throw new Error(`groq request failed: ${res.status}`);
 
     const envelope = ChatCompletionSchema.parse(await res.json());

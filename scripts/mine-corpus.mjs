@@ -47,9 +47,10 @@ const result = await mineCorpus({
   dir,
   structurer: new GroqStructurer({ apiKey }),
   force,
-  // Groq's free tier allows 30 requests a minute; 2.2 s between them stays under it
-  // without needing to handle a burst rejection.
-  minIntervalMs: Number(process.env.CORPUS_MIN_INTERVAL_MS ?? 2200),
+  // The binding free-tier limit is tokens per minute, not requests: gpt-oss-120b
+  // allows about 8k, and a request costs roughly 1.9k, so four a minute is the
+  // ceiling. 15 s between them stays under it without collecting rejections.
+  minIntervalMs: Number(process.env.CORPUS_MIN_INTERVAL_MS ?? 15000),
   onProgress: (url, outcome) => console.log(`${outcome}\t${url}`),
 });
 

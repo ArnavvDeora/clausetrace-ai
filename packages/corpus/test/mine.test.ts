@@ -6,6 +6,7 @@ import {
   mineCorpus,
   readDocs,
   RateLimitError,
+  ConfigurationError,
   type StructurerPort,
   type Article,
 } from '../src/index.js';
@@ -168,7 +169,7 @@ describe('mineCorpus — free-tier limits', () => {
     });
 
     expect(result.mined).toBe(2);
-    expect(result.rateLimited).toBe(true);
+    expect(result.stopped).toBe('rate-limit');
     // The third call hit the limit; the fourth url was never attempted.
     expect(structurer.calls).toBe(3);
     expect(result.remaining).toBe(2);
@@ -190,7 +191,7 @@ describe('mineCorpus — free-tier limits', () => {
     expect(await readDocs(dir)).toHaveLength(1);
   });
 
-  it('reports rateLimited false on a clean run', async () => {
+  it('reports no stop reason on a clean run', async () => {
     const server = await startPageServer({ '/a': { body: postMortemHtml('A', [LONG]) } });
     close = server.close;
 
@@ -200,7 +201,7 @@ describe('mineCorpus — free-tier limits', () => {
       structurer: limitedStructurer(10),
     });
 
-    expect(result.rateLimited).toBe(false);
+    expect(result.stopped).toBeNull();
     expect(result.remaining).toBe(0);
   });
 
@@ -221,5 +222,35 @@ describe('mineCorpus — free-tier limits', () => {
 
     // Only the gap between the two urls is paced, not the first request.
     expect(Date.now() - started).toBeGreaterThanOrEqual(150);
+  });
+});
+
+describe('mineCorpus — configuration failures', () => {
+  it('stops immediately when the provider says the model is unknown', async () => {
+    const server = await startPageServer({
+      '/a': { body: postMortemHtml('A', [LONG]) },
+      '/b': { body: postMortemHtml('B', [LONG]) },
+      '/c': { body: postMortemHtml('C', [LONG]) },
+    });
+    close = server.close;
+    let calls = 0;
+
+    const result = await mineCorpus({
+      urls: ['a', 'b', 'c'].map((p) => `${server.baseUrl}/${p}`),
+      dir,
+      structurer: {
+        async structure() {
+          calls += 1;
+          throw new ConfigurationError(404, 'model not found');
+        },
+      },
+    });
+
+    // A retired model id fails identically for every url; recording 182 of those
+    // hides the single thing that needs fixing.
+    expect(calls).toBe(1);
+    expect(result.stopped).toBe('configuration');
+    expect(result.remaining).toBe(3);
+    expect(result.failed).toHaveLength(0);
   });
 });

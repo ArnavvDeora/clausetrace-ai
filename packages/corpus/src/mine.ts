@@ -1,7 +1,7 @@
 import { fetchArticle } from './article.js';
 import { contentHash } from './schema.js';
 import { hasDoc, writeDoc } from './store.js';
-import { RateLimitError, type StructurerPort } from './structurer.js';
+import { ConfigurationError, RateLimitError, type StructurerPort } from './structurer.js';
 
 export interface MineOptions {
   urls: string[];
@@ -18,8 +18,8 @@ export interface MineResult {
   mined: number;
   skipped: number;
   failed: Array<{ url: string; error: string }>;
-  /** True when the run stopped early because the provider refused on quota. */
-  rateLimited: boolean;
+  /** Why the run ended early, if it did. Null means it finished the list. */
+  stopped: 'rate-limit' | 'configuration' | null;
   /** Urls never attempted, which the next run will pick up. */
   remaining: number;
 }
@@ -30,7 +30,7 @@ export interface MineResult {
  * collect rate limits from Groq.
  */
 export async function mineCorpus(opts: MineOptions): Promise<MineResult> {
-  const result: MineResult = { mined: 0, skipped: 0, failed: [], rateLimited: false, remaining: 0 };
+  const result: MineResult = { mined: 0, skipped: 0, failed: [], stopped: null, remaining: 0 };
   let attempted = 0;
   let index = 0;
 
@@ -59,11 +59,10 @@ export async function mineCorpus(opts: MineOptions): Promise<MineResult> {
       result.mined += 1;
       opts.onProgress?.(url, 'mined');
     } catch (err: unknown) {
-      // A quota refusal will reject every remaining url too, and recording 150
-      // identical failures would bury the one fact that matters: stop, and resume
-      // when the window resets.
-      if (err instanceof RateLimitError) {
-        result.rateLimited = true;
+      // A quota refusal or a misconfiguration rejects every remaining url too, and
+      // recording 150 identical failures would bury the one fact that matters.
+      if (err instanceof RateLimitError || err instanceof ConfigurationError) {
+        result.stopped = err instanceof RateLimitError ? 'rate-limit' : 'configuration';
         // The refused url wrote no document, so it is still outstanding — counting it
         // as done would under-report what the next run has left to do.
         result.remaining = opts.urls.length - index + 1;

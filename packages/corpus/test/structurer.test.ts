@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { GroqStructurer, RateLimitError } from '../src/index.js';
+import { GroqStructurer, RateLimitError, ConfigurationError } from '../src/index.js';
 import { startGroqServer } from './fakes/groq-server.js';
 
 let close: (() => Promise<void>) | undefined;
@@ -139,5 +139,36 @@ describe('free-tier behaviour', () => {
     await expect(
       new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
     ).rejects.not.toBeInstanceOf(RateLimitError);
+  });
+});
+
+describe('configuration failures', () => {
+  it('raises a configuration error for an unknown model', async () => {
+    // Groq answers 404 when the model id has been retired, which happens without
+    // warning. Every url in the run would hit it, so it is not a per-url failure.
+    const server = await startGroqServer(() => ({ status: 404 }));
+    close = server.close;
+
+    await expect(
+      new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
+    ).rejects.toBeInstanceOf(ConfigurationError);
+  });
+
+  it('raises a configuration error for a rejected key', async () => {
+    const server = await startGroqServer(() => ({ status: 401 }));
+    close = server.close;
+
+    await expect(
+      new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
+    ).rejects.toBeInstanceOf(ConfigurationError);
+  });
+
+  it('leaves a server error as an ordinary per-url failure', async () => {
+    const server = await startGroqServer(() => ({ status: 500 }));
+    close = server.close;
+
+    await expect(
+      new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
+    ).rejects.not.toBeInstanceOf(ConfigurationError);
   });
 });
