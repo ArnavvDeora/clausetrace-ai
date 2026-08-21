@@ -25,8 +25,12 @@ export interface IncidentMeta {
   createdAt: string;
 }
 
-/** A mention carries its entity's type so the transcript never has to look it up. */
-export type IndexedMention = EntityMention & { entityType: EntityType };
+/**
+ * A mention carries its entity's type and id so the transcript never has to look
+ * either up — the type to colour it, the id to tell whether it is the one being
+ * followed.
+ */
+export type IndexedMention = EntityMention & { entityType: EntityType; entityId: string };
 
 export interface IncidentState {
   segments: TranscriptSegmentEvent[];
@@ -48,6 +52,11 @@ export interface IncidentState {
   pendingState: IncidentLifecycleState | null;
   /** Advisory (§5.3). Displayed beside the stepper; never applied on its own. */
   suggestion: StateSuggestion | null;
+  /**
+   * The entity the operator is following, or null. Store state rather than component
+   * state because the transcript and the rail both need it and are not neighbours.
+   */
+  focusedEntityId: string | null;
   lastSeq: string | null;
   connection: ConnectionStatus;
 }
@@ -64,6 +73,7 @@ export function emptyState(): IncidentState {
     lifecycleState: null,
     pendingState: null,
     suggestion: null,
+    focusedEntityId: null,
     lastSeq: null,
     connection: 'connecting',
   };
@@ -73,7 +83,11 @@ function indexMentions(entities: EntityExtractedEvent[]): Record<string, Indexed
   const index: Record<string, IndexedMention[]> = {};
   for (const entity of entities) {
     for (const mention of entity.mentions) {
-      (index[mention.segmentId] ??= []).push({ ...mention, entityType: entity.entityType });
+      (index[mention.segmentId] ??= []).push({
+        ...mention,
+        entityType: entity.entityType,
+        entityId: entity.entityId,
+      });
     }
   }
   for (const mentions of Object.values(index)) mentions.sort((a, b) => a.charStart - b.charStart);
@@ -146,6 +160,7 @@ interface IncidentStore extends IncidentState {
   setConnection(status: ConnectionStatus): void;
   setIncident(meta: IncidentMeta): void;
   markPending(state: IncidentLifecycleState): void;
+  focusEntity(entityId: string | null): void;
   reset(): void;
 }
 
@@ -179,6 +194,14 @@ export const useIncidentStore = create<IncidentStore>((set) => ({
 
   markPending(state) {
     set({ pendingState: state });
+  },
+
+  focusEntity(entityId) {
+    // The chip is the toggle: choosing the focused entity again clears it, because a
+    // focus you can enter and not leave is a trap.
+    set((state) => ({
+      focusedEntityId: state.focusedEntityId === entityId ? null : entityId,
+    }));
   },
 
   reset() {

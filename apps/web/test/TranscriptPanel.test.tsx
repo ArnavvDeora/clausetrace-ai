@@ -67,7 +67,15 @@ describe('TranscriptPanel — highlighting and windowing', () => {
     useIncidentStore.getState().flush();
     useIncidentStore.setState({
       mentionsBySegment: {
-        's-1': [{ segmentId: 's-1', charStart: 4, charEnd: 12, entityType: 'ERROR_CODE' }],
+        's-1': [
+          {
+            segmentId: 's-1',
+            charStart: 4,
+            charEnd: 12,
+            entityType: 'ERROR_CODE',
+            entityId: 'ERROR_CODE:ERR_5011',
+          },
+        ],
       },
     });
 
@@ -128,5 +136,89 @@ describe('TranscriptPanel — highlighting and windowing', () => {
     await userEvent.click(screen.getByRole('button', { name: /load earlier/i }));
 
     expect(screen.getByText('line 0')).toBeInTheDocument();
+  });
+});
+
+describe('TranscriptPanel — under focus', () => {
+  const withMentions = (): void => {
+    useIncidentStore.setState({
+      segments: [
+        ev('s1', '1-0', 'payment-svc is throwing ERR_5011', true),
+        ev('s2', '2-0', 'can everyone hear me', true),
+      ],
+      mentionsBySegment: {
+        s1: [
+          {
+            segmentId: 's1',
+            charStart: 24,
+            charEnd: 32,
+            entityType: 'ERROR_CODE',
+            entityId: 'ERROR_CODE:ERR_5011',
+          },
+        ],
+      },
+      entities: [],
+    });
+  };
+
+  it('dims a segment that does not mention the focused entity', () => {
+    withMentions();
+    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    render(<TranscriptPanel />);
+
+    const rows = screen.getAllByTestId('segment-row');
+    expect(rows[0]).toHaveAttribute('data-dimmed', 'false');
+    expect(rows[1]).toHaveAttribute('data-dimmed', 'true');
+  });
+
+  it('dims nothing when nothing is focused', () => {
+    withMentions();
+    render(<TranscriptPanel />);
+
+    for (const row of screen.getAllByTestId('segment-row')) {
+      expect(row).toHaveAttribute('data-dimmed', 'false');
+    }
+  });
+
+  it('keeps every word on screen, because the sentence around an error is the point', () => {
+    // Dimming rather than filtering: an engineer looking at ERR_5011 wants the line
+    // before it, which a filter hides and a dim keeps one glance away.
+    withMentions();
+    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    render(<TranscriptPanel />);
+
+    expect(screen.getAllByTestId('segment-text')).toHaveLength(2);
+    expect(screen.getByText(/can everyone hear me/)).toBeInTheDocument();
+  });
+
+  it('marks the mentions of the focused entity, and only those', () => {
+    useIncidentStore.setState({
+      segments: [ev('s1', '1-0', 'payment-svc is throwing ERR_5011', true)],
+      mentionsBySegment: {
+        s1: [
+          {
+            segmentId: 's1',
+            charStart: 0,
+            charEnd: 11,
+            entityType: 'SERVICE_NAME',
+            entityId: 'SERVICE_NAME:payment-svc',
+          },
+          {
+            segmentId: 's1',
+            charStart: 24,
+            charEnd: 32,
+            entityType: 'ERROR_CODE',
+            entityId: 'ERROR_CODE:ERR_5011',
+          },
+        ],
+      },
+    });
+    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    render(<TranscriptPanel />);
+
+    const focused = screen.getAllByTestId('entity-mention').filter(
+      (el) => el.getAttribute('data-focused') === 'true',
+    );
+    expect(focused.map((el) => el.textContent)).toEqual(['ERR_5011']);
   });
 });

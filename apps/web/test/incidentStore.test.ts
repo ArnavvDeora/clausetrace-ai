@@ -105,7 +105,9 @@ describe('applyEvent — entities', () => {
   it('indexes mentions by segment so the transcript can highlight without scanning', () => {
     const state = applyEvent(emptyState(), entity('e-1', 'ERR_5011', 's-1'));
     expect(state.mentionsBySegment['s-1']).toEqual([
-      { segmentId: 's-1', charStart: 0, charEnd: 8, entityType: 'ERROR_CODE' },
+      // The entity id travels with the mention so the transcript can tell whether it
+      // is the one being followed without looking anything up.
+      { segmentId: 's-1', charStart: 0, charEnd: 8, entityType: 'ERROR_CODE', entityId: 'e-1' },
     ]);
   });
 
@@ -316,5 +318,43 @@ describe('incident lifecycle state', () => {
     useIncidentStore.getState().reset();
     useIncidentStore.getState().markPending('MONITORING');
     expect(useIncidentStore.getState().pendingState).toBe('MONITORING');
+  });
+});
+
+describe('entity focus', () => {
+  beforeEach(() => useIncidentStore.getState().reset());
+
+  it('starts with nothing focused', () => {
+    expect(useIncidentStore.getState().focusedEntityId).toBeNull();
+  });
+
+  it('focuses an entity', () => {
+    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    expect(useIncidentStore.getState().focusedEntityId).toBe('ERROR_CODE:ERR_5011');
+  });
+
+  it('clears when the same entity is chosen twice', () => {
+    // The chip is the toggle. A focus you can enter and not leave is a trap.
+    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    expect(useIncidentStore.getState().focusedEntityId).toBeNull();
+  });
+
+  it('replaces the focus when a different entity is chosen', () => {
+    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    useIncidentStore.getState().focusEntity('SERVICE_NAME:payment-svc');
+    expect(useIncidentStore.getState().focusedEntityId).toBe('SERVICE_NAME:payment-svc');
+  });
+
+  it('clears explicitly on null', () => {
+    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    useIncidentStore.getState().focusEntity(null);
+    expect(useIncidentStore.getState().focusedEntityId).toBeNull();
+  });
+
+  it('is cleared by a reset, so a new incident starts unfocused', () => {
+    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    useIncidentStore.getState().reset();
+    expect(useIncidentStore.getState().focusedEntityId).toBeNull();
   });
 });
