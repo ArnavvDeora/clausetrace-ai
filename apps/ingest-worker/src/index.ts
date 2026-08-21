@@ -1,4 +1,4 @@
-import { createRedis } from '@clausetrace/bus';
+import { createRedis, publishAsrHealth } from '@clausetrace/bus';
 import { startControlLoop } from './control.js';
 import { makeSource, makeTranscriber } from './factory.js';
 import { runIngest } from './pipeline.js';
@@ -26,7 +26,13 @@ async function startCapture(incidentId: string, channelId: string | null): Promi
   const transcriber = await makeTranscriber(env);
   const redis = createRedis();
 
-  void runIngest({ source, transcriber, redis, incidentId })
+  void runIngest({
+    source,
+    transcriber,
+    redis,
+    incidentId,
+    onAsrHealth: (report) => publishAsrHealth(redis, report).then(() => undefined),
+  })
     .then((published) =>
       console.log(JSON.stringify({ msg: 'capture finished', incidentId, published })),
     )
@@ -55,7 +61,13 @@ if (env.INCIDENT_ID && !useDiscord) {
   const source = makeSource({ env, incidentId: env.INCIDENT_ID, channelId: null, discord });
   const transcriber = await makeTranscriber(env);
   const redis = createRedis();
-  const published = await runIngest({ source, transcriber, redis, incidentId: env.INCIDENT_ID });
+  const published = await runIngest({
+    source,
+    transcriber,
+    redis,
+    incidentId: env.INCIDENT_ID,
+    onAsrHealth: (report) => publishAsrHealth(redis, report).then(() => undefined),
+  });
   console.log(
     JSON.stringify({ msg: 'ingest complete', incidentId: env.INCIDENT_ID, published }),
   );

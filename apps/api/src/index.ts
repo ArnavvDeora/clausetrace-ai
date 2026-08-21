@@ -1,5 +1,5 @@
 import { createServer as createHttpServer } from 'node:http';
-import { createRedis, publishClosure, publishControl } from '@clausetrace/bus';
+import { consumeAsrHealth, createRedis, publishClosure, publishControl } from '@clausetrace/bus';
 import { createServer } from './server.js';
 import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
@@ -16,6 +16,7 @@ import { incidentSnapshot } from './db/snapshot.js';
 import { startConsumer, type ConsumerHandle } from './pipeline/consumer.js';
 import { startEnrichmentQueue } from './pipeline/queue.js';
 import { chooseExtractor, extractorEndpoint } from './pipeline/extractor-factory.js';
+import { asrHealthEvent } from './pipeline/asr-health.js';
 
 const port = Number(process.env.PORT ?? 8080);
 const pool = createPool();
@@ -174,6 +175,18 @@ startClosureConsumer({
   search: (req) => search({ pool, embedder }, req),
   emit: broadcast,
 });
+
+// §5.4 level 4. The worker knows the audio stopped; this is what turns that into
+// something the room can see, instead of a transcript that quietly ends.
+void (async () => {
+  const redis = createRedis();
+  for await (const entry of consumeAsrHealth(redis, 'api-asr-health', `api-${process.pid}`, 5000)) {
+    broadcast(asrHealthEvent(entry.report, entry.seq));
+    console.log(JSON.stringify({ msg: 'asr health', ...entry.report }));
+  }
+})().catch((err: unknown) =>
+  console.error(JSON.stringify({ msg: 'asr health consumer failed' }), err),
+);
 
 httpServer.listen(port, () => {
   console.log(JSON.stringify({ msg: 'api listening', port }));
