@@ -3,6 +3,7 @@ import { useIncidentStore } from '../store/incidentStore.js';
 import { closeIncident, elapsedLabel, fetchIncident } from '../api.js';
 import { StatusPill } from './StatusPill.js';
 import { StateStepper } from './StateStepper.js';
+import { requestIncidentState } from '../socket/client.js';
 
 export function IncidentHeader({
   apiUrl,
@@ -14,6 +15,8 @@ export function IncidentHeader({
   const incident = useIncidentStore((s) => s.incident);
   const connection = useIncidentStore((s) => s.connection);
   const health = useIncidentStore((s) => s.health);
+  const pendingState = useIncidentStore((s) => s.pendingState);
+  const suggestion = useIncidentStore((s) => s.suggestion);
   const setIncident = useIncidentStore((s) => s.setIncident);
 
   const [failed, setFailed] = useState(false);
@@ -62,7 +65,14 @@ export function IncidentHeader({
         {incident === null ? '00:00' : elapsedLabel(incident.createdAt, now)}
       </span>
 
-      {incident !== null && <StateStepper current={incident.state} />}
+      {incident !== null && (
+        <StateStepper
+          current={incident.state}
+          pending={pendingState}
+          suggestion={suggestion}
+          onSelect={(state) => requestIncidentState(state)}
+        />
+      )}
 
       <span className="ml-auto flex items-center gap-3">
         <StatusPill connection={connection} health={health} />
