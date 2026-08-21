@@ -65,14 +65,44 @@ not been re-mined.
 
 Re-mining is quota-bound: the free tier stops after roughly 40 documents a day.
 
-## Retrieval ablation (§7.3, criterion 4) — not yet reportable
+## Retrieval ablation (§7.3, criterion 4) — measured, with a ceiling
 
-The harness works and prints the four-configuration table. It has **one** benchmark
-query, which is a smoke test rather than a measurement. §7.3 needs ~60.
+`pnpm eval:retrieval`, 23 dev-split queries, 112-document corpus:
 
-The single-query run does confirm the arms behave as designed — vector and lexical both
-retrieve the seeded document, entity retrieves nothing for the reason above — but no
-Recall@5 or MRR figure should be quoted from n = 1.
+| Configuration | Recall@5 | MRR | p95 |
+|---|---|---|---|
+| vector only | 1.000 | 0.971 | 249 ms |
+| lexical only | 1.000 | 0.978 | 219 ms |
+| entity only | 0.000 | 0.000 | 0 ms |
+| **full hybrid** | **1.000** | **1.000** | 177 ms |
+
+Three things, in order of how much they matter.
+
+**The fusion earns its place, and only MRR shows it.** Vector and lexical each retrieve
+the right document within five results every time, but neither puts it first every
+time — 0.971 and 0.978. Fused, the correct document ranks first for all 23 queries.
+That is the §4 argument for RRF, measured: the arms disagree about *ordering* in ways
+that cancel.
+
+**Recall@5 has hit a ceiling and is no longer a useful number.** At k = 5 over 112
+documents with one known relevant document, three of four configurations score a
+perfect 1.000. The benchmark is too easy as constructed. A harder one means more
+documents, several relevant documents per query, or a smaller k — and until then
+Recall@5 should be reported as saturated rather than as evidence of quality.
+
+**The entity arm contributes nothing**, for the corpus reason above rather than a
+design one. It is a third of the retrieval design scoring zero, and the honest reading
+is that the hybrid is currently a two-signal system.
+
+**How these queries were built matters.** Each is a run of drafted dialogue about one
+corpus incident, with that incident as the single relevant document — **known-item
+retrieval**: "given a paraphrase of document D, find D". A query that retrieves a
+genuinely relevant *other* document is scored as a miss, so Recall@5 is a lower bound.
+The situation text is speech a model wrote; the document is a mined summary; neither
+was produced from the other's wording. One query is hand-written; the other 38 are
+generated and carry `derivedFrom` so nobody reads them as human-authored.
+
+The test split (16 queries) has not been touched (§7.7).
 
 ## Entity extraction (§7.2, criterion 3) — not yet reportable
 
@@ -117,7 +147,7 @@ output, not a missing feature. §7.4: an unvalidated judge is a number without m
 | 1. Live Discord end to end | Code and fakes tested; never run live (needs bot token + ASR key) |
 | 2. p95 ≤ 2 s with instrumentation | **Measured.** Inside budget overall; retrieval over its per-stage line |
 | 3. Entity F1 vs baseline + κ | Harness ready, benchmark unannotated |
-| 4. Retrieval ablation | Harness ready, one query |
+| 4. Retrieval ablation | **Measured** on 23 dev queries; Recall@5 saturated, MRR discriminates |
 | 5. Post-mortem always produced | **Measured.** 195 documents, 100% valid |
 | 6. Retrievable by a later incident | **Demonstrated**, asserted end to end in the browser |
 | 7. Redaction | **Tested**, including property tests over known secret shapes |
@@ -125,9 +155,9 @@ output, not a missing feature. §7.4: an unvalidated judge is a number without m
 | 9. MTTR study | Pre-registered; apparatus built; not run |
 | 10. Runs fully local | Code complete and tested; models not installed here |
 
-Four criteria are met with evidence. Four are blocked on human effort that no amount of
-code removes — annotation and participants. Two are blocked on credentials or software
-this project chose not to pay for.
+Five criteria are met with evidence. Three are blocked on human effort that no amount
+of code removes — annotation and study participants. Two are blocked on credentials or
+software this project chose not to pay for.
 
 That distinction is worth stating plainly in the write-up, because "not measured" and
 "measured and disappointing" are different claims, and only one of them is true here.
