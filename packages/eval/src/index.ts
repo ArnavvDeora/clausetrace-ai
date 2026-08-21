@@ -16,3 +16,11 @@ export { locate, parseCommand, toSegment } from './annotate.js';
 export type { Located, LocateResult, ParsedCommand, Mark } from './annotate.js';
 export { tokenise, wordErrorRate, technicalTermRecall, summariseAsr } from './asr.js';
 export type { TermRecall, AsrSummary } from './asr.js';
+export { schemaValidity, weightedKappa, judgeAgreement, JUDGE_CRITERIA } from './judge.js';
+export type {
+  ValiditySummary,
+  JudgeCriterion,
+  JudgedPostmortem,
+  AgreementSummary,
+  JudgeAgreement,
+} from './judge.js';

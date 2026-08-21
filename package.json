@@ -23,6 +23,7 @@
     "clips": "node scripts/make-clips.mjs",
     "eval:asr": "node --env-file-if-exists=.env scripts/eval-asr.mjs",
     "eval:retrieval": "node --env-file-if-exists=.env scripts/eval-retrieval.mjs",
+    "eval:postmortems": "node --env-file-if-exists=.env scripts/eval-postmortems.mjs",
     "latency:report": "node scripts/latency-report.mjs",
     "demo": "node --env-file-if-exists=.env scripts/demo.mjs",
     "e2e": "pnpm fixtures && pnpm --filter @clausetrace/e2e test"
