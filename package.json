@@ -20,6 +20,8 @@
     "draft": "node --env-file-if-exists=.env scripts/draft-segments.mjs",
     "annotate": "node scripts/annotate.mjs",
     "eval:entities": "node --env-file-if-exists=.env scripts/eval-entities.mjs",
+    "clips": "node scripts/make-clips.mjs",
+    "eval:asr": "node --env-file-if-exists=.env scripts/eval-asr.mjs",
     "eval:retrieval": "node --env-file-if-exists=.env scripts/eval-retrieval.mjs",
     "latency:report": "node scripts/latency-report.mjs",
     "demo": "node --env-file-if-exists=.env scripts/demo.mjs",
