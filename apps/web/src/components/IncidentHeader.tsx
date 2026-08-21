@@ -1,9 +1,16 @@
 import { useEffect, useState, type JSX } from 'react';
 import { useIncidentStore } from '../store/incidentStore.js';
-import { closeIncident, elapsedLabel, fetchIncident } from '../api.js';
+import {
+  closeIncident,
+  elapsedLabel,
+  fetchIncident,
+  fetchPostmortem,
+  type StoredPostmortem,
+} from '../api.js';
 import { StatusPill } from './StatusPill.js';
 import { StateStepper } from './StateStepper.js';
 import { requestIncidentState } from '../socket/client.js';
+import { PostmortemDialog } from './PostmortemDialog.js';
 
 export function IncidentHeader({
   apiUrl,
@@ -17,11 +24,14 @@ export function IncidentHeader({
   const health = useIncidentStore((s) => s.health);
   const pendingState = useIncidentStore((s) => s.pendingState);
   const suggestion = useIncidentStore((s) => s.suggestion);
+  const postmortemId = useIncidentStore((s) => s.postmortemId);
   const setIncident = useIncidentStore((s) => s.setIncident);
 
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [closing, setClosing] = useState(false);
+  const [postmortem, setPostmortem] = useState<StoredPostmortem | null>(null);
+  const [viewing, setViewing] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -36,6 +46,20 @@ export function IncidentHeader({
       cancelled = true;
     };
   }, [apiUrl, incidentId, setIncident]);
+
+  // Re-fetched when postmortemId changes, because closure finishes minutes after the
+  // page loaded and the socket is what says so — one fetch at mount would miss it.
+  useEffect(() => {
+    let cancelled = false;
+    void fetchPostmortem(apiUrl, incidentId)
+      .then((doc) => {
+        if (!cancelled) setPostmortem(doc);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl, incidentId, postmortemId]);
 
   // One-second tick for the clock only. Nothing else subscribes to it, so the
   // transcript's re-render budget is untouched.
@@ -75,6 +99,18 @@ export function IncidentHeader({
       )}
 
       <span className="ml-auto flex items-center gap-3">
+        {postmortem !== null && (
+          <button
+            type="button"
+            onClick={() => setViewing(true)}
+            className="rounded border border-emerald-800 bg-emerald-950 px-2 py-0.5 text-xs text-emerald-300 hover:bg-emerald-900"
+          >
+            Post-mortem ready
+          </button>
+        )}
+        {viewing && postmortem !== null && (
+          <PostmortemDialog postmortem={postmortem} onClose={() => setViewing(false)} />
+        )}
         <StatusPill connection={connection} health={health} />
         <button
           type="button"
