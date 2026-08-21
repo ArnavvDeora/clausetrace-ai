@@ -1,12 +1,37 @@
 import { z } from 'zod';
 import type { Article } from './article.js';
 
+const TimelineEntrySchema = z.object({ ts: z.string(), text: z.string() });
+
+/**
+ * Models name timeline keys however they like — `time`/`event`, `timestamp`/
+ * `description`, or a bare list of strings. The timeline is optional context, so
+ * losing a real post-mortem because its optional field arrived in an unexpected
+ * shape is the wrong trade: normalise what can be read, drop what cannot.
+ */
+function normaliseTimeline(raw: unknown): Array<{ ts: string; text: string }> | undefined {
+  if (!Array.isArray(raw)) return undefined;
+
+  const entries = raw.flatMap((item): Array<{ ts: string; text: string }> => {
+    if (typeof item === 'string') return [{ ts: '', text: item }];
+    if (typeof item !== 'object' || item === null) return [];
+
+    const record = item as Record<string, unknown>;
+    const ts = record.ts ?? record.time ?? record.timestamp ?? record.at ?? '';
+    const text = record.text ?? record.event ?? record.description ?? record.detail;
+    if (typeof text !== 'string' || text === '') return [];
+    return [{ ts: typeof ts === 'string' ? ts : String(ts), text }];
+  });
+
+  return entries.length === 0 ? undefined : entries;
+}
+
 export const StructuredFieldsSchema = z.object({
   title: z.string().min(1),
   symptoms: z.string().min(1),
   rootCause: z.string().min(1),
   resolution: z.string().min(1),
-  timeline: z.array(z.object({ ts: z.string(), text: z.string() })).optional(),
+  timeline: z.preprocess(normaliseTimeline, z.array(TimelineEntrySchema).optional()),
   affectedServices: z.array(z.string()).optional(),
 });
 
@@ -55,7 +80,8 @@ export class ConfigurationError extends Error {
 const SYSTEM_PROMPT = [
   'You convert a published engineering post-mortem into structured fields.',
   'Reply with a JSON object and nothing else, with keys:',
-  'title, symptoms, rootCause, resolution, and optionally timeline and affectedServices.',
+  'title, symptoms, rootCause, resolution, and optionally affectedServices (array of',
+  'strings) and timeline (array of objects with exactly the keys "ts" and "text").',
   'symptoms: what an engineer would have observed while the incident was live.',
   'rootCause: the underlying cause the authors identified.',
   'resolution: what actually fixed it.',

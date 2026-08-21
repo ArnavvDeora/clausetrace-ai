@@ -172,3 +172,83 @@ describe('configuration failures', () => {
     ).rejects.not.toBeInstanceOf(ConfigurationError);
   });
 });
+
+describe('timeline tolerance', () => {
+  const withTimeline = (timeline) =>
+    JSON.stringify({
+      title: 'Checkout outage',
+      symptoms: 'Checkout returned 503.',
+      rootCause: 'A deploy halved the pool.',
+      resolution: 'Rolled back.',
+      timeline,
+    });
+
+  it('accepts the documented ts/text shape', async () => {
+    const server = await startGroqServer(() => ({
+      content: withTimeline([{ ts: '14:02', text: 'alert fired' }]),
+    }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.timeline).toEqual([{ ts: '14:02', text: 'alert fired' }]);
+  });
+
+  it('normalises the time/event shape models actually emit', async () => {
+    const server = await startGroqServer(() => ({
+      content: withTimeline([{ time: '14:02', event: 'alert fired' }]),
+    }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.timeline).toEqual([{ ts: '14:02', text: 'alert fired' }]);
+  });
+
+  it('normalises timestamp/description too', async () => {
+    const server = await startGroqServer(() => ({
+      content: withTimeline([{ timestamp: '2024-03-11T09:00:00Z', description: 'pool exhausted' }]),
+    }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.timeline).toEqual([{ ts: '2024-03-11T09:00:00Z', text: 'pool exhausted' }]);
+  });
+
+  it('keeps the document when the timeline is a plain list of strings', async () => {
+    const server = await startGroqServer(() => ({
+      content: withTimeline(['14:02 alert fired', '14:09 pool raised']),
+    }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.resolution).toBe('Rolled back.');
+    expect(fields.timeline).toEqual([
+      { ts: '', text: '14:02 alert fired' },
+      { ts: '', text: '14:09 pool raised' },
+    ]);
+  });
+
+  it('drops an unsalvageable timeline rather than the whole post-mortem', async () => {
+    // The timeline is optional context. Losing a real incident because its optional
+    // field arrived in an unexpected shape is the wrong trade.
+    const server = await startGroqServer(() => ({ content: withTimeline({ nope: true }) }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.timeline).toBeUndefined();
+    expect(fields.symptoms).toBe('Checkout returned 503.');
+  });
+
+  it('still rejects a document missing a required field', async () => {
+    const server = await startGroqServer(() => ({ content: '{"title":"only a title"}' }));
+    close = server.close;
+
+    await expect(
+      new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
+    ).rejects.toThrow(/structured/i);
+  });
+});
