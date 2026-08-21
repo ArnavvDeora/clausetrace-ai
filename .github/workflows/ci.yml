@@ -53,6 +53,10 @@ jobs:
       - run: pnpm models
       - run: pnpm -r build
       - run: pnpm typecheck
+      # The .mjs entrypoints are outside tsc's reach and CI never executes them, so a
+      # syntax error in one reaches main unnoticed — as one did, breaking `pnpm mine`.
+      - name: Check scripts parse
+        run: for f in scripts/*.mjs; do node --check "$f"; done
       - run: pnpm test
 
   e2e:

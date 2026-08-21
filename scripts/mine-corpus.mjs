@@ -81,8 +81,7 @@ if (result.stopped === 'rate-limit') {
 }
 
 if (result.stopped === 'configuration') {
-  console.error('
-Stopped immediately: the provider rejected the request as misconfigured.');
+  console.error('\nStopped immediately: the provider rejected the request as misconfigured.');
   console.error('Usually a retired model id. List what the key can reach with:');
   console.error(
     "  curl -s https://api.groq.com/openai/v1/models -H \"Authorization: Bearer $GROQ_API_KEY\" | jq -r '.data[].id'",
