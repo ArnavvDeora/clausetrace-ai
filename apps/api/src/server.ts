@@ -31,6 +31,8 @@ const SearchSchema = z.object({
 
 export interface ServerDeps {
   pool?: Pool;
+  /** Origin permitted to call the api from a browser. Defaults to CORS_ORIGIN, then any. */
+  corsOrigin?: string;
   /** Starts (or no-ops on) a stream consumer for this incident. */
   onConsume?: (incidentId: string) => void;
   /** Notified after an incident is created, so ingestion can be provisioned. */
@@ -44,6 +46,24 @@ export interface ServerDeps {
 export function createServer(deps: ServerDeps = {}): Express {
   const app = express();
   app.use(express.json());
+
+  // The dashboard is served from a different origin than the api — Vercel and Fly in
+  // production, two ports in development — so every browser request is cross-origin.
+  // Socket.io handles its own, which is why this was invisible until the header
+  // started fetching over HTTP. Phase 5 narrows this to the authenticated origin.
+  const corsOrigin = deps.corsOrigin ?? process.env.CORS_ORIGIN ?? '*';
+  app.use((req, res, next) => {
+    res.setHeader('access-control-allow-origin', corsOrigin);
+    res.setHeader('vary', 'origin');
+    if (req.method === 'OPTIONS') {
+      res.setHeader('access-control-allow-methods', 'GET,POST,OPTIONS');
+      res.setHeader('access-control-allow-headers', 'content-type');
+      res.setHeader('access-control-max-age', '86400');
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
 
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'clausetrace-api' });
