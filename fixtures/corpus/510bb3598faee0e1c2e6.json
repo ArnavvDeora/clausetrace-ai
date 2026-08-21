@@ -1,9 +1,0 @@
-{
-  "title": "Integrated Observability via Model Context Protocol",
-  "symptoms": "Engineers spent excessive time switching between IDE, Splunk, Sentry, and PagerDuty during incidents, manually crafting queries, correlating timestamps, and copying error messages, which slowed root‑cause identification and prolonged outage duration.",
-  "rootCause": "The production debugging workflow lacked a unified interface; observability data was siloed in separate tools, forcing manual context‑switching and error‑prone query construction.",
-  "resolution": "Implemented the Model Context Protocol (MCP) with Heroku Managed Inference and custom agents to stream observability queries directly into the IDE, delivering real‑time log, metric, and alert information without leaving the code editor, thereby eliminating manual hunting and accelerating incident resolution.",
-  "source": "MINED_PUBLIC",
-  "sourceUrl": "https://engineering.heroku.com/blogs/2017-02-15-filesystem-corruption-on-heroku-dynos/",
-  "contentHash": "c7873ec8100d23fd"
-}

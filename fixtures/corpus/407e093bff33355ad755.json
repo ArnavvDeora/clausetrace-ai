@@ -1,9 +1,0 @@
-{
-  "title": "DB performance issue",
-  "symptoms": "Build queue stopped progressing, dequeue rate dropped to about one build per minute despite many pending builds. Queries to the primary database became extremely slow or timed out, causing widespread resource contention. Build processing and container allocation stalled, leading to a full service outage.",
-  "rootCause": "A sudden, massive influx of GitHub webhook events caused a rapid surge of build insertions, overwhelming the main database. The high write volume exposed inefficient and overly frequent queries, leading to a non‑linear lockup of the DB and cascading failures across the scheduling and builder components.",
-  "resolution": "Engineers halted new build submissions, disabled automatic re‑enqueueing, and terminated many builder instances to reduce load. They identified and stopped the worst offending queries, purged the stuck build queue, and promoted a secondary database (though the primary still needed scaling). Finally they upgraded the database hardware and applied live patches to improve query plans, restoring normal dequeue rates and service availability.",
-  "source": "MINED_PUBLIC",
-  "sourceUrl": "https://circleci.statuspage.io/incidents/hr0mm9xmm3x6",
-  "contentHash": "e6b9827bb9120cbb"
-}
