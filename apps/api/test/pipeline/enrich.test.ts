@@ -93,7 +93,7 @@ describe('prepare', () => {
 describe('enrich', () => {
   it('emits an entity for what the segment contained', async () => {
     await persistSegment();
-    await enricher().enrich(segment());
+    await enricher().enrich([segment()]);
 
     const entities = emitted.filter((e) => e.type === 'entity:extracted');
     expect(entities.length).toBeGreaterThan(0);
@@ -104,31 +104,31 @@ describe('enrich', () => {
     // The browser stores segments under the ASR id; a database uuid here would
     // highlight nothing, silently.
     await persistSegment();
-    await enricher().enrich(segment());
+    await enricher().enrich([segment()]);
 
     const first = emitted.find((e) => e.type === 'entity:extracted');
     expect(first?.type === 'entity:extracted' && first.mentions[0]?.segmentId).toBe('seg-1');
   });
 
   it('ignores an interim segment, which is display-only', async () => {
-    await enricher().enrich(segment({ isFinal: false }));
+    await enricher().enrich([segment({ isFinal: false })]);
     expect(emitted).toEqual([]);
   });
 
-  it('reports degraded health once, because regex is the fallback extractor', async () => {
+  it('emits no health of its own — the queue owns the degrade level', async () => {
+    // Two emitters meant two meanings for degradeLevel: "regex is configured" and
+    // "the queue is backed up". The queue reports both, as a floor and a depth.
     await persistSegment();
     const e = enricher();
-    await e.enrich(segment());
-    await e.enrich(segment({ seq: '2-0' }));
+    await e.enrich([segment()]);
+    await e.enrich([segment({ seq: '2-0' })]);
 
-    const health = emitted.filter((x) => x.type === 'pipeline:health');
-    expect(health).toHaveLength(1);
-    expect(health[0]).toMatchObject({ stage: 'ner', status: 'DEGRADED' });
+    expect(emitted.filter((x) => x.type === 'pipeline:health')).toHaveLength(0);
   });
 
   it('queries retrieval on a material change and emits the matches', async () => {
     await persistSegment();
-    await enricher([{ docId: 'd-1' }]).enrich(segment());
+    await enricher([{ docId: 'd-1' }]).enrich([segment()]);
 
     const matches = emitted.filter((e) => e.type === 'match:historical');
     expect(matches).toHaveLength(1);
@@ -138,8 +138,8 @@ describe('enrich', () => {
   it('does not query again for a segment that adds nothing new', async () => {
     await persistSegment();
     const e = enricher([{ docId: 'd-1' }]);
-    await e.enrich(segment(), 1_000);
-    await e.enrich(segment({ seq: '2-0' }), 3_500);
+    await e.enrich([segment()], undefined, 1_000);
+    await e.enrich([segment({ seq: '2-0' })], undefined, 3_500);
 
     expect(emitted.filter((x) => x.type === 'match:historical')).toHaveLength(1);
   });
@@ -148,7 +148,7 @@ describe('enrich', () => {
     // The stage lines are the only evidence that the budget holds; without them
     // the report has nothing to aggregate.
     await persistSegment();
-    await enricher([{ docId: 'd-1' }]).enrich(segment());
+    await enricher([{ docId: 'd-1' }]).enrich([segment()]);
 
     expect(stages.map((s) => s.stage)).toEqual(['ner', 'retrieval']);
     expect(stages.every((s) => s.incidentId === incidentId)).toBe(true);
@@ -156,14 +156,14 @@ describe('enrich', () => {
 
   it('marks the ner stage degraded when the fallback extractor is in use', async () => {
     await persistSegment();
-    await enricher().enrich(segment());
+    await enricher().enrich([segment()]);
 
     expect(stages.find((s) => s.stage === 'ner')?.degradeLevel).toBe(1);
   });
 
   it('suggests a state when the room says what it is doing', async () => {
     await persistSegment();
-    await enricher().enrich(segment({ text: "we're rolling back the deploy" }));
+    await enricher().enrich([segment({ text: "we're rolling back the deploy" })]);
 
     const suggested = emitted.filter((e) => e.type === 'state:suggested');
     expect(suggested).toHaveLength(1);
@@ -178,18 +178,47 @@ describe('enrich', () => {
     // Advisory means advisory: a suggestion on every segment is noise, and noise
     // beside the one control the commander has is worse than silence.
     await persistSegment();
-    await enricher().enrich(segment({ text: 'can everyone hear me okay' }));
+    await enricher().enrich([segment({ text: 'can everyone hear me okay' })]);
 
     expect(emitted.some((e) => e.type === 'state:suggested')).toBe(false);
   });
 
   it('never changes the state itself', async () => {
     await persistSegment();
-    await enricher().enrich(segment({ text: 'okay, calling it resolved' }));
+    await enricher().enrich([segment({ text: 'okay, calling it resolved' })]);
 
     // Appendix A: human-set, LLM-suggested. An enricher that emitted incident:state
     // would be auto-inference, which was rejected because it fails visibly.
     expect(emitted.some((e) => e.type === 'incident:state')).toBe(false);
+  });
+
+  it('extracts from a coalesced batch, keeping each mention on its own segment', async () => {
+    // Under load the worker hands several segments to one extraction call. A batch
+    // that lost track of which segment a mention came from would highlight the
+    // wrong line, silently.
+    await persistSegment('seg-1', '1-0');
+    await persistSegment('seg-2', '2-0');
+
+    await enricher().enrich([
+      segment(),
+      segment({ segmentId: 'seg-2', seq: '2-0', text: 'pg-primary is at max connections' }),
+    ]);
+
+    const entities = emitted.filter((e) => e.type === 'entity:extracted');
+    const segmentIds = entities.flatMap((e) =>
+      e.type === 'entity:extracted' ? e.mentions.map((m) => m.segmentId) : [],
+    );
+    expect(new Set(segmentIds)).toEqual(new Set(['seg-1', 'seg-2']));
+  });
+
+  it('extracts but does not search when retrieval is suspended', async () => {
+    // Level 2. Entities are what the transcript highlights; retrieval is a round
+    // trip whose results replace wholesale, so its staleness costs one panel.
+    await persistSegment();
+    await enricher([{ docId: 'd-1' }]).enrich([segment()], { retrieval: false });
+
+    expect(emitted.some((e) => e.type === 'entity:extracted')).toBe(true);
+    expect(emitted.some((e) => e.type === 'match:historical')).toBe(false);
   });
 
   it('survives a retrieval failure without losing the entities', async () => {
@@ -206,7 +235,7 @@ describe('enrich', () => {
       onError: () => undefined,
     });
 
-    await e.enrich(segment());
+    await e.enrich([segment()]);
 
     expect(emitted.some((x) => x.type === 'entity:extracted')).toBe(true);
     expect(emitted.some((x) => x.type === 'match:historical')).toBe(false);

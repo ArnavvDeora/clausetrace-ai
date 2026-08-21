@@ -20,6 +20,12 @@ export interface EnrichmentQueue {
 
 export interface EnrichmentQueueDeps {
   enrich: (events: TranscriptSegmentEvent[], policy: EnrichmentPolicy) => Promise<void>;
+  /**
+   * A level the reported one never drops below. Regex is the live extractor on the
+   * free tier — a real reduction in capability (§5.4 level 3) — and health that said
+   * OK would be a lie the status pill then tells the room for the whole incident.
+   */
+  floorLevel?: number;
   /** Called on a change of level, never per item. */
   onLevel?: (level: number) => void;
   onError?: (err: unknown) => void;
@@ -37,6 +43,7 @@ export interface EnrichmentQueueDeps {
  */
 export function startEnrichmentQueue(deps: EnrichmentQueueDeps): EnrichmentQueue {
   const pending: TranscriptSegmentEvent[] = [];
+  const floor = deps.floorLevel ?? 0;
   let running = true;
   let level = 0;
   let working = false;
@@ -44,9 +51,10 @@ export function startEnrichmentQueue(deps: EnrichmentQueueDeps): EnrichmentQueue
   const idleWaiters: Array<() => void> = [];
 
   function setLevel(next: number): void {
-    if (next === level) return;
-    level = next;
-    deps.onLevel?.(next);
+    const reported = Math.max(next, floor);
+    if (reported === level) return;
+    level = reported;
+    deps.onLevel?.(reported);
   }
 
   function releaseIdle(): void {
@@ -54,6 +62,10 @@ export function startEnrichmentQueue(deps: EnrichmentQueueDeps): EnrichmentQueue
   }
 
   const worker = (async () => {
+    // Announced before any work, so the pill starts honest rather than reporting OK
+    // until the first segment happens to arrive.
+    setLevel(0);
+
     while (running) {
       if (pending.length === 0) {
         releaseIdle();
@@ -63,10 +75,11 @@ export function startEnrichmentQueue(deps: EnrichmentQueueDeps): EnrichmentQueue
         continue;
       }
 
-      // Level is read before the drain, so a batch pulled out of a deep queue is
-      // enriched under the policy that depth implies rather than the one left
-      // behind after it.
-      const batchLevel = level;
+      // Read before the drain, so a batch pulled out of a deep queue is enriched
+      // under the policy that depth implies rather than the one left behind after
+      // it — and from depth rather than the reported level, because a degraded
+      // extractor says nothing about how much retrieval the queue can afford.
+      const batchLevel = levelForDepth(pending.length);
       const batch = pending.splice(0, COALESCE_LIMIT);
       working = true;
 

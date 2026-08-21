@@ -14,8 +14,12 @@ export interface ConsumerDeps {
   onEvent: (event: TranscriptSegmentEvent) => void;
   /** Redaction and ASR repair. Runs before persistence and before the socket (§6). */
   prepare?: (text: string) => { text: string; redactions: Redaction[] };
-  /** Extraction, persistence and retrieval — after the segment is on screen. */
-  enrich?: (event: TranscriptSegmentEvent) => Promise<void>;
+  /**
+   * Hands the segment to enrichment. The consumer does not wait: awaited inline, one
+   * slow extraction held up every following segment's transcript (§2.4). Whatever is
+   * behind this owns its own queue, its own errors and its own backpressure.
+   */
+  enrich?: (event: TranscriptSegmentEvent) => void | Promise<void>;
   /** Records that a secret was removed. Kind and count only, never the value. */
   onRedactions?: (incidentId: string, redactions: Redaction[]) => Promise<void>;
   /** Called if the consume loop dies. Defaults to logging — never silent. */
@@ -78,9 +82,19 @@ export function startConsumer(deps: ConsumerDeps): ConsumerHandle {
       });
 
       deps.onEvent(event);
-      // After the broadcast: the transcript is what the room is watching, and
-      // extraction must never sit in front of it.
-      await deps.enrich?.(event);
+
+      // After the broadcast, and never awaited: the transcript is what the room is
+      // watching, and extraction must not sit in front of the *next* segment either.
+      const handoff: unknown = deps.enrich?.(event);
+      if (handoff instanceof Promise) {
+        handoff.catch((err: unknown) => {
+          if (deps.onError) deps.onError(err);
+          else console.error(JSON.stringify({ msg: 'enrichment failed', incidentId: deps.incidentId }), err);
+        });
+      }
+
+      // Acked once the segment is persisted and broadcast. Enrichment is derived
+      // from a row that is already durable, so redelivering it would add nothing.
       await ackEntry(deps.redis, deps.incidentId, deps.group, seq);
     }
 

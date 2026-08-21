@@ -226,3 +226,77 @@ describe('the ladder', () => {
     await queue.stop();
   });
 });
+
+describe('a floor level, for an extractor that is degraded by configuration', () => {
+  it('reports the floor rather than level 0', () => {
+    // Regex is the live extractor on the free tier. That is a real reduction in
+    // capability (§5.4 level 3), and health that said OK would be a lie the pill
+    // then tells the room for the whole incident.
+    const queue = startEnrichmentQueue({ enrich: async () => undefined, floorLevel: 3 });
+    expect(queue.level()).toBe(3);
+    void queue.stop();
+  });
+
+  it('announces the floor once at startup, so the pill starts honest', async () => {
+    const levels: number[] = [];
+    const queue = startEnrichmentQueue({
+      enrich: async () => undefined,
+      floorLevel: 3,
+      onLevel: (level) => levels.push(level),
+    });
+
+    await tick();
+    expect(levels).toEqual([3]);
+    await queue.stop();
+  });
+
+  it('never drops below the floor when the queue drains', async () => {
+    const held = gate();
+    const levels: number[] = [];
+    const queue = startEnrichmentQueue({
+      enrich: () => held.promise,
+      floorLevel: 3,
+      onLevel: (level) => levels.push(level),
+    });
+
+    await tick();
+    for (let i = 0; i < 15; i += 1) queue.enqueue(segment(`s${i}`));
+    held.open();
+    await queue.idle();
+
+    expect(queue.level()).toBe(3);
+    // Depth level 1 is below the floor, so nothing changed and nothing was said.
+    expect(levels).toEqual([3]);
+    await queue.stop();
+  });
+
+  it('still climbs above the floor under real load', async () => {
+    const held = gate();
+    const queue = startEnrichmentQueue({ enrich: () => held.promise, floorLevel: 1 });
+
+    for (let i = 0; i < 40; i += 1) queue.enqueue(segment(`s${i}`));
+    expect(queue.level()).toBe(2);
+
+    held.open();
+    await queue.idle();
+    await queue.stop();
+  });
+
+  it('suspends retrieval on depth, not on the floor', async () => {
+    // A degraded extractor is not a reason to stop searching: retrieval is a
+    // different subsystem, and level 3 says nothing about how deep the queue is.
+    const policies: boolean[] = [];
+    const queue = startEnrichmentQueue({
+      enrich: async (_events, policy) => {
+        policies.push(policy.retrieval);
+      },
+      floorLevel: 3,
+    });
+
+    queue.enqueue(segment('a'));
+    await queue.idle();
+
+    expect(policies).toEqual([true]);
+    await queue.stop();
+  });
+});

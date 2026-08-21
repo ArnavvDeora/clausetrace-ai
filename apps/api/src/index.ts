@@ -4,7 +4,7 @@ import { createServer } from './server.js';
 import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
 import { attachGateway, type Gateway } from './socket/gateway.js';
-import type { MatchHistoricalEvent, ServerEvent } from '@clausetrace/shared';
+import { statusForLevel, type MatchHistoricalEvent, type ServerEvent } from '@clausetrace/shared';
 import { loadEmbedder } from '@clausetrace/embed';
 import {
   GroqEntityExtractor,
@@ -20,6 +20,7 @@ import { logRedactions } from './db/entities.js';
 import { setIncidentState } from './db/state.js';
 import { incidentSnapshot } from './db/snapshot.js';
 import { startConsumer, type ConsumerHandle } from './pipeline/consumer.js';
+import { startEnrichmentQueue } from './pipeline/queue.js';
 
 const port = Number(process.env.PORT ?? 8080);
 const pool = createPool();
@@ -75,6 +76,25 @@ function consume(incidentId: string): void {
     emit: broadcast,
   });
 
+  // Enrichment runs off the read loop (§2.4): the consumer hands segments over and
+  // returns, and the queue decides from its own depth how much work each one gets.
+  const queue = startEnrichmentQueue({
+    enrich: (segments, policy) => enricher.enrich(segments, policy),
+    // Regex is a real reduction in capability, not a healthy state, so the reported
+    // level never drops below it (§5.4 level 3).
+    floorLevel: extractor.degraded ? 3 : 0,
+    onLevel: (level) => {
+      broadcast({
+        type: 'pipeline:health',
+        incidentId,
+        seq: `${Date.now()}-0`,
+        stage: 'ner',
+        status: statusForLevel(level),
+        degradeLevel: level,
+      });
+    },
+  });
+
   consumers.set(
     incidentId,
     startConsumer({
@@ -85,7 +105,7 @@ function consume(incidentId: string): void {
       consumer: `api-${process.pid}`,
       onEvent: broadcast,
       prepare: (text) => enricher.prepare(text),
-      enrich: (event) => enricher.enrich(event),
+      enrich: (event) => queue.enqueue(event),
       onRedactions: (id, redactions) => logRedactions(pool, id, redactions),
     }),
   );
