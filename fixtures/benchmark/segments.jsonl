@@ -1,0 +1,1 @@
+{"id":"seg-0001","text":"okay checkout is down, payment-svc is throwing ERR_5011","split":"dev","annotator":"example","entities":[{"type":"SERVICE_NAME","start":23,"end":34,"value":"payment-svc"},{"type":"ERROR_CODE","start":47,"end":55,"value":"ERR_5011"}]}

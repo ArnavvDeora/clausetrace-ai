@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
-import type { ServerEvent, TranscriptSegmentEvent } from '@clausetrace/shared';
+import {
+  timeStage,
+  type ServerEvent,
+  type StageLine,
+  type TranscriptSegmentEvent,
+} from '@clausetrace/shared';
 import {
   redact,
   repair,
@@ -26,6 +31,8 @@ export interface EnricherDeps {
   search: (req: SearchRequest) => Promise<Match[]>;
   emit: (event: ServerEvent) => void;
   onError?: (err: unknown) => void;
+  /** Defaults to a json line on stdout, which is what the latency report reads. */
+  logStage?: (line: StageLine) => void;
 }
 
 export interface Enricher {
@@ -78,9 +85,15 @@ export function createEnricher(deps: EnricherDeps): Enricher {
 
         recent.push({ text: segment.text, tsMs: Date.parse(segment.ts) });
 
-        const found = await deps.extractor.extract([
-          { segmentId: segment.segmentId, text: segment.text },
-        ]);
+        const found = await timeStage(
+          {
+            stage: 'ner',
+            incidentId: deps.incidentId,
+            degradeLevel: deps.extractor.degraded ? 1 : 0,
+            log: deps.logStage,
+          },
+          () => deps.extractor.extract([{ segmentId: segment.segmentId, text: segment.text }]),
+        );
         const changed = await upsertEntities(deps.pool, deps.incidentId, found);
 
         for (const entity of changed) {
@@ -106,7 +119,10 @@ export function createEnricher(deps: EnricherDeps): Enricher {
 
         lastTriggerAt = nowMs;
         const active = await activeEntities(deps.pool, deps.incidentId);
-        const matches = await runSearch(active, nowMs);
+        const matches = await timeStage(
+          { stage: 'retrieval', incidentId: deps.incidentId, log: deps.logStage },
+          () => runSearch(active, nowMs),
+        );
         lastQueryAt = nowMs;
 
         deps.emit({
