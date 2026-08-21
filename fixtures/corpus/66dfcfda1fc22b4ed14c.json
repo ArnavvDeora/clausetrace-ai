@@ -1,0 +1,118 @@
+{
+  "title": "EVE Online July 15 2015 Long Downtime",
+  "symptoms": "During the deployment of the Aegis Sovereignty patch the cluster failed to start. Engineers saw many nodes (initially 12, later 41) stuck in stage -1 of the startup sequence, preventing the cluster from reaching the ready state. Players could not log in, and the server remained inaccessible even after multiple restart attempts and a VIP‑only mode was enabled. Logs showed nodes reporting that startup services had not completed initialization.",
+  "rootCause": "A corrupted deployment package caused the startup services on a large subset of nodes to hang during their initialization phase. The failure propagated to the Polaris orchestrator, which could not advance the cluster past stage -1, leaving the majority of the 250 nodes unable to complete the address‑cache priming and data pre‑loading steps.",
+  "resolution": "The team performed a full rollback to the previous day’s build, restored the original Polaris node, and redeployed a clean package after fixing the deployment tool. Once the corrected package was applied, all nodes progressed through the startup stages, the cluster reached stage 0, and normal player access was restored.",
+  "timeline": [
+    {
+      "ts": "2015-07-15T11:30:00Z",
+      "text": "Deployment tool stalled and eventually timed‑out, forcing a reboot of the deployment process."
+    },
+    {
+      "ts": "2015-07-15T11:42:00Z",
+      "text": "First attempt to start the cluster; by 11:46 only 12 of ~250 nodes reported being stuck at stage -1."
+    },
+    {
+      "ts": "2015-07-15T12:00:00Z",
+      "text": "Second start‑up attempt after power‑cycle; 41 nodes remained stuck in stage -1."
+    },
+    {
+      "ts": "2015-07-15T12:15:00Z",
+      "text": "VIP‑only mode enabled and a full redeployment was launched to eliminate possible locks or conflicts."
+    },
+    {
+      "ts": "2015-07-15T13:00:00Z",
+      "text": "Polaris node was moved to a replacement physical server; no improvement observed."
+    },
+    {
+      "ts": "2015-07-15T14:30:00Z",
+      "text": "Rollback to previous build tested and confirmed functional; decision made to roll back fully."
+    },
+    {
+      "ts": "2015-07-15T15:00:00Z",
+      "text": "Rollback applied, deployment tool fixed, and clean package redeployed; all nodes progressed to stage 0."
+    },
+    {
+      "ts": "2015-07-15T15:19:00Z",
+      "text": "Cluster declared ready; player access restored after a total downtime of 699 minutes."
+    }
+  ],
+  "affectedServices": [
+    "Polaris orchestrator",
+    "deployment tool",
+    "startup services"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://community.eveonline.com/news/dev-blogs/behind-the-scenes-of-a-long-eve-online-downtime/",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "auto-reboot"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "solar-systems"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "start-up"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "pre-loading"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "do-over"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "self-signed"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "re-added"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "cross-node"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "solar-system"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "re-enabling"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "ping-pong"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "load-from"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "second-time"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "load-campaigns"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "re-open"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "time-out"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "time-line"
+    }
+  ],
+  "contentHash": "8f55802497bf5e2d"
+}

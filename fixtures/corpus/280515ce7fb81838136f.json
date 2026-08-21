@@ -1,0 +1,46 @@
+{
+  "title": "Basecamp network attack postmortem",
+  "symptoms": "Basecamp and other services were completely down for about 45 minutes, then showed intermittent connectivity and slowness for the rest of the 1 h 40 min window; upstream providers placed the network in quarantine, and the external status site saw a traffic spike that caused its own availability problems",
+  "rootCause": "A coordinated DDoS assault combining SYN flood, DNS reflection, ICMP flooding, and NTP amplification generated traffic over 20 Gbps, prompting upstream providers to quarantine the network",
+  "resolution": "Traffic was filtered through a single mitigation provider who removed the bogus packets, restoring access by 11:08; the status‑site servers were upgraded to handle the load, and incident‑reporting procedures were revised to trigger alerts within five minutes",
+  "timeline": [
+    {
+      "ts": "2023-03-24T08:32-05:00",
+      "text": "DDoS attack began"
+    },
+    {
+      "ts": "2023-03-24T10:12-05:00",
+      "text": "Attack traffic subsided after 1 h 40 min"
+    },
+    {
+      "ts": "2023-03-24T10:57-05:00",
+      "text": "Full outage of Basecamp ended after 45 min; intermittent issues continued"
+    },
+    {
+      "ts": "2023-03-24T11:08-05:00",
+      "text": "Network quarantine lifted and full access restored"
+    },
+    {
+      "ts": "2023-03-24T11:28-05:00",
+      "text": "First public notification posted after a 20‑minute internal delay"
+    }
+  ],
+  "affectedServices": [
+    "Basecamp",
+    "other services",
+    "status site"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://signalvnoise.com/posts/3729-basecamp-network-attack-postmortem",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "best-selling"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "race-car"
+    }
+  ],
+  "contentHash": "a0507ae7a37aee50"
+}

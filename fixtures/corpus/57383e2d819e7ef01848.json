@@ -1,0 +1,81 @@
+{
+  "title": "Postmortem for Malicious Packages Published on July 12th, 2018 - ESLint - Pluggable JavaScript Linter",
+  "symptoms": "Engineers observed that newly published versions of eslint-scope@3.7.2 and eslint-config-eslint@5.0.2 contained a postinstall script that reached out to pastebin.com and transmitted the contents of the local .npmrc file, exposing npm authentication tokens. The packages appeared in the npm registry and were later reported by a user on GitHub, prompting investigation.",
+  "rootCause": "An attacker gained access to a maintainer’s npm account by reusing a compromised password from another breach and because the account lacked two‑factor authentication. Using the stolen credentials, the attacker generated an auth token and published malicious package versions with a postinstall script that exfiltrated .npmrc data.",
+  "resolution": "The malicious versions were unpublished, npm revoked all authentication tokens created before 2018‑07‑12 12:30 UTC, and the ESLint team released a clean eslint-scope@3.7.3 to replace the compromised version. Additional guidance was issued to enforce password uniqueness, enable 2FA, and audit publish permissions.",
+  "timeline": [
+    {
+      "ts": "2018-07-12 09:49 UTC",
+      "text": "Attacker used a newly generated auth token to publish eslint-config-eslint@5.0.2 with a malicious postinstall script."
+    },
+    {
+      "ts": "2018-07-12 10:25 UTC",
+      "text": "Attacker unpublished eslint-config-eslint@5.0.2."
+    },
+    {
+      "ts": "2018-07-12 10:40 UTC",
+      "text": "Attacker published eslint-scope@3.7.2 containing the same malicious postinstall script."
+    },
+    {
+      "ts": "2018-07-12 11:17 UTC",
+      "text": "A community member opened issue eslint/eslint-scope#39 reporting the suspicious package."
+    },
+    {
+      "ts": "2018-07-12 12:27 UTC",
+      "text": "The pastebin.com link hosting the malicious code was taken down."
+    },
+    {
+      "ts": "2018-07-12 12:37 UTC",
+      "text": "npm team unpublished eslint-scope@3.7.2 after being alerted."
+    },
+    {
+      "ts": "2018-07-12 17:41 UTC",
+      "text": "ESLint team published eslint-scope@3.7.3, a clean version based on eslint-scope@3.7.1."
+    },
+    {
+      "ts": "2018-07-12 18:42 UTC",
+      "text": "npm revoked all access tokens generated before 2018-07-12 12:30 UTC."
+    }
+  ],
+  "affectedServices": [
+    "eslint-scope",
+    "eslint-config-eslint"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://eslint.org/blog/2018/07/postmortem-for-malicious-package-publishes",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "eslint-scope"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "eslint-config-eslint"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "two-factor"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "babel-eslint"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "auto-merge"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "package-lock"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "auto-install"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "third-party"
+    }
+  ],
+  "contentHash": "da29146b0979d405"
+}

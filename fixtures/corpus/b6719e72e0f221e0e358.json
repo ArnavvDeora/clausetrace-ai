@@ -1,0 +1,83 @@
+{
+  "title": "Cloudflare incident on January 24, 2023",
+  "symptoms": "WARP device posture uploads fell to zero triggering alerts, a sharp drop in successful WARP uploads, error alerts from Cache Purge, Cache Reserve, Images and R2, widespread request failures across Workers and control‑plane functions, and overall degradation of Workers platform, Zero Trust and CDN services.",
+  "rootCause": "A release by the Access engineering team that added a token‑last‑used feature unintentionally overwrote existing service‑token metadata, corrupting tokens for two internal accounts that power multiple Cloudflare services and rendering those tokens invalid.",
+  "resolution": "The faulty release was rolled back and the original token values were restored for the affected Cloudflare WARP and Cloudflare API accounts, which cleared the invalid tokens and stopped the failures.",
+  "timeline": [
+    {
+      "ts": "2023-01-24 16:55",
+      "text": "Access engineering team initiated release that began overwriting service token metadata."
+    },
+    {
+      "ts": "2023-01-24 17:05",
+      "text": "Release was rolled back, halting further token metadata overwrites."
+    },
+    {
+      "ts": "2023-01-24 17:50",
+      "text": "First invalid token for Cloudflare WARP synced globally, causing WARP and Zero Trust impact; device posture uploads dropped to zero."
+    },
+    {
+      "ts": "2023-01-24 18:12",
+      "text": "Incident declared due to large drop in successful WARP device posture uploads."
+    },
+    {
+      "ts": "2023-01-24 18:19",
+      "text": "First invalid token for Cloudflare API synced globally, affecting Cache Purge, Cache Reserve, Images and R2; alerts raised."
+    },
+    {
+      "ts": "2023-01-24 18:21",
+      "text": "Overwritten service tokens discovered during investigation."
+    },
+    {
+      "ts": "2023-01-24 18:28",
+      "text": "Incident scope elevated to include all impacted products."
+    },
+    {
+      "ts": "2023-01-24 18:51",
+      "text": "Token for Cloudflare WARP account reverted to original value, ending impact for WARP and Zero Trust."
+    },
+    {
+      "ts": "2023-01-24 18:56",
+      "text": "Same revert applied to Cloudflare API account, ending impact for Cache Purge, Cache Reserve, Images and R2."
+    }
+  ],
+  "affectedServices": [
+    "Workers",
+    "Zero Trust",
+    "Cloudflare WARP",
+    "Cache Purge",
+    "Cache Reserve",
+    "Images",
+    "R2",
+    "CDN control plane"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://blog.cloudflare.com/cloudflare-incident-on-january-24th-2023/",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "a1234-4acc-a623-7e775e579c87"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "hashed-value"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "a123-4747-818a-cd7c20c83d15"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "re-registration"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "re-auth"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "requests/second.What"
+    }
+  ],
+  "contentHash": "fe8f17fa830fef5f"
+}

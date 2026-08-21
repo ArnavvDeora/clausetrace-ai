@@ -1,0 +1,56 @@
+{
+  "title": "Knightmare: A DevOps Cautionary Tale",
+  "symptoms": "At market open 9:30 AM the SMARS router began flooding the exchange with massive numbers of child orders; within minutes trading volume spiked to >50 % of market, stocks moved >10 % and the order flow did not stop. Engineers saw repeated automated emails from SMARS marked “Power Peg disabled” starting at 8:01 AM, and no kill‑switch was available.",
+  "rootCause": "A manual deployment error left one of the eight SMARS servers unchanged; the old “Power Peg” code was still present and the repurposed flag activated it, causing the router to generate unlimited child orders without tracking the parent order.",
+  "resolution": "The team shut down the offending SMARS instance, disabled the Power Peg flag, rolled back to the correct code on all servers and restored the Retail Liquidity Program routing, ending the runaway trading.",
+  "timeline": [
+    {
+      "ts": "2012-08-01T08:01:00-04:00",
+      "text": "Automated email alerts from SMARS with subject “Power Peg disabled” begin arriving."
+    },
+    {
+      "ts": "2012-08-01T09:30:00-04:00",
+      "text": "Markets open; SMARS on seven servers processes orders correctly, the eighth server triggers old Power Peg code."
+    },
+    {
+      "ts": "2012-08-01T09:31:00-04:00",
+      "text": "Traders notice abnormal surge in order volume and price movements."
+    },
+    {
+      "ts": "2012-08-01T09:32:00-04:00",
+      "text": "Order flood continues; no kill‑switch available."
+    },
+    {
+      "ts": "2012-08-01T10:15:00-04:00",
+      "text": "Engineers shut down the problematic SMARS server, disable the Power Peg flag, and redeploy the correct code to all eight servers, stopping the runaway orders."
+    }
+  ],
+  "affectedServices": [
+    "SMARS"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://dougseven.com/2014/04/17/knightmare-a-devops-cautionary-tale/",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "high-speed"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "broker-dealers"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "kill-switch"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "pre-market"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "half-dozen"
+    }
+  ],
+  "contentHash": "3e487bb57fabc719"
+}
