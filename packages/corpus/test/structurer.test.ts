@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { GroqStructurer } from '../src/index.js';
+import { GroqStructurer, RateLimitError } from '../src/index.js';
 import { startGroqServer } from './fakes/groq-server.js';
 
 let close: (() => Promise<void>) | undefined;
@@ -96,5 +96,48 @@ describe('GroqStructurer', () => {
     await expect(
       new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
     ).rejects.toThrow(/429/);
+  });
+});
+
+describe('free-tier behaviour', () => {
+  it('truncates to the configured budget rather than a fixed 16k', async () => {
+    const server = await startGroqServer(() => ({ content: good }));
+    close = server.close;
+
+    await new GroqStructurer({
+      apiKey: 'k',
+      baseUrl: server.baseUrl,
+      maxArticleChars: 2000,
+    }).structure({ title: 'Long', text: 'x'.repeat(50000) });
+
+    // The prompt carries the title and a newline as well, so compare generously.
+    expect(server.requests[0].userMessage.length).toBeLessThan(2200);
+  });
+
+  it('raises a rate-limit error the miner can recognise, not a generic failure', async () => {
+    const server = await startGroqServer(() => ({ status: 429 }));
+    close = server.close;
+
+    await expect(
+      new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
+    ).rejects.toBeInstanceOf(RateLimitError);
+  });
+
+  it('treats a daily-quota rejection as a rate limit too', async () => {
+    const server = await startGroqServer(() => ({ status: 413 }));
+    close = server.close;
+
+    await expect(
+      new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
+    ).rejects.toBeInstanceOf(RateLimitError);
+  });
+
+  it('does not raise a rate-limit error for an ordinary failure', async () => {
+    const server = await startGroqServer(() => ({ status: 500 }));
+    close = server.close;
+
+    await expect(
+      new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
+    ).rejects.not.toBeInstanceOf(RateLimitError);
   });
 });
