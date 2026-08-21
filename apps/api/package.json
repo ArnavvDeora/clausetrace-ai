@@ -11,6 +11,7 @@
     "@clausetrace/shared": "workspace:*",
     "@clausetrace/extract": "workspace:*",
     "@clausetrace/embed": "workspace:*",
+    "@clausetrace/nlp": "workspace:*",
     "express": "4.19.2",
     "zod": "3.23.8",
     "pg": "8.12.0",

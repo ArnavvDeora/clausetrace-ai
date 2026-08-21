@@ -9,3 +9,4 @@ export { RegexEntityExtractor } from './extractors/regex.js';
 export type { EntityExtractor, PipelineSegment } from './extractors/port.js';
 export { GroqEntityExtractor } from './extractors/groq.js';
 export type { GroqEntityExtractorOptions } from './extractors/groq.js';
+export { loadKeyterms } from './keyterms.js';

@@ -148,3 +148,35 @@ describe('gateway', () => {
     sock.close();
   });
 });
+
+describe('broadcast — the whole event union', () => {
+  it('delivers an entity on its own channel, not the transcript one', async () => {
+    // Every server event carries its name in `type`, and the client listens per
+    // channel. Emitting them all as transcript:segment would make the client drop
+    // them at the schema boundary, silently.
+    const client = connect();
+    await connected(client);
+
+    const transcripts: unknown[] = [];
+    client.on('transcript:segment', (e: unknown) => transcripts.push(e));
+    const entity = once<{ value: string }>(client, 'entity:extracted');
+
+    client.emit('incident:subscribe', { incidentId });
+    await new Promise((r) => setTimeout(r, 150));
+
+    gateway.broadcast({
+      type: 'entity:extracted',
+      incidentId,
+      seq: '9-0',
+      entityId: 'ERROR_CODE:ERR_5011',
+      entityType: 'ERROR_CODE',
+      value: 'ERR_5011',
+      confidence: 0.9,
+      mentions: [{ segmentId: 'seg-1', charStart: 0, charEnd: 8 }],
+    });
+
+    expect((await entity).value).toBe('ERR_5011');
+    expect(transcripts).toHaveLength(0);
+    client.close();
+  }, 20000);
+});

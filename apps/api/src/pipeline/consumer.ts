@@ -2,6 +2,7 @@ import type { Pool } from 'pg';
 import type { TranscriptSegmentEvent } from '@clausetrace/shared';
 import { TranscriptSegmentEventSchema } from '@clausetrace/shared';
 import { ackEntry, consumeGroup, ensureGroup, type RedisClient } from '@clausetrace/bus';
+import type { Redaction } from '@clausetrace/nlp';
 import { insertSegment } from '../db/segments.js';
 
 export interface ConsumerDeps {
@@ -11,6 +12,12 @@ export interface ConsumerDeps {
   group: string;
   consumer: string;
   onEvent: (event: TranscriptSegmentEvent) => void;
+  /** Redaction and ASR repair. Runs before persistence and before the socket (§6). */
+  prepare?: (text: string) => { text: string; redactions: Redaction[] };
+  /** Extraction, persistence and retrieval — after the segment is on screen. */
+  enrich?: (event: TranscriptSegmentEvent) => Promise<void>;
+  /** Records that a secret was removed. Kind and count only, never the value. */
+  onRedactions?: (incidentId: string, redactions: Redaction[]) => Promise<void>;
   /** Called if the consume loop dies. Defaults to logging — never silent. */
   onError?: (err: unknown) => void;
 }
@@ -36,13 +43,23 @@ export function startConsumer(deps: ConsumerDeps): ConsumerHandle {
     )) {
       const { seq, segment } = entry;
 
+      // Redaction runs before anything else sees the text — Postgres, the socket, or
+      // Groq downstream (§6). Everything below therefore reads the redacted string,
+      // which is also what every entity offset will index into.
+      const prepared = deps.prepare?.(segment.text);
+      const text = prepared?.text ?? segment.text;
+
+      if (prepared !== undefined && prepared.redactions.length > 0) {
+        await deps.onRedactions?.(segment.incidentId, prepared.redactions);
+      }
+
       // Interim segments are display-only: never persisted.
       if (segment.isFinal) {
         await insertSegment(deps.pool, {
           incidentId: segment.incidentId,
           externalId: segment.externalId,
           speaker: segment.speaker,
-          text: segment.text,
+          text,
           isFinal: true,
           ts: segment.ts,
           seq,
@@ -55,12 +72,15 @@ export function startConsumer(deps: ConsumerDeps): ConsumerHandle {
         seq,
         segmentId: segment.externalId,
         speaker: segment.speaker,
-        text: segment.text,
+        text,
         isFinal: segment.isFinal,
         ts: segment.ts,
       });
 
       deps.onEvent(event);
+      // After the broadcast: the transcript is what the room is watching, and
+      // extraction must never sit in front of it.
+      await deps.enrich?.(event);
       await ackEntry(deps.redis, deps.incidentId, deps.group, seq);
     }
 
