@@ -5,3 +5,7 @@ export { normalise } from './normalizer.js';
 export type { LiveEntity, LiveMention } from './normalizer.js';
 export { shouldQuery, situationText, SITUATION_WINDOW_MS } from './situation.js';
 export type { TriggerInput } from './situation.js';
+export { RegexEntityExtractor } from './extractors/regex.js';
+export type { EntityExtractor, PipelineSegment } from './extractors/port.js';
+export { GroqEntityExtractor } from './extractors/groq.js';
+export type { GroqEntityExtractorOptions } from './extractors/groq.js';
