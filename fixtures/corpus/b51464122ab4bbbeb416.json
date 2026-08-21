@@ -1,0 +1,42 @@
+{
+  "title": "Incident Report: November 8, 2021 - Jobs stuck in a “not running” state",
+  "symptoms": "Jobs remained in a “not running” state, causing a backlog of work. Alerts showed distribution‑service errors, queue times grew sharply, especially for machine and Mac executors, while Docker executors recovered earlier. The overall pipeline appeared stalled until normal processing resumed around 20:19 UTC.",
+  "rootCause": "A deployment changed the type of a field in the distribution database schema. The change was not backward‑compatible, so existing jobs produced data that the new schema could not read. Rolling back the schema left the newly‑written rows unreadable, causing the distributor to repeatedly fail when fetching work.",
+  "resolution": "Engineers quickly built and manually deployed a patch that instructed the distributor to ignore the problematic field, allowing it to resume processing. They also manually scaled the primary compute fleet to absorb the surge of queued jobs, and waited for the additional nodes to become healthy before normal throughput was restored.",
+  "timeline": [
+    {
+      "ts": "2021-11-08T18:50:00Z",
+      "text": "Deployed schema change that altered a field type in the distribution database."
+    },
+    {
+      "ts": "2021-11-08T18:52:00Z",
+      "text": "Distribution service began emitting errors; jobs stopped moving to executors."
+    },
+    {
+      "ts": "2021-11-08T18:55:00Z",
+      "text": "Rollback of the schema change was performed, but data written during the window became unreadable, keeping errors high."
+    },
+    {
+      "ts": "2021-11-08T19:00:00Z",
+      "text": "Hotfix deployed to make the distributor ignore the offending field; manual scaling of compute cluster started."
+    },
+    {
+      "ts": "2021-11-08T19:43:00Z",
+      "text": "Docker executors recovered; jobs started completing again."
+    },
+    {
+      "ts": "2021-11-08T20:19:00Z",
+      "text": "Queue lengths returned to normal and incident declared resolved."
+    }
+  ],
+  "affectedServices": [
+    "Distribution Service",
+    "Orchestrator",
+    "Docker Executor",
+    "Machine Executor",
+    "Mac Executor"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://discuss.circleci.com/t/incident-report-november-8-2021-jobs-stuck-in-a-not-running-state/41890",
+  "contentHash": "eb8060bbf90425e4"
+}

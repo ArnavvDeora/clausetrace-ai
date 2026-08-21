@@ -1,0 +1,32 @@
+{
+  "title": "Basecamp was under network attack this morning",
+  "symptoms": "Engineers saw the Basecamp web and API endpoints become unreachable, with extreme latency and intermittent connectivity. Monitoring showed a flood of traffic, network quarantine alerts, and overall service outage across the platform.",
+  "rootCause": "A coordinated distributed denial‑of‑service (DDoS) attack launched by an extortion‑focused criminal group overwhelmed the network edge.",
+  "resolution": "The team engaged the upstream network providers to apply traffic scrubbing and rate‑limiting filters, which throttled the malicious traffic. After about two hours the flood subsided and normal traffic resumed. Ongoing monitoring and coordination with other victims and law enforcement remain in place.",
+  "timeline": [
+    {
+      "ts": "2023-09-15T08:00:00Z",
+      "text": "Attack began; services started timing out and latency spiked."
+    },
+    {
+      "ts": "2023-09-15T08:15:00Z",
+      "text": "Engineering alerted network providers; mitigation rules were deployed."
+    },
+    {
+      "ts": "2023-09-15T10:00:00Z",
+      "text": "Traffic filtering reduced attack volume; services gradually came back online."
+    },
+    {
+      "ts": "2023-09-15T10:30:00Z",
+      "text": "Attack stopped; normal operation restored, but some quarantine issues persisted."
+    }
+  ],
+  "affectedServices": [
+    "Basecamp web app",
+    "Basecamp API",
+    "Basecamp mobile apps"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://signalvnoise.com/posts/3728-basecamp-was-under-network-attack-this-morning",
+  "contentHash": "e3a7ed606f908b08"
+}

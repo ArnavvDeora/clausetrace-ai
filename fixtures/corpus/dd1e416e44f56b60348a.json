@@ -1,0 +1,43 @@
+{
+  "title": "Tarsnap outage 2016-07-24 10:15:19–11:40:04",
+  "symptoms": "The Tarsnap service became unavailable; archive creation failed with \"too many network failures\" and no archives could be created or retrieved. Monitoring alerts fired, and the server process was not running.",
+  "rootCause": "A background cleanup job repeatedly logged freed data blocks after a surge in Amazon S3 request retries. The log grew unchecked, eventually filling the filesystem, which caused subsequent writes to fail and forced the service to shut down.",
+  "resolution": "The oversized log file was deleted, the server process was restarted, and normal operation resumed.",
+  "timeline": [
+    {
+      "ts": "2016-07-16T12:50:02Z",
+      "text": "Background job started to record unreferenced blocks and mark them for deletion in S3."
+    },
+    {
+      "ts": "2016-07-24T10:15:19Z",
+      "text": "Log file of freed blocks filled the filesystem, causing write failures and an immediate shutdown of the Tarsnap service."
+    },
+    {
+      "ts": "2016-07-24T10:15:44Z",
+      "text": "Monitoring system sent a text alert about the service outage."
+    },
+    {
+      "ts": "2016-07-24T10:20:30Z",
+      "text": "Monitoring system placed a phone call to the operator."
+    },
+    {
+      "ts": "2016-07-24T11:20:30Z",
+      "text": "Second phone call made; operator finally awoke and investigated."
+    },
+    {
+      "ts": "2016-07-24T11:40:04Z",
+      "text": "Operator deleted the full log file and restarted the Tarsnap server code."
+    },
+    {
+      "ts": "2016-07-24T11:40:59Z",
+      "text": "Monitoring confirmed the service was back to normal."
+    }
+  ],
+  "affectedServices": [
+    "Tarsnap service",
+    "Amazon S3"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://mail.tarsnap.com/tarsnap-announce/msg00035.html",
+  "contentHash": "02d80f21e081d83a"
+}

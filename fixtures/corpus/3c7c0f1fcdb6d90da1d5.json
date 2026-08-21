@@ -1,0 +1,37 @@
+{
+  "title": "Network problems last Friday",
+  "symptoms": "Engineers observed an 18‑minute total outage, plus throughout the day intermittent errors, high latency and slow responses across GitHub services. A small fraction of repositories lost access because a fileserver pair went offline, and network links appeared saturated with broadcast‑storm‑like traffic.",
+  "rootCause": "During the migration to a new aggregation‑switch topology a misconfiguration created a bridge loop on the final A‑switch pair and enabled an unsupported link‑watchdog feature between access and aggregation switches. The watchdog incorrectly disabled all redundant links when one link failed, causing network saturation and the outage.",
+  "resolution": "The bridge loop was cleared and the erroneous link‑watchdog setting was removed from the access switches, restoring proper failover and link utilization. After verification the migration was completed and all services returned to normal operation.",
+  "timeline": [
+    {
+      "ts": "2023-11-29T14:00:00Z",
+      "text": "Modified B‑switches to connect to the new aggregation layer; minor hiccups but overall successful."
+    },
+    {
+      "ts": "2023-11-30T08:30:00Z",
+      "text": "Started migration of A‑switches; connecting the final switch triggered a bridge loop and loss of the B‑switch in the same cabinet."
+    },
+    {
+      "ts": "2023-11-30T09:00:00Z",
+      "text": "Network entered a broadcast‑storm‑like state; engineers began auditing switch configurations."
+    },
+    {
+      "ts": "2023-11-30T09:15:00Z",
+      "text": "Discovered a misconfigured link‑watchdog setting that disabled redundant links; removing it stopped the cascade and restored connectivity."
+    },
+    {
+      "ts": "2023-11-30T09:33:00Z",
+      "text": "Full service restored after 18 minutes of hard downtime; remaining performance issues were resolved later in the day."
+    }
+  ],
+  "affectedServices": [
+    "GitHub web UI",
+    "GitHub API",
+    "git clone/push/pull",
+    "fileserver"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://github.blog/news-insights/the-library/network-problems-last-friday/",
+  "contentHash": "b8fc5ca5487a6419"
+}

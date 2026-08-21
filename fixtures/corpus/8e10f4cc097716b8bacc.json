@@ -1,0 +1,46 @@
+{
+  "title": "GitHub Availability Report: November 2021",
+  "symptoms": "Engineers saw a sharp drop in capacity for read‑only traffic, leading to timeouts and latency across many front‑end features such as Actions, API calls, Codespaces, Git operations, Issues, Packages, Pages, Pull Requests and Webhooks. A large number of MySQL read replicas entered crash‑recovery, causing the remaining replicas to become overloaded and repeatedly fail. Write traffic stayed functional, but overall service health was degraded.",
+  "rootCause": "During the final rename step of a massive MySQL schema migration, a semaphore deadlock was triggered on many read replicas. The deadlock forced those replicas into crash‑recovery mode, collapsing the read‑replica pool and starving production traffic of database reads.",
+  "resolution": "The team promoted healthy internal replicas into the production pool, stripped traffic from the failing replicas, and let the broken nodes finish their recovery before reintegrating them. Migration work was paused, and plans were made to shard clusters and increase over‑provisioning to avoid similar cascades.",
+  "timeline": [
+    {
+      "ts": "2021-11-27T20:40:00Z",
+      "text": "Schema migration rename step started; semaphore deadlock appeared on many read replicas."
+    },
+    {
+      "ts": "2021-11-27T20:45:00Z",
+      "text": "Engineers observed crash‑recovery state on replicas and rising latency across core services."
+    },
+    {
+      "ts": "2021-11-27T21:00:00Z",
+      "text": "Promoted healthy internal replicas to production to add capacity."
+    },
+    {
+      "ts": "2021-11-27T21:30:00Z",
+      "text": "Removed traffic from failing replicas to stop the crash‑recovery loop."
+    },
+    {
+      "ts": "2021-11-27T22:45:00Z",
+      "text": "Recovered replicas re‑joined the pool; services returned to normal."
+    },
+    {
+      "ts": "2021-11-27T23:30:00Z",
+      "text": "Incident declared resolved after 2 h 50 min of impact."
+    }
+  ],
+  "affectedServices": [
+    "GitHub Actions",
+    "API Requests",
+    "Codespaces",
+    "Git Operations",
+    "Issues",
+    "GitHub Packages",
+    "GitHub Pages",
+    "Pull Requests",
+    "Webhooks"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://github.blog/2021-12-01-github-availability-report-november-2021/",
+  "contentHash": "3cec705b794f7151"
+}

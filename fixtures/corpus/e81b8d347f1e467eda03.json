@@ -1,0 +1,69 @@
+{
+  "title": "Service disruption on October 20, 2025",
+  "symptoms": "Engineers saw Scribe unable to join new incident calls, intermittent SAML login failures, a spike in status‑page request errors (~4% of traffic), delayed SMS/phone on‑call alerts, notification queues growing rapidly, and a surge in monitoring alerts and traffic to status pages.",
+  "rootCause": "A major AWS us‑east‑1 outage knocked out several third‑party services we depend on (transcription, SAML provider, CDN for status pages, telecom provider). Our reliance on single providers and shared notification queues let the failure cascade across multiple product features.",
+  "resolution": "Implemented dynamic failover to another AWS region for the transcription service, split notification queues and isolated worker pools, added a temporary no‑op for SMS/phone alerts, refined retry logic, and improved authentication fallbacks. Coordinated with providers to understand their outages and added monitoring for regional failures.",
+  "timeline": [
+    {
+      "ts": "2025-10-20T07:11Z",
+      "text": "AWS us‑east‑1 outage begins"
+    },
+    {
+      "ts": "2025-10-20T07:17Z",
+      "text": "SAML authentication provider starts degrading"
+    },
+    {
+      "ts": "2025-10-20T07:20Z",
+      "text": "Telecom provider outage starts, delaying SMS/phone alerts"
+    },
+    {
+      "ts": "2025-10-20T07:21Z",
+      "text": "First on‑call engineer paged due to high SMS error rates"
+    },
+    {
+      "ts": "2025-10-20T07:34Z",
+      "text": "Scribe transcription service becomes unavailable"
+    },
+    {
+      "ts": "2025-10-20T07:54Z",
+      "text": "Status‑page CDN shows errors in Europe‑west3 and Australia‑southeast1"
+    },
+    {
+      "ts": "2025-10-20T08:19Z",
+      "text": "Status‑page errors resolve"
+    },
+    {
+      "ts": "2025-10-20T09:26Z",
+      "text": "Telecom outage ends"
+    },
+    {
+      "ts": "2025-10-20T09:28Z",
+      "text": "SAML authentication restored"
+    },
+    {
+      "ts": "2025-10-20T10:07Z",
+      "text": "Scribe resumes joining calls"
+    },
+    {
+      "ts": "2025-10-20T10:53Z",
+      "text": "AWS us‑east‑1 outage ends"
+    },
+    {
+      "ts": "2025-10-20T12:40Z",
+      "text": "Scribe experiences second outage window"
+    },
+    {
+      "ts": "2025-10-20T17:36Z",
+      "text": "Dynamic region failover for Scribe deployed; service stable"
+    }
+  ],
+  "affectedServices": [
+    "Scribe transcription",
+    "SAML authentication",
+    "Status Pages",
+    "On‑call notifications (SMS, phone)"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://incident.io/blog/service-disruption-october-20th-2025",
+  "contentHash": "c41434fffe10e2bf"
+}

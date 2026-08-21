@@ -1,0 +1,33 @@
+{
+  "title": "Outage Postmortem - July 20, 2016",
+  "symptoms": "Home page became extremely slow and eventually stopped responding; health‑check requests from the load balancer timed out, causing the balancer to drop all web nodes from rotation and render the entire Stack Overflow site unavailable.",
+  "rootCause": "A user‑generated post contained about 20,000 consecutive whitespace characters. The homepage rendering pipeline applied a regular expression (^[\\s\\u200c]+|[\\s\\u200c]+$) to trim whitespace. The regex’s back‑tracking algorithm performed ~200 million character checks, driving CPU usage to the max on every web server. Because the load balancer’s health check polls the homepage, the high CPU caused health checks to fail, taking the whole service offline.",
+  "resolution": "Replaced the costly regex with a simple substring‑based trim implementation and redeployed the change across the web fleet. The fix restored normal CPU levels and homepage responsiveness, allowing the load balancer to mark servers healthy again. Subsequent actions included auditing other regexes, adding a switch to disable health checks during emergencies, and creating an outage‑response checklist.",
+  "timeline": [
+    {
+      "ts": "14:44 UTC",
+      "text": "Outage begins as homepage requests stall and health checks start failing."
+    },
+    {
+      "ts": "14:54 UTC",
+      "text": "Engineering identifies the regex‑induced CPU spike as the likely cause."
+    },
+    {
+      "ts": "15:08 UTC",
+      "text": "Code change written to replace the regex with a substring trim."
+    },
+    {
+      "ts": "15:18 UTC",
+      "text": "Fix rolled out; servers recover and the site becomes reachable again."
+    }
+  ],
+  "affectedServices": [
+    "Web servers",
+    "Load balancer",
+    "Homepage rendering",
+    "Stack Overflow site"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "http://web.archive.org/web/20160720200842/https://stackstatus.net/post/147710624694/outage-postmortem-july-20-2016",
+  "contentHash": "654988f14fbf61ad"
+}

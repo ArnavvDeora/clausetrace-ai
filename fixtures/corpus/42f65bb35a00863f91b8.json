@@ -1,0 +1,33 @@
+{
+  "title": "Incident 2023-12-04: Data leak and loss in some free tier databases",
+  "symptoms": "Engineers saw a subset of free‑tier databases returning stale or missing data after a scale‑up event, with unexpected latency on first requests. Logs showed recreation of databases from a backup location that contained other tenants' data, indicating a leak. Subsequent queries returned empty or incorrect rows, confirming recent writes were lost.",
+  "rootCause": "A migration bug introduced on Nov 20 caused some databases to be assigned an empty backup identifier, causing them to point to a shared S3 bucket path. When the host (fly.io) could not revive a zero‑scaled instance, the platform destroyed and rebuilt the instance from that shared location, mixing data across tenants and discarding writes after Dec 1.",
+  "resolution": "The team re‑executed the migration with proper backup IDs, rebuilt the affected databases from their correct Dec 1 snapshots, and discarded any writes after that point. They also added validation checks in both control‑plane and data‑plane to ensure backup IDs are non‑empty and correspond to the right database, and tightened deployment processes to prevent similar migration errors.",
+  "timeline": [
+    {
+      "ts": "2023-11-20",
+      "text": "Deployment introduced a change that allowed empty backup identifiers during migration."
+    },
+    {
+      "ts": "2023-12-01",
+      "text": "Automatic recreation of some idle databases from backups occurred after host resource shortage; the bug caused use of a shared backup path."
+    },
+    {
+      "ts": "2023-12-04 08:10 UTC",
+      "text": "Incident reported: data leak and loss observed in a small fraction of free‑tier databases."
+    },
+    {
+      "ts": "2023-12-04 09:17 UTC",
+      "text": "Fix applied: migration re‑run with correct parameters and databases restored from proper backups; validation checks added."
+    }
+  ],
+  "affectedServices": [
+    "Turso free‑tier database service",
+    "Backup storage (S3)",
+    "Control plane",
+    "Data plane"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://blog.turso.tech/incident-2023-12-04-data-leak-and-loss-in-some-free-tier-databases-7cba5bc7",
+  "contentHash": "fb50c341ba69b60e"
+}

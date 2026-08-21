@@ -1,0 +1,31 @@
+{
+  "title": "아시아-태평양 서울 리전(AP-NorthEast-2)의 Amazon EC2 DNS 확인(Resolution) 이슈 요약",
+  "symptoms": "Between 08:19 KST and 09:43 KST EC2 instances in the Seoul region could not resolve DNS names; internal DNS queries timed out while external network connectivity and DNS outside EC2 remained normal.",
+  "rootCause": "A recent configuration change unintentionally deleted the parameter that defines the minimum number of healthy hosts for the EC2 DNS resolver fleet, causing the system to fall back to an extremely low default and shrink the pool of healthy resolver hosts.",
+  "resolution": "Engineers reinstated the correct minimum‑healthy‑hosts setting and manually scaled the resolver fleet back to its original size, while also blocking further host removals. DNS resolution returned to normal once the fleet capacity was restored.",
+  "timeline": [
+    {
+      "ts": "2018-11-22T08:19:00+09:00",
+      "text": "EC2 instances in AP-NORTHEAST-2 begin experiencing DNS resolution failures."
+    },
+    {
+      "ts": "2018-11-22T08:21:00+09:00",
+      "text": "Monitoring alerts fire; engineering team starts investigation."
+    },
+    {
+      "ts": "2018-11-22T08:48:00+09:00",
+      "text": "Root cause identified – missing minimum‑healthy‑hosts setting; further host removals are blocked."
+    },
+    {
+      "ts": "2018-11-22T09:43:00+09:00",
+      "text": "Resolver fleet capacity restored; DNS queries from EC2 instances fully recover."
+    }
+  ],
+  "affectedServices": [
+    "Amazon EC2",
+    "EC2 DNS Resolver"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://aws.amazon.com/message/74876-2/",
+  "contentHash": "19950b62dfad79f9"
+}

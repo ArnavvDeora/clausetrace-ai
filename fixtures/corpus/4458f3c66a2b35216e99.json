@@ -1,0 +1,39 @@
+{
+  "title": "October 22, 2012 US‑East AWS Service Event",
+  "symptoms": "Engineers saw a subset of EBS volumes in one AZ slow down and eventually become unresponsive, with I/O requests hanging. The number of \"stuck\" volumes rose quickly, causing many failover attempts that could not find healthy hosts. Customers also experienced intermittent API errors when trying to manage EC2/EBS resources during the outage.",
+  "rootCause": "A DNS change after replacing a data‑collection server did not propagate to all internal DNS resolvers. Some EBS storage servers kept trying to contact the now‑dead collector, triggering a latent memory‑leak bug in the reporting agent. The leak exhausted system memory on many servers, crippling their ability to handle I/O and triggering massive failover cascades.",
+  "resolution": "Operators throttled the failover process to reduce load, then killed/restarted the faulty agent to release the leaked memory, allowing volumes to recover. Afterwards AWS deployed a patch for the memory‑leak bug, added per‑process memory alarms, set resource limits for low‑priority processes, improved DNS propagation checks, and refined EBS failover logic to prevent similar cascades.",
+  "timeline": [
+    {
+      "ts": "10:00 AM PDT",
+      "text": "EBS volumes in one AZ begin showing degraded performance and become stuck."
+    },
+    {
+      "ts": "11:10 AM PDT",
+      "text": "Team reduces failover rate to lower pressure on the cluster."
+    },
+    {
+      "ts": "11:35 AM PDT",
+      "text": "Automatic recovery of many volumes starts."
+    },
+    {
+      "ts": "1:40 PM PDT",
+      "text": "~60% of affected volumes have recovered."
+    },
+    {
+      "ts": "3:10 PM PDT",
+      "text": "Root cause identified; memory‑leaking agent stopped, freeing resources and restoring remaining volumes."
+    },
+    {
+      "ts": "4:15 PM PDT",
+      "text": "Nearly all volumes back to normal operation."
+    }
+  ],
+  "affectedServices": [
+    "Amazon Elastic Block Store (EBS)",
+    "Amazon Elastic Compute Cloud (EC2)"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://aws.amazon.com/message/680342/",
+  "contentHash": "ad5cfb698e9635d9"
+}

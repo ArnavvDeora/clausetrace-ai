@@ -1,0 +1,33 @@
+{
+  "title": "February 2020 GitHub service disruptions post‑incident analysis",
+  "symptoms": "Engineers saw intermittent outages and degraded performance across GitHub.com, with stalled write operations, timeouts, and an inability for ProxySQL to reliably route queries. Connection pools filled up, causing query failures, and overall latency spiked during each of the four events.",
+  "rootCause": "A combination of unexpected spikes in MySQL master load and a mis‑configured ProxySQL deployment. File‑descriptor limits on ProxySQL nodes were unintentionally lowered by the process manager, causing the connection pool to hit a hard ceiling. Concurrently, application changes and a heavy read‑only query were sent to the master instead of replicas, amplifying load and triggering resource contention in the mysql1 cluster.",
+  "resolution": "Restored the intended file‑descriptor limits on ProxySQL, corrected the process‑manager race condition, and stopped sending heavy queries to the master. Suspended the risky master‑promotion maintenance, froze deployments to let the system stabilize, and migrated high‑traffic tables (e.g., the abilities table) to a new partitioned cluster using Vitess, reducing load on the original master by ~20 %.",
+  "timeline": [
+    {
+      "ts": "2020-02-19T15:17Z",
+      "text": "A heavy query mistakenly hit the master, overloading ProxySQL and causing query failures for ~52 minutes."
+    },
+    {
+      "ts": "2020-02-20T21:31Z",
+      "text": "During a planned master promotion, load surged, reproducing the ProxySQL failure; the issue was mitigated with the same steps as before."
+    },
+    {
+      "ts": "2020-02-25T16:36Z",
+      "text": "Connections exceeded a critical threshold; low file‑descriptor limits on ProxySQL nodes prevented recovery, leading to a 2 h 12 min degradation."
+    },
+    {
+      "ts": "2020-02-27T14:31Z",
+      "text": "Application changes increased master load, slowing the cluster and causing a 4 h 23 min outage across dependent services."
+    }
+  ],
+  "affectedServices": [
+    "GitHub.com web frontend",
+    "Authentication service",
+    "mysql1 database cluster",
+    "ProxySQL connection pool"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://github.blog/news-insights/company-news/february-service-disruptions-post-incident-analysis/",
+  "contentHash": "8b89f15be3fcfeee"
+}
