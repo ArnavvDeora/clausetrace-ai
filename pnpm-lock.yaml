@@ -196,6 +196,18 @@ importers:
         specifier: workspace:*
         version: link:../shared
 
+  packages/nlp:
+    dependencies:
+      '@clausetrace/extract':
+        specifier: workspace:*
+        version: link:../extract
+      '@clausetrace/shared':
+        specifier: workspace:*
+        version: link:../shared
+      zod:
+        specifier: 3.23.8
+        version: 3.23.8
+
   packages/shared:
     dependencies:
       zod:
