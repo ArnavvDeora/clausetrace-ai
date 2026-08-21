@@ -45,6 +45,17 @@ The ordering principle is deliberate: **the thinnest end-to-end loop is deployed
 
 Subsequent phases (real ingestion, memory, NLP, closure, evaluation, study) are listed at the end of the Phase 1 plan.
 
+## Demo
+
+```bash
+pnpm demo
+```
+
+One command: checks the services, indexes any new corpus documents, starts the api and
+the dashboard, opens an incident, and replays a recorded war-room call into it. See
+[docs/demo.md](docs/demo.md) for the four-minute walkthrough and what to do when
+something breaks.
+
 ## Development
 
 ```bash

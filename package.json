@@ -20,6 +20,7 @@
     "eval:entities": "node --env-file-if-exists=.env scripts/eval-entities.mjs",
     "eval:retrieval": "node --env-file-if-exists=.env scripts/eval-retrieval.mjs",
     "latency:report": "node scripts/latency-report.mjs",
+    "demo": "node --env-file-if-exists=.env scripts/demo.mjs",
     "e2e": "pnpm fixtures && pnpm --filter @clausetrace/e2e test"
   },
   "devDependencies": {
