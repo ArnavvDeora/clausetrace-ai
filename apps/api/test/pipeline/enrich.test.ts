@@ -1,0 +1,163 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import type { Pool } from 'pg';
+import type { ServerEvent, TranscriptSegmentEvent } from '@clausetrace/shared';
+import { RegexEntityExtractor } from '@clausetrace/nlp';
+import { createPool } from '../../src/db/pool.js';
+import { runMigrations } from '../../src/db/migrate.js';
+import { createOrg, createIncident } from '../../src/db/incidents.js';
+import { insertSegment } from '../../src/db/segments.js';
+import { createEnricher } from '../../src/pipeline/enrich.js';
+
+let pool: Pool;
+let orgId: string;
+let incidentId: string;
+let emitted: ServerEvent[];
+
+const TEXT = 'payment-svc is throwing ERR_5011';
+
+const segment = (over: Partial<TranscriptSegmentEvent> = {}): TranscriptSegmentEvent => ({
+  type: 'transcript:segment',
+  incidentId,
+  seq: '1-0',
+  segmentId: 'seg-1',
+  speaker: 'Priya',
+  text: TEXT,
+  isFinal: true,
+  ts: new Date().toISOString(),
+  ...over,
+});
+
+async function persistSegment(externalId = 'seg-1', seq = '1-0'): Promise<void> {
+  await insertSegment(pool, {
+    incidentId,
+    externalId,
+    speaker: 'Priya',
+    text: TEXT,
+    isFinal: true,
+    ts: new Date().toISOString(),
+    seq,
+  });
+}
+
+function enricher(matches: Array<{ docId: string }> = []) {
+  return createEnricher({
+    pool,
+    incidentId,
+    extractor: new RegexEntityExtractor(),
+    keyterms: ['payment-svc'],
+    search: async () =>
+      matches.map((m) => ({
+        docId: m.docId,
+        title: 'Pool exhaustion',
+        resolution: 'raised the ceiling',
+        sourceUrl: null,
+        score: 0.5,
+        signals: { entity: 0.5, lexical: null, semantic: null },
+      })),
+    emit: (event) => emitted.push(event),
+  });
+}
+
+beforeAll(async () => {
+  pool = createPool();
+  await runMigrations(pool);
+  orgId = await createOrg(pool, 'enrich-org');
+});
+afterAll(async () => {
+  await pool.end();
+});
+beforeEach(async () => {
+  incidentId = await createIncident(pool, { orgId, title: 'Enrich', severity: 'SEV-1' });
+  emitted = [];
+});
+
+describe('prepare', () => {
+  it('redacts before anything else can see the text', () => {
+    const prepared = enricher().prepare('the key is AKIA1234567890ABCDEF ok');
+    expect(prepared.text).not.toContain('AKIA1234567890ABCDEF');
+    expect(prepared.redactions).toEqual([{ kind: 'AWS_KEY', count: 1 }]);
+  });
+
+  it('repairs a mangled keyterm', () => {
+    expect(enricher().prepare('payment svc is down').text).toContain('payment-svc');
+  });
+
+  it('leaves clean text alone', () => {
+    expect(enricher().prepare('the pool is exhausted').text).toBe('the pool is exhausted');
+  });
+});
+
+describe('enrich', () => {
+  it('emits an entity for what the segment contained', async () => {
+    await persistSegment();
+    await enricher().enrich(segment());
+
+    const entities = emitted.filter((e) => e.type === 'entity:extracted');
+    expect(entities.length).toBeGreaterThan(0);
+    expect(entities.some((e) => e.type === 'entity:extracted' && e.value === 'ERR_5011')).toBe(true);
+  });
+
+  it('carries the ASR segment id in the mention, not the database id', async () => {
+    // The browser stores segments under the ASR id; a database uuid here would
+    // highlight nothing, silently.
+    await persistSegment();
+    await enricher().enrich(segment());
+
+    const first = emitted.find((e) => e.type === 'entity:extracted');
+    expect(first?.type === 'entity:extracted' && first.mentions[0]?.segmentId).toBe('seg-1');
+  });
+
+  it('ignores an interim segment, which is display-only', async () => {
+    await enricher().enrich(segment({ isFinal: false }));
+    expect(emitted).toEqual([]);
+  });
+
+  it('reports degraded health once, because regex is the fallback extractor', async () => {
+    await persistSegment();
+    const e = enricher();
+    await e.enrich(segment());
+    await e.enrich(segment({ seq: '2-0' }));
+
+    const health = emitted.filter((x) => x.type === 'pipeline:health');
+    expect(health).toHaveLength(1);
+    expect(health[0]).toMatchObject({ stage: 'ner', status: 'DEGRADED' });
+  });
+
+  it('queries retrieval on a material change and emits the matches', async () => {
+    await persistSegment();
+    await enricher([{ docId: 'd-1' }]).enrich(segment());
+
+    const matches = emitted.filter((e) => e.type === 'match:historical');
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toMatchObject({ type: 'match:historical' });
+  });
+
+  it('does not query again for a segment that adds nothing new', async () => {
+    await persistSegment();
+    const e = enricher([{ docId: 'd-1' }]);
+    await e.enrich(segment(), 1_000);
+    await e.enrich(segment({ seq: '2-0' }), 3_500);
+
+    expect(emitted.filter((x) => x.type === 'match:historical')).toHaveLength(1);
+  });
+
+  it('survives a retrieval failure without losing the entities', async () => {
+    await persistSegment();
+    const e = createEnricher({
+      pool,
+      incidentId,
+      extractor: new RegexEntityExtractor(),
+      keyterms: [],
+      search: async () => {
+        throw new Error('retrieval is down');
+      },
+      emit: (event) => emitted.push(event),
+      onError: () => undefined,
+    });
+
+    await e.enrich(segment());
+
+    expect(emitted.some((x) => x.type === 'entity:extracted')).toBe(true);
+    expect(emitted.some((x) => x.type === 'match:historical')).toBe(false);
+  });
+});

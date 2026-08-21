@@ -80,3 +80,92 @@ describe('startConsumer', () => {
     expect(persisted.every((r) => r.isFinal)).toBe(true);
   });
 });
+
+describe('startConsumer — redaction and enrichment', () => {
+  it('persists the redacted text and broadcasts it, never the original', async () => {
+    const events: TranscriptSegmentEvent[] = [];
+    const group = 'redaction';
+    await ensureGroup(redis, incidentId, group);
+
+    const handle = startConsumer({
+      redis: createRedis(),
+      pool,
+      incidentId,
+      group,
+      consumer: 'c1',
+      prepare: (text) => ({
+        text: text.replace(/AKIA[A-Z0-9]+/, '[REDACTED:AWS_KEY]'),
+        redactions: [{ kind: 'AWS_KEY', count: 1 }],
+      }),
+      onEvent: (e) => events.push(e),
+    });
+
+    await publishSegment(redis, {
+      ...seg('redacted-1', true),
+      text: 'the key is AKIA1234567890ABCDEF ok',
+    });
+    await waitFor(() => events.length === 1);
+
+    expect(events[0]?.text).not.toContain('AKIA');
+    const persisted = await readSegmentsAfter(pool, incidentId, null, 50);
+    const stored = persisted.find((p) => p.externalId === 'redacted-1');
+    expect(stored?.text).not.toContain('AKIA');
+    expect(stored?.text).toContain('[REDACTED:AWS_KEY]');
+
+    handle.stop();
+    await handle.done;
+  }, 20000);
+
+  it('reports the redaction so it can be logged', async () => {
+    const logged: Array<{ kind: string; count: number }> = [];
+    const group = 'redaction-log';
+    await ensureGroup(redis, incidentId, group);
+
+    const handle = startConsumer({
+      redis: createRedis(),
+      pool,
+      incidentId,
+      group,
+      consumer: 'c1',
+      prepare: () => ({ text: 'clean', redactions: [{ kind: 'AWS_KEY', count: 1 }] }),
+      onEvent: () => undefined,
+      onRedactions: async (_id, redactions) => {
+        logged.push(...redactions);
+      },
+    });
+
+    await publishSegment(redis, { ...seg('redacted-2', true), text: 'AKIA1234567890ABCDEF' });
+    await waitFor(() => logged.length === 1);
+
+    expect(logged).toEqual([{ kind: 'AWS_KEY', count: 1 }]);
+    handle.stop();
+    await handle.done;
+  }, 20000);
+
+  it('enriches after the segment is broadcast, not before', async () => {
+    // Order matters: the transcript is what the room is watching, and entity
+    // extraction must never sit in front of it.
+    const order: string[] = [];
+    const group = 'enrich-order';
+    await ensureGroup(redis, incidentId, group);
+
+    const handle = startConsumer({
+      redis: createRedis(),
+      pool,
+      incidentId,
+      group,
+      consumer: 'c1',
+      onEvent: () => order.push('broadcast'),
+      enrich: async () => {
+        order.push('enrich');
+      },
+    });
+
+    await publishSegment(redis, seg('order-1', true));
+    await waitFor(() => order.length === 2);
+
+    expect(order).toEqual(['broadcast', 'enrich']);
+    handle.stop();
+    await handle.done;
+  }, 20000);
+});

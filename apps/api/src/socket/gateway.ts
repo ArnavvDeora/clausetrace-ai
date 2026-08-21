@@ -1,7 +1,11 @@
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import type { Pool } from 'pg';
-import { ResyncRequestSchema, type TranscriptSegmentEvent } from '@clausetrace/shared';
+import {
+  ResyncRequestSchema,
+  type ServerEvent,
+  type TranscriptSegmentEvent,
+} from '@clausetrace/shared';
 import { readSegmentsAfter } from '../db/segments.js';
 
 const REPLAY_LIMIT = 300;
@@ -14,7 +18,12 @@ export interface GatewayDeps {
 
 export interface Gateway {
   io: Server;
-  broadcast(event: TranscriptSegmentEvent): void;
+  /**
+   * Sends any server event on the channel named by its `type`. The client listens
+   * per channel and parses through the shared union, so an event delivered on the
+   * wrong channel would be dropped at the schema boundary without a word.
+   */
+  broadcast(event: ServerEvent): void;
   close(): Promise<void>;
 }
 
@@ -74,7 +83,7 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
   return {
     io,
     broadcast(event) {
-      io.to(event.incidentId).emit('transcript:segment', event);
+      io.to(event.incidentId).emit(event.type, event);
     },
     async close() {
       await io.close();

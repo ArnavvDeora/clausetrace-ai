@@ -46,6 +46,14 @@ test.describe.serial('walking skeleton', () => {
     await expect(page.getByText('pg-primary connections are pinned at max')).toBeVisible({
       timeout: 30_000,
     });
+
+    // Phase 4: the pipeline extracted entities from those lines, persisted them with
+    // character offsets, and pushed them down the socket. Highlighting proves the
+    // offsets survived the trip — the api's segment id and the browser's are
+    // different keys, and a mismatch would fail silently.
+    await expect(page.getByTestId('entity-mention').first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('entity-chip').first()).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('status-pill')).toContainText('Degraded');
   });
 
   test('a reload replays history without duplicating segments', async ({ page }) => {

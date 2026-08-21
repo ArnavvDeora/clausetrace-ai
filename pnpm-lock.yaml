@@ -32,6 +32,9 @@ importers:
       '@clausetrace/extract':
         specifier: workspace:*
         version: link:../../packages/extract
+      '@clausetrace/nlp':
+        specifier: workspace:*
+        version: link:../../packages/nlp
       '@clausetrace/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -69,6 +72,9 @@ importers:
       '@clausetrace/bus':
         specifier: workspace:*
         version: link:../../packages/bus
+      '@clausetrace/nlp':
+        specifier: workspace:*
+        version: link:../../packages/nlp
       '@clausetrace/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -195,6 +201,18 @@ importers:
       '@clausetrace/shared':
         specifier: workspace:*
         version: link:../shared
+
+  packages/nlp:
+    dependencies:
+      '@clausetrace/extract':
+        specifier: workspace:*
+        version: link:../extract
+      '@clausetrace/shared':
+        specifier: workspace:*
+        version: link:../shared
+      zod:
+        specifier: 3.23.8
+        version: 3.23.8
 
   packages/shared:
     dependencies:
