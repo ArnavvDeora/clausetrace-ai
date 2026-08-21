@@ -1,6 +1,7 @@
 import type { AudioSource, AudioTranscriber } from '@clausetrace/shared';
 import { DeepgramTranscriber } from './transcribers/deepgram.js';
 import { StubTranscriber, loadScript } from './transcribers/stub.js';
+import { FasterWhisperTranscriber } from './transcribers/faster-whisper.js';
 import { loadKeyterms } from './transcribers/keyterms.js';
 import { WavReplaySource } from './sources/wav-replay.js';
 import { DiscordVoiceSource } from './sources/discord-voice.js';
@@ -23,6 +24,19 @@ export async function makeTranscriber(
       throw new Error('DEEPGRAM_API_KEY is required for ASR_PROVIDER=deepgram');
     }
     return new DeepgramTranscriber({ apiKey, keyterms: await loadKeyterms() });
+  }
+
+  // §6's egress control: a local server, no credential, and nothing leaving the
+  // deployment. Latency and interim results are the price, and it is the demo
+  // fallback rather than the demo.
+  if (provider === 'faster-whisper') {
+    return new FasterWhisperTranscriber({
+      ...(env.WHISPER_BASE_URL === undefined ? {} : { baseUrl: env.WHISPER_BASE_URL }),
+      ...(env.WHISPER_MODEL === undefined ? {} : { model: env.WHISPER_MODEL }),
+      ...(env.WHISPER_WINDOW_MS === undefined
+        ? {}
+        : { windowMs: Number(env.WHISPER_WINDOW_MS) }),
+    });
   }
 
   throw new Error(`unknown ASR_PROVIDER: ${provider}`);

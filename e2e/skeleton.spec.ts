@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { resolve } from 'node:path';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -117,4 +117,76 @@ test('renders the layout B rail alongside the transcript', async ({ page }) => {
   // rather than rendering an empty box.
   await expect(page.getByText(/no similar incidents yet/i)).toBeVisible();
   await expect(page.getByText(/no entities yet/i)).toBeVisible();
+});
+
+/**
+ * Acceptance criterion 10, the ASR half. Ollama and a faster-whisper server are not
+ * installed in CI and are not going to be, so what this proves is everything except
+ * the model: the worker buffers real PCM into windows, wraps them in a WAV header,
+ * posts them to a server speaking OpenAI's transcription API, and the words come out
+ * the other end of the real pipeline into the browser. The model is the one part a
+ * fake stands in for.
+ */
+test.describe.serial('the local asr path', () => {
+  let whisper: ChildProcess;
+  let whisperPort = 0;
+
+  test.beforeAll(async () => {
+    // Its own process: execFileSync below blocks this one's event loop, so a server
+    // living here could never answer the request the worker is waiting on.
+    whisper = spawn(process.execPath, ['e2e/fake-whisper.mjs'], {
+      cwd: ROOT,
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    whisperPort = await new Promise<number>((resolvePort, reject) => {
+      const timer = setTimeout(() => reject(new Error('fake whisper never started')), 10_000);
+      whisper.stdout?.on('data', (buf: Buffer) => {
+        const match = /ready (\d+)/.exec(buf.toString());
+        if (match) {
+          clearTimeout(timer);
+          resolvePort(Number(match[1]));
+        }
+      });
+    });
+  });
+
+  test.afterAll(() => {
+    whisper.kill();
+  });
+
+  test('transcribes through a local server, with nothing hosted configured', async ({ page }) => {
+    test.setTimeout(150_000);
+
+    const localIncident = execFileSync(process.execPath, ['scripts/seed-demo-incident.mjs'], {
+      encoding: 'utf8',
+      cwd: ROOT,
+    })
+      .trim()
+      .split('\n')
+      .pop()!
+      .trim();
+
+    await page.goto(`/?incident=${localIncident}`);
+    await fetch(`${API_URL}/api/incidents/${localIncident}/consume`, { method: 'POST' });
+
+    execFileSync(process.execPath, ['apps/ingest-worker/dist/index.js'], {
+      cwd: ROOT,
+      env: {
+        ...process.env,
+        INCIDENT_ID: localIncident,
+        AUDIO_SOURCE: 'wav',
+        REPLAY_WAV: resolve(ROOT, 'fixtures/incident-checkout.wav'),
+        ASR_PROVIDER: 'faster-whisper',
+        WHISPER_BASE_URL: `http://127.0.0.1:${whisperPort}/v1`,
+        WHISPER_WINDOW_MS: '2000',
+        // Deliberately absent: a local build that quietly needed a hosted credential
+        // would not be a local build.
+        DEEPGRAM_API_KEY: '',
+      },
+    });
+
+    await expect(page.getByText('pg-primary connections are pinned at max')).toBeVisible({
+      timeout: 60_000,
+    });
+  });
 });

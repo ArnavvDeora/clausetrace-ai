@@ -15,7 +15,7 @@ import {
   requireFinalForTest,
 } from '../packages/eval/dist/index.js';
 import { extractEntities } from '../packages/extract/dist/index.js';
-import { GroqEntityExtractor } from '../packages/nlp/dist/index.js';
+import { OpenAiCompatibleEntityExtractor } from '../packages/nlp/dist/index.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -63,7 +63,7 @@ rows.push([
 // The LLM extractor, only when a key exists. Its absence is reported, not hidden.
 const key = process.env.GROQ_API_KEY;
 if (key) {
-  const extractor = new GroqEntityExtractor({ apiKey: key });
+  const extractor = new OpenAiCompatibleEntityExtractor({ apiKey: key });
   const pairs = [];
   for (const s of gold) {
     const found = await extractor.extract([{ segmentId: s.id, text: s.text }]);
