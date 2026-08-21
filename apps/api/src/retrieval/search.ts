@@ -21,6 +21,8 @@ export interface Match {
   docId: string;
   title: string;
   resolution: string;
+  /** Where the document came from. The rail says "Ours" for INCIDENT. */
+  source: 'MINED_PUBLIC' | 'SYNTHETIC' | 'AUTHORED' | 'INCIDENT';
   sourceUrl: string | null;
   score: number;
   signals: Record<ArmName, number | null>;
@@ -81,13 +83,21 @@ export async function search(deps: SearchDeps, req: SearchRequest): Promise<Matc
   if (fused.length === 0) return [];
 
   const { rows } = await deps.pool.query(
-    `select id, title, resolution, source_url from knowledge_docs where id = any($1::uuid[])`,
+    `select id, title, resolution, source, source_url from knowledge_docs where id = any($1::uuid[])`,
     [fused.map((f) => f.docId)],
   );
-  const meta = new Map<string, { title: string; resolution: string; source_url: string | null }>(
+  const meta = new Map<
+    string,
+    { title: string; resolution: string; source: Match['source']; source_url: string | null }
+  >(
     rows.map((r) => [
       r.id as string,
-      { title: r.title as string, resolution: r.resolution as string, source_url: r.source_url },
+      {
+        title: r.title as string,
+        resolution: r.resolution as string,
+        source: r.source as Match['source'],
+        source_url: r.source_url,
+      },
     ]),
   );
 
@@ -97,6 +107,7 @@ export async function search(deps: SearchDeps, req: SearchRequest): Promise<Matc
       docId: f.docId,
       title: row?.title ?? '',
       resolution: row?.resolution ?? '',
+      source: row?.source ?? 'MINED_PUBLIC',
       sourceUrl: row?.source_url ?? null,
       score: f.score,
       signals: f.signals,

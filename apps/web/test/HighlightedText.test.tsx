@@ -3,11 +3,16 @@ import { render, screen } from '@testing-library/react';
 import { HighlightedText, splitByMentions } from '../src/components/HighlightedText.js';
 import type { IndexedMention } from '../src/store/incidentStore.js';
 
-const mention = (charStart: number, charEnd: number): IndexedMention => ({
+const mention = (
+  charStart: number,
+  charEnd: number,
+  entityId = 'ERROR_CODE:ERR_5011',
+): IndexedMention => ({
   segmentId: 's-1',
   charStart,
   charEnd,
   entityType: 'ERROR_CODE',
+  entityId,
 });
 
 describe('splitByMentions', () => {

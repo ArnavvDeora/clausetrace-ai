@@ -99,3 +99,32 @@ describe('search', () => {
     expect(matches).toEqual([]);
   });
 });
+
+describe('search — provenance', () => {
+  it('reports where each document came from', async () => {
+    // The rail labels a match "Ours" or "Public", and the whole thesis is that a
+    // previous incident can come back. A hardcoded source would show the system's
+    // own memory as somebody else's blog post.
+    const matches = await search(
+      { pool, embedder },
+      { situationText: DOCS[0].symptoms, entities: [], limit: 20 },
+    );
+
+    expect(matches.find((m) => m.docId === ids.pool)?.source).toBe('MINED_PUBLIC');
+  });
+
+  it('reports a document written by a previous incident as ours', async () => {
+    await pool.query(`update knowledge_docs set source = 'INCIDENT' where id = $1`, [ids.pool]);
+    try {
+      const matches = await search(
+        { pool, embedder },
+        { situationText: DOCS[0].symptoms, entities: [], limit: 20 },
+      );
+      expect(matches.find((m) => m.docId === ids.pool)?.source).toBe('INCIDENT');
+    } finally {
+      await pool.query(`update knowledge_docs set source = 'MINED_PUBLIC' where id = $1`, [
+        ids.pool,
+      ]);
+    }
+  });
+});

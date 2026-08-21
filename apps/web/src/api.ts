@@ -1,5 +1,18 @@
 import type { IncidentMeta } from './store/incidentStore.js';
 
+export interface StoredPostmortem {
+  summary: string;
+  symptoms: string;
+  rootCause: string;
+  resolution: string;
+  timeline: Array<{ ts: string; text: string }>;
+  actionItems: string[];
+  affectedServices: string[];
+  /** 'llm' | 'template_fallback'. Shown to the reader rather than inferred. */
+  generatedBy: string;
+  generatedAt: string;
+}
+
 async function expectOk(res: Response, what: string): Promise<void> {
   if (!res.ok) throw new Error(`${what} failed: ${res.status}`);
 }
@@ -24,4 +37,15 @@ export function elapsedLabel(fromIso: string, nowMs: number): string {
   const minutes = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
   const seconds = String(total % 60).padStart(2, '0');
   return hours === 0 ? `${minutes}:${seconds}` : `${hours}:${minutes}:${seconds}`;
+}
+
+/** Null when the incident has not been closed yet — which is not an error. */
+export async function fetchPostmortem(
+  apiUrl: string,
+  id: string,
+): Promise<StoredPostmortem | null> {
+  const res = await fetch(`${apiUrl}/api/incidents/${id}/postmortem`);
+  if (res.status === 404) return null;
+  await expectOk(res, 'fetch post-mortem');
+  return (await res.json()) as StoredPostmortem;
 }

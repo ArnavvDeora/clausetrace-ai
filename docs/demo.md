@@ -19,9 +19,13 @@ pnpm install
 pnpm -r build
 pnpm models          # ~90 MB, downloads the local embedding model
 pnpm db:up           # Postgres + Redis in Docker
-pnpm demo            # full dry run
+pnpm demo --reset    # full dry run, from a clean slate
 node scripts/demo-check.mjs
 ```
+
+**Rehearse with `--reset`.** Every run closes an incident, and every close writes a
+document the next run retrieves — five identical matches in the rail reads as a broken
+system rather than as five faithful rehearsals. Use `--reset` for the real thing too.
 
 `demo-check` prints what the run actually produced. You want to see five segments and
 four entities. If it prints zero segments, something is wrong and you have a night to
@@ -45,8 +49,10 @@ post-mortems** mined from Cloudflare, GitHub, incident.io and others, retrieved 
 three signals — entity overlap, keyword, and meaning — fused together. Say the number:
 **retrieval lands in about 150 ms** against a two-second budget.
 
-**4. Click an entity chip.** Every mention of that entity lights up in the transcript.
-This is the one interaction that makes the connection obvious without explanation.
+**4. Click an entity chip.** Its mentions gain a ring and every segment that does not
+mention it dims. Say why it dims rather than filters: the sentence *before* an error is
+what an engineer wants, and a filter hides it. This is the one interaction that makes
+the connection obvious without explanation.
 
 **5. Click MITIGATING on the stepper.** Note that the step does not move until the
 server confirms — one authoritative path, so two people in the same room never see
@@ -58,9 +64,23 @@ This is the strongest moment in the demo and it is worth the twenty seconds of s
 The room comes back whole — transcript, entities, matches, state — with no page reload.
 Say what it means: an engineer whose laptop sleeps mid-incident does not lose the room.
 
-**7. Click "Close incident."** A post-mortem is written and indexed. Say the part that
-matters: **the next incident can retrieve this one.** The system learns from the calls
-it sits in.
+**7. Click "Close incident," then "Post-mortem ready."** The document opens: summary,
+symptoms, root cause, resolution, timeline, action items. Point at the line saying how
+it was written — a model, or the template when no model was reachable. The system does
+not pretend a mechanical summary is a model's work.
+
+**8. The finale — show the loop.** Leave the demo running and, in a second terminal:
+
+```bash
+pnpm demo --second
+```
+
+A *new* incident, a different call, describing the same failure in different words.
+Watch "Seen before": the top match is labelled **Ours**, and it is the post-mortem
+written ninety seconds ago. Say it plainly — *nobody indexed that, nobody searched for
+it, and it did not come from the internet. It came from the last call.*
+
+That is the thesis of the whole project, and it is the last thing they should see.
 
 ## Questions you will get
 
@@ -93,6 +113,7 @@ number we have not measured.
 | `the api is not built` | `pnpm -r build` |
 | Port already in use | Close the old `pnpm demo`; on Windows `netstat -ano \| findstr :8080` then `taskkill /PID <pid> /F` |
 | Transcript empty after 30 s | Ctrl-C, `pnpm demo` again — the consumer starts on subscribe |
+| The rail shows several identical "Ours" matches | Previous rehearsals. Ctrl-C and `pnpm demo --reset` |
 | Everything is broken | `pnpm demo --no-replay` and talk through the empty room; the rail's empty states are deliberate and presentable |
 
 **The last resort:** record a screen capture of a successful run tonight. A demo that

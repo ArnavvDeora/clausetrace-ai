@@ -40,7 +40,7 @@ async function persistSegment(externalId = 'seg-1', seq = '1-0'): Promise<void> 
   });
 }
 
-function enricher(matches: Array<{ docId: string }> = []) {
+function enricher(matches: Array<{ docId: string; source?: 'INCIDENT' | 'MINED_PUBLIC' }> = []) {
   return createEnricher({
     pool,
     incidentId,
@@ -51,6 +51,7 @@ function enricher(matches: Array<{ docId: string }> = []) {
         docId: m.docId,
         title: 'Pool exhaustion',
         resolution: 'raised the ceiling',
+        source: m.source ?? ('MINED_PUBLIC' as const),
         sourceUrl: null,
         score: 0.5,
         signals: { entity: 0.5, lexical: null, semantic: null },
@@ -219,6 +220,17 @@ describe('enrich', () => {
 
     expect(emitted.some((e) => e.type === 'entity:extracted')).toBe(true);
     expect(emitted.some((e) => e.type === 'match:historical')).toBe(false);
+  });
+
+  it('carries a match provenance through to the browser', async () => {
+    // The rail labels a match "Ours" or "Public". This was hardcoded to public, so
+    // the system's own memory came back looking like somebody else's blog post —
+    // which is the one thing the whole loop exists to demonstrate.
+    await persistSegment();
+    await enricher([{ docId: 'd-1', source: 'INCIDENT' }]).enrich([segment()]);
+
+    const match = emitted.find((e) => e.type === 'match:historical');
+    expect(match?.type === 'match:historical' && match.matches[0]?.source).toBe('INCIDENT');
   });
 
   it('survives a retrieval failure without losing the entities', async () => {

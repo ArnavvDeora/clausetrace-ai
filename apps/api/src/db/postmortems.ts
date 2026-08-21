@@ -136,3 +136,36 @@ export async function writeClosure(
     client.release();
   }
 }
+
+export interface StoredPostmortem extends Postmortem {
+  /** 'llm' | 'template_fallback' — shown to the reader, never inferred. */
+  generatedBy: string;
+  generatedAt: string;
+}
+
+export async function readPostmortem(
+  pool: Pool,
+  incidentId: string,
+): Promise<StoredPostmortem | null> {
+  const { rows } = await pool.query(
+    `select summary, symptoms, root_cause, resolution, timeline, action_items,
+            affected_services, generated_by, generated_at
+       from postmortems where incident_id = $1`,
+    [incidentId],
+  );
+
+  const row = rows[0];
+  if (!row) return null;
+
+  return {
+    summary: row.summary,
+    symptoms: row.symptoms,
+    rootCause: row.root_cause,
+    resolution: row.resolution,
+    timeline: row.timeline,
+    actionItems: row.action_items,
+    affectedServices: row.affected_services,
+    generatedBy: row.generated_by,
+    generatedAt: new Date(row.generated_at).toISOString(),
+  };
+}

@@ -36,9 +36,11 @@ export function splitByMentions(text: string, mentions: IndexedMention[]): TextP
 export function HighlightedText({
   text,
   mentions,
+  focusedEntityId = null,
 }: {
   text: string;
   mentions: IndexedMention[];
+  focusedEntityId?: string | null;
 }): JSX.Element {
   return (
     <>
@@ -50,8 +52,13 @@ export function HighlightedText({
             key={i}
             data-testid="entity-mention"
             data-entity-type={part.mention.entityType}
+            data-focused={String(part.mention.entityId === focusedEntityId)}
             title={styleFor(part.mention.entityType).label}
-            className={`bg-transparent font-medium ${styleFor(part.mention.entityType).color}`}
+            className={`bg-transparent font-medium ${styleFor(part.mention.entityType).color} ${
+              part.mention.entityId === focusedEntityId
+                ? 'rounded ring-1 ring-slate-300'
+                : ''
+            }`}
           >
             {part.text}
           </mark>

@@ -1,0 +1,8 @@
+[
+  { "atMs": 800,   "externalId": "f1", "speaker": "Naman",  "text": "we're seeing errors on checkout again",                          "isFinal": false },
+  { "atMs": 1700,  "externalId": "f1", "speaker": "Naman",  "text": "we're seeing errors on checkout again, ERR_5011 in the logs",    "isFinal": true  },
+  { "atMs": 4300,  "externalId": "f2", "speaker": "Aditi",  "text": "payment-svc looks fine but every request is hanging",            "isFinal": true  },
+  { "atMs": 7100,  "externalId": "f3", "speaker": "Kashish","text": "pg-primary is saturated, nothing can get a connection",          "isFinal": true  },
+  { "atMs": 9800,  "externalId": "f4", "speaker": "Naman",  "text": "did something change in db/pool.ts recently",                    "isFinal": true  },
+  { "atMs": 12400, "externalId": "f5", "speaker": "Aditi",  "text": "this feels like the outage we had earlier",                      "isFinal": true  }
+]

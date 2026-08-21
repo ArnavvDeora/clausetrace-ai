@@ -9,6 +9,11 @@ import {
   closeIncident,
   setConsentMessageId,
 } from './db/incidents.js';
+import { readPostmortem } from './db/postmortems.js';
+
+/** Postgres raises 22P02 on a malformed uuid, which would surface as a 500 and read
+ *  as an outage rather than as the bad request it is. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const CreateIncidentSchema = z.object({
   orgId: z.string().uuid(),
@@ -125,6 +130,18 @@ export function createServer(deps: ServerDeps = {}): Express {
         await setConsentMessageId(pool, id, parsed.data.messageId);
         res.status(204).end();
       })().catch(() => res.status(500).json({ error: 'consent_failed' }));
+    });
+
+    // The single most valuable artefact the system produces, which until now the
+    // person who produced it could not read.
+    app.get('/api/incidents/:id/postmortem', (req, res) => {
+      if (!UUID.test(req.params.id)) {
+        res.status(400).json({ error: 'invalid_id' });
+        return;
+      }
+      void readPostmortem(pool, req.params.id)
+        .then((doc) => (doc ? res.json(doc) : res.status(404).json({ error: 'not_found' })))
+        .catch(() => res.status(500).json({ error: 'read_failed' }));
     });
 
     app.post('/api/incidents/:id/consume', (req, res) => {

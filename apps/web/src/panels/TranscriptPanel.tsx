@@ -14,6 +14,7 @@ export function TranscriptPanel(): JSX.Element {
   const segments = useIncidentStore((s) => s.segments);
   const mentionsBySegment = useIncidentStore((s) => s.mentionsBySegment);
   const connection = useIncidentStore((s) => s.connection);
+  const focusedEntityId = useIncidentStore((s) => s.focusedEntityId);
   const [showAll, setShowAll] = useState(false);
 
   const hidden = Math.max(0, segments.length - MAX_RENDERED_SEGMENTS);
@@ -39,18 +40,36 @@ export function TranscriptPanel(): JSX.Element {
           </button>
         )}
 
-        {visible.map((s) => (
-          <div key={s.segmentId} className="flex gap-3 text-sm">
-            <span className="w-14 shrink-0 text-xs text-slate-500">{s.speaker ?? '—'}</span>
-            <span
-              data-testid="segment-text"
-              data-interim={String(!s.isFinal)}
-              className={s.isFinal ? 'text-slate-200' : 'italic text-slate-500'}
+        {visible.map((s) => {
+          const mentions = mentionsBySegment[s.segmentId] ?? [];
+          // Dimmed, not filtered: an engineer looking at an error wants the sentence
+          // before it, which a filter hides and a dim keeps one glance away — and
+          // nothing moves, so the reader's place on screen survives the click.
+          const dimmed =
+            focusedEntityId !== null && !mentions.some((m) => m.entityId === focusedEntityId);
+
+          return (
+            <div
+              key={s.segmentId}
+              data-testid="segment-row"
+              data-dimmed={String(dimmed)}
+              className={`flex gap-3 text-sm ${dimmed ? 'opacity-30' : ''}`}
             >
-              <HighlightedText text={s.text} mentions={mentionsBySegment[s.segmentId] ?? []} />
-            </span>
-          </div>
-        ))}
+              <span className="w-14 shrink-0 text-xs text-slate-500">{s.speaker ?? '—'}</span>
+              <span
+                data-testid="segment-text"
+                data-interim={String(!s.isFinal)}
+                className={s.isFinal ? 'text-slate-200' : 'italic text-slate-500'}
+              >
+                <HighlightedText
+                  text={s.text}
+                  mentions={mentions}
+                  focusedEntityId={focusedEntityId}
+                />
+              </span>
+            </div>
+          );
+        })}
       </div>
     </PanelShell>
   );
