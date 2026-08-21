@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { ENTITY_TYPES } from '@clausetrace/extract';
 
 export const CorpusDocSchema = z.object({
   source: z.enum(['MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED']),
@@ -11,6 +12,15 @@ export const CorpusDocSchema = z.object({
   affectedServices: z.array(z.string()).optional(),
   sourceUrl: z.string().url(),
   contentHash: z.string().min(1),
+  /**
+   * Technical identifiers taken from the *article*, not from the summary. Asking a
+   * model to summarise is asking it to drop error codes, paths and endpoints — which
+   * are exactly what the exact-overlap retrieval arm matches on. Storing identifiers
+   * is not storing article text.
+   */
+  entities: z
+    .array(z.object({ type: z.enum(ENTITY_TYPES), canonicalValue: z.string().min(1) }))
+    .optional(),
 });
 
 export type CorpusDoc = z.infer<typeof CorpusDocSchema>;

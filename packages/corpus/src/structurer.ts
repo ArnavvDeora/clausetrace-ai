@@ -101,6 +101,9 @@ const SYSTEM_PROMPT = [
   'rootCause: the underlying cause the authors identified.',
   'resolution: what actually fixed it.',
   'Summarise in your own words. Do not copy sentences verbatim from the article.',
+  'Keep technical identifiers exactly as written — error codes, service names, API',
+  'endpoints, file paths and versions. Summarising the prose around them is right;',
+  'paraphrasing an identifier destroys the thing an engineer would search for.',
 ].join(' ');
 
 export interface GroqStructurerOptions {

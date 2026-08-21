@@ -1,3 +1,4 @@
+import { extractEntities, type EntityType } from '@clausetrace/extract';
 import { fetchArticle } from './article.js';
 import { contentHash } from './schema.js';
 import { hasDoc, writeDoc } from './store.js';
@@ -12,6 +13,22 @@ export interface MineOptions {
   /** Minimum gap between requests, to stay inside a provider's per-minute limit. */
   minIntervalMs?: number;
   onProgress?: (url: string, outcome: 'mined' | 'skipped' | 'failed') => void;
+}
+
+/** One noisy page must not bloat the corpus or flatten IDF with its own junk. */
+const MAX_ENTITIES_PER_DOC = 60;
+
+function identifiersIn(text: string): Array<{ type: EntityType; canonicalValue: string }> {
+  const seen = new Set<string>();
+  const found: Array<{ type: EntityType; canonicalValue: string }> = [];
+  for (const entity of extractEntities(text)) {
+    const key = `${entity.type}:${entity.canonicalValue}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    found.push({ type: entity.type, canonicalValue: entity.canonicalValue });
+    if (found.length === MAX_ENTITIES_PER_DOC) break;
+  }
+  return found;
 }
 
 export interface MineResult {
@@ -53,7 +70,12 @@ export async function mineCorpus(opts: MineOptions): Promise<MineResult> {
       attempted += 1;
       const fields = await opts.structurer.structure(article);
 
-      const withoutHash = { ...fields, source: 'MINED_PUBLIC' as const, sourceUrl: url };
+      const withoutHash = {
+        ...fields,
+        source: 'MINED_PUBLIC' as const,
+        sourceUrl: url,
+        entities: identifiersIn(article.text),
+      };
       await writeDoc(opts.dir, { ...withoutHash, contentHash: contentHash(withoutHash) });
 
       result.mined += 1;

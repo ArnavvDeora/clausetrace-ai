@@ -254,3 +254,67 @@ describe('mineCorpus — configuration failures', () => {
     expect(result.failed).toHaveLength(0);
   });
 });
+
+describe('mineCorpus — technical identifiers', () => {
+  // Long enough to clear the thin-page guard, which exists to reject cookie walls.
+  const ARTICLE_WITH_IDS = (
+    'Checkout began returning ERR_5011 and HTTP 503. The pool in src/db/pool.ts was halved, ' +
+    'and POST /api/checkout timed out for payment-svc customers. '
+  ).repeat(8);
+
+  it('extracts identifiers from the full article, not the summary', async () => {
+    // The summary is deliberately identifier-free: the model is asked to summarise,
+    // and summarising is what strips error codes and paths. The article still has
+    // them, and the exact-overlap arm needs them.
+    const server = await startPageServer({
+      '/a': { body: postMortemHtml('Checkout outage', [ARTICLE_WITH_IDS]) },
+    });
+    close = server.close;
+
+    await mineCorpus({ urls: [`${server.baseUrl}/a`], dir, structurer: fakeStructurer() });
+
+    const [doc] = await readDocs(dir);
+    const found = (doc.entities ?? []).map((e) => `${e.type}:${e.canonicalValue}`);
+    expect(found).toContain('ERROR_CODE:ERR_5011');
+    expect(found).toContain('ERROR_CODE:HTTP-503');
+    expect(found).toContain('FILE_PATH:src/db/pool.ts');
+    expect(found).toContain('API_ENDPOINT:POST /api/checkout');
+    expect(found).toContain('SERVICE_NAME:payment-svc');
+  });
+
+  it('deduplicates repeated identifiers', async () => {
+    const server = await startPageServer({
+      '/a': { body: postMortemHtml('Checkout outage', [ARTICLE_WITH_IDS]) },
+    });
+    close = server.close;
+
+    await mineCorpus({ urls: [`${server.baseUrl}/a`], dir, structurer: fakeStructurer() });
+
+    const [doc] = await readDocs(dir);
+    const codes = (doc.entities ?? []).filter((e) => e.canonicalValue === 'ERR_5011');
+    expect(codes).toHaveLength(1);
+  });
+
+  it('records an empty list when an article carries no identifiers', async () => {
+    const server = await startPageServer({
+      '/a': { body: postMortemHtml('Quiet outage', [LONG]) },
+    });
+    close = server.close;
+
+    await mineCorpus({ urls: [`${server.baseUrl}/a`], dir, structurer: fakeStructurer() });
+
+    const [doc] = await readDocs(dir);
+    expect(doc.entities).toEqual([]);
+  });
+
+  it('caps the identifier list so one noisy page cannot bloat the corpus', async () => {
+    const many = Array.from({ length: 200 }, (_, i) => `ERR_${1000 + i}`).join(' ') + ' ' + LONG;
+    const server = await startPageServer({ '/a': { body: postMortemHtml('Noisy', [many]) } });
+    close = server.close;
+
+    await mineCorpus({ urls: [`${server.baseUrl}/a`], dir, structurer: fakeStructurer() });
+
+    const [doc] = await readDocs(dir);
+    expect((doc.entities ?? []).length).toBeLessThanOrEqual(60);
+  });
+});

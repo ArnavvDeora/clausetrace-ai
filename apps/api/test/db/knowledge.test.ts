@@ -145,3 +145,49 @@ describe('refreshIdf', () => {
     expect(idf['ERR_5011']).toBeGreaterThan(idf['checkout-api']);
   });
 });
+
+describe('replaceDocEntities — mined identifiers', () => {
+  it('stores identifiers the miner took from the article', async () => {
+    const { id } = await upsertKnowledgeDoc(pool, base);
+    await replaceDocEntities(pool, id, 'a summary with no identifiers in it at all', [
+      { type: 'ERROR_CODE', canonicalValue: 'ERR_7788' },
+      { type: 'API_ENDPOINT', canonicalValue: 'POST /api/pay' },
+    ]);
+
+    const { rows } = await pool.query(
+      'select type, canonical_value from doc_entities where doc_id=$1 order by canonical_value',
+      [id],
+    );
+    const found = rows.map((r) => `${r.type}:${r.canonical_value}`);
+    expect(found).toContain('ERROR_CODE:ERR_7788');
+    expect(found).toContain('API_ENDPOINT:POST /api/pay');
+  });
+
+  it('merges them with whatever the summary itself contains', async () => {
+    const { id } = await upsertKnowledgeDoc(pool, base);
+    await replaceDocEntities(pool, id, 'checkout-api returned ERR_5011', [
+      { type: 'ERROR_CODE', canonicalValue: 'ERR_7788' },
+    ]);
+
+    const { rows } = await pool.query('select canonical_value from doc_entities where doc_id=$1', [
+      id,
+    ]);
+    const values = rows.map((r) => r.canonical_value);
+    expect(values).toContain('ERR_5011');
+    expect(values).toContain('ERR_7788');
+    expect(values).toContain('checkout-api');
+  });
+
+  it('does not duplicate an identifier present in both', async () => {
+    const { id } = await upsertKnowledgeDoc(pool, base);
+    await replaceDocEntities(pool, id, 'saw ERR_5011 today', [
+      { type: 'ERROR_CODE', canonicalValue: 'ERR_5011' },
+    ]);
+
+    const { rows } = await pool.query(
+      "select count(*)::int as n from doc_entities where doc_id=$1 and canonical_value='ERR_5011'",
+      [id],
+    );
+    expect(rows[0].n).toBe(1);
+  });
+});
