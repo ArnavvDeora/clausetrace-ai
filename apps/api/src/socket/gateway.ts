@@ -49,7 +49,15 @@ export interface Gateway {
 }
 
 export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gateway {
-  const io = new Server(httpServer, { cors: { origin: '*' } });
+  // Defaults are a 25 s ping every 20 s of grace, so a client whose network dies
+  // keeps showing "Live" for the better part of a minute. The status pill is a truth
+  // claim about whether the room is still receiving context, and 45 s of a confident
+  // lie during an incident is worse than a brief flicker of "Offline".
+  const io = new Server(httpServer, {
+    cors: { origin: '*' },
+    pingInterval: 10_000,
+    pingTimeout: 5_000,
+  });
 
   io.on('connection', (socket) => {
     socket.on('incident:subscribe', (payload: unknown) => {
