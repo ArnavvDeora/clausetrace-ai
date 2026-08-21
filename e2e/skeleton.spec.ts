@@ -60,3 +60,13 @@ test.describe.serial('walking skeleton', () => {
     expect(new Set(texts).size).toBe(texts.length);
   });
 });
+
+test('renders the layout B rail alongside the transcript', async ({ page }) => {
+  await expect(page.getByLabel('Live transcript')).toBeVisible();
+  await expect(page.getByLabel('Seen before')).toBeVisible();
+  await expect(page.getByLabel('Entities')).toBeVisible();
+  // Nothing has run extraction or retrieval yet, so both rail panels say so plainly
+  // rather than rendering an empty box.
+  await expect(page.getByText(/no similar incidents yet/i)).toBeVisible();
+  await expect(page.getByText(/no entities yet/i)).toBeVisible();
+});

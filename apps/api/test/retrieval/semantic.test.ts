@@ -17,11 +17,11 @@ function seeded(ranked: Array<{ docId: string; score: number }>): Array<{ docId:
 beforeAll(async () => {
   pool = createPool();
   await runMigrations(pool);
-  await clearTestCorpus(pool);
-  ids = await seedTestCorpus(pool);
+  await clearTestCorpus(pool, 'semantic');
+  ids = await seedTestCorpus(pool, 'semantic');
 });
 afterAll(async () => {
-  await clearTestCorpus(pool);
+  await clearTestCorpus(pool, 'semantic');
   await pool.end();
 });
 

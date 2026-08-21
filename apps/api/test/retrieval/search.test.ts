@@ -21,11 +21,11 @@ function seeded(matches: Array<{ docId: string }>): string[] {
 beforeAll(async () => {
   pool = createPool();
   await runMigrations(pool);
-  await clearTestCorpus(pool);
-  ids = await seedTestCorpus(pool);
+  await clearTestCorpus(pool, 'search');
+  ids = await seedTestCorpus(pool, 'search');
 });
 afterAll(async () => {
-  await clearTestCorpus(pool);
+  await clearTestCorpus(pool, 'search');
   await pool.end();
 });
 

@@ -1,0 +1,40 @@
+{
+  "title": "Post-mortem of October 22, 2012 AWS degradation",
+  "symptoms": "Engineers first saw error pages from large Amazon‑hosted sites around 8:30 am. Netflix’s own monitoring stayed green, but by 11 am some customers experienced intermittent playback failures and network‑related timeouts. The issue appeared as a network problem rather than storage failure, causing confusion during the early investigation.",
+  "rootCause": "A degradation in a single AWS Availability Zone caused both EBS and network services to falter, limiting traffic to that zone and propagating intermittent failures to Netflix customers.",
+  "resolution": "Netflix isolated the faulty zone, stopped routing traffic to it, and used its Asgard tooling to evacuate the instances within about 20 minutes. The service’s three‑zone redundancy and Cassandra’s cross‑zone replication automatically rerouted traffic, restoring full functionality without data loss.",
+  "timeline": [
+    {
+      "ts": "08:30",
+      "text": "Observed errors on external Amazon‑hosted sites; internal Netflix monitoring showed no impact."
+    },
+    {
+      "ts": "10:40",
+      "text": "AWS status page reported EBS degradation in one Availability Zone."
+    },
+    {
+      "ts": "11:00",
+      "text": "Customers began reporting intermittent playback and network timeouts."
+    },
+    {
+      "ts": "11:15",
+      "text": "Internal alert opened; initial diagnosis pointed to a network issue."
+    },
+    {
+      "ts": "11:20",
+      "text": "Confirmed the problem was isolated to a single AZ; decision made to evacuate."
+    },
+    {
+      "ts": "11:40",
+      "text": "Executed zone evacuation via Asgard; traffic stopped to the affected zone and service restored across remaining zones."
+    }
+  ],
+  "affectedServices": [
+    "Netflix streaming service",
+    "Cassandra data store",
+    "Asgard deployment tool"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://netflixtechblog.com/post-mortem-of-october-22-2012-aws-degradation-efcee3ab40d5",
+  "contentHash": "70b38e8d5d49ed25"
+}

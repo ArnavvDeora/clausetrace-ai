@@ -1,0 +1,39 @@
+{
+  "title": "Public postmortem of the brief Xubuntu.org torrent download compromise",
+  "symptoms": "The Xubuntu download page started delivering a zip archive (named Xubuntu‑Safe‑Download.zip) instead of the expected torrent files, leading users to receive a malicious payload.",
+  "rootCause": "A brute‑force attack exploited a vulnerable component of the WordPress installation that hosts the Xubuntu site, granting the attacker admin access and allowing injection of code that altered the torrent download links.",
+  "resolution": "Canonical’s infrastructure team locked down the site, disabled the downloads page, removed all injected files, rolled back the affected pages to clean backups, hardened the WordPress instance, and later migrated the site to a static Hugo‑generated site, restoring download access in a controlled read‑only mode.",
+  "timeline": [
+    {
+      "ts": "2025-10-15T00:00:00Z",
+      "text": "Compromise first observed; malicious zip file served and incident reported."
+    },
+    {
+      "ts": "2025-10-15T00:00:00Z",
+      "text": "Site locked down and downloads page disabled while investigation began."
+    },
+    {
+      "ts": "2025-10-15T00:00:00Z",
+      "text": "Team identified brute‑force entry point, removed malicious code, and began hardening WordPress."
+    },
+    {
+      "ts": "2025-10-19T00:00:00Z",
+      "text": "Community confirmed the malicious zip was removed and the site appeared clean."
+    },
+    {
+      "ts": "2025-11-11T00:00:00Z",
+      "text": "Canonical issued an incident summary, restored read‑only download access, and announced migration to a static site."
+    },
+    {
+      "ts": "2025-11-17T17:59:36Z",
+      "text": "Public postmortem published by the Xubuntu team."
+    }
+  ],
+  "affectedServices": [
+    "xubuntu.org download page",
+    "torrent link service"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://lists.ubuntu.com/archives/xubuntu-users/2025-November/012210.html",
+  "contentHash": "615d337ae32b778b"
+}

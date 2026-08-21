@@ -15,11 +15,11 @@ const embedder = { embed: async (text: string) => fakeVector(text) };
 beforeAll(async () => {
   pool = createPool();
   await runMigrations(pool);
-  await clearTestCorpus(pool);
-  ids = await seedTestCorpus(pool);
+  await clearTestCorpus(pool, 'endpoint');
+  ids = await seedTestCorpus(pool, 'endpoint');
 });
 afterAll(async () => {
-  await clearTestCorpus(pool);
+  await clearTestCorpus(pool, 'endpoint');
   await pool.end();
 });
 

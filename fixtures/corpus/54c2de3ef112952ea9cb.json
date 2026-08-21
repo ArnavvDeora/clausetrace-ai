@@ -1,0 +1,36 @@
+{
+  "title": "Google Compute Engine Incident #17007 – 502 errors for HTTP(S) Load Balancers",
+  "symptoms": "Clients saw a surge of 502 responses from the HTTP(S) Load Balancer, with overall error rates around 25% and up to 100% for recently changed balancers. Deployments to App Engine Flexible failed because configuration changes were paused. Health‑check failures and server restarts were also reported.",
+  "rootCause": "A bug in the load‑balancer configuration pipeline caused a master server that could not read the latest config (due to loss of access to the distributed file system) to take over. Its test of the new config failed, so it rolled back all load balancers to an outdated configuration. The rollback triggered massive garbage‑collection on Google Frontend servers, exhausting CPU and causing health‑check failures that produced the 502 errors.",
+  "resolution": "On‑call engineers switched the configuration process to a healthy master server, which stopped the rollback and restored normal traffic within a minute. They then halted all load‑balancer configuration updates until the root cause was verified, and later implemented safeguards to prevent outdated configs from being pushed and to improve GFE garbage‑collection handling.",
+  "timeline": [
+    {
+      "ts": "2017-04-05T01:13:00-07:00",
+      "text": "Error rate spikes; 502 responses begin"
+    },
+    {
+      "ts": "2017-04-05T01:22:00-07:00",
+      "text": "On‑call engineers paged"
+    },
+    {
+      "ts": "2017-04-05T01:34:00-07:00",
+      "text": "Switched configuration master to a healthy server, mitigating the issue"
+    },
+    {
+      "ts": "2017-04-05T01:35:00-07:00",
+      "text": "Incident officially ends as error rate returns to normal"
+    },
+    {
+      "ts": "2017-04-05T05:16:00-07:00",
+      "text": "Configuration updates resumed after pause"
+    }
+  ],
+  "affectedServices": [
+    "Google Cloud HTTP(S) Load Balancer",
+    "App Engine Flexible",
+    "Google Frontend (GFE)"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.cloud.google.com/incident/compute/17007#5659118702428160",
+  "contentHash": "abcfc99bc889e222"
+}

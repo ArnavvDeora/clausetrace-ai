@@ -1,0 +1,43 @@
+{
+  "title": "Slack Incident on February 22, 2022",
+  "symptoms": "Users experienced connection errors and could not load Slack; client‑boot requests timed out or returned error pages; API latency spiked and many database timeouts were observed; internal services reported high load on the datastore.",
+  "rootCause": "A newly introduced cache‑control service (Mcrib) generated an incorrect Mcrouter configuration after a Consul‑driven cache node change, causing many cache slots to be empty. The resulting cache misses flooded a Vitess keyspace (user‑sharded channel membership) with queries, overwhelming the database and triggering a cascading failure.",
+  "resolution": "Engineers applied a throttling limit to client‑boot requests to immediately reduce database pressure, then iteratively adjusted the limit while fixing Mcrib’s logic and rebuilding a healthy cache ring. Once the cache tier stabilized and database load fell, the throttling was removed and normal service resumed.",
+  "timeline": [
+    {
+      "ts": "2022-02-22T06:00:00-07:00",
+      "text": "User tickets and alerts about connection failures begin arriving."
+    },
+    {
+      "ts": "2022-02-22T06:10:00-07:00",
+      "text": "Investigation reveals high load on Vitess keyspace handling channel membership."
+    },
+    {
+      "ts": "2022-02-22T06:20:00-07:00",
+      "text": "Throttle on client‑boot requests is applied to cut database pressure."
+    },
+    {
+      "ts": "2022-02-22T06:35:00-07:00",
+      "text": "Throttle limit increased too aggressively, load spikes again; throttle reduced."
+    },
+    {
+      "ts": "2022-02-22T07:00:00-07:00",
+      "text": "Mcrib bug identified and corrected; cache ring rebuilt."
+    },
+    {
+      "ts": "2022-02-22T07:30:00-07:00",
+      "text": "Database load normalizes, throttling removed, service restored for all users."
+    }
+  ],
+  "affectedServices": [
+    "Client boot service",
+    "Vitess datastore",
+    "Memcached cache",
+    "Mcrouter",
+    "Mcrib",
+    "Consul"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://slack.engineering/slacks-incident-on-2-22-22/",
+  "contentHash": "2f58dc8a050fcf7e"
+}

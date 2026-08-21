@@ -21,18 +21,18 @@ function seeded(ranked: Array<{ docId: string }>): string[] {
 beforeAll(async () => {
   pool = createPool();
   await runMigrations(pool);
-  await clearTestCorpus(pool);
-  ids = await seedTestCorpus(pool);
+  await clearTestCorpus(pool, 'arms');
+  ids = await seedTestCorpus(pool, 'arms');
 });
 afterAll(async () => {
-  await clearTestCorpus(pool);
+  await clearTestCorpus(pool, 'arms');
   await pool.end();
 });
 
 describe('entityArm', () => {
   it('ranks the document containing the exact error code first', async () => {
-    const ranked = await entityArm(pool, [{ type: 'ERROR_CODE', canonicalValue: 'ERR_9001' }], 5);
-    expect(ranked[0].docId).toBe(ids.pool);
+    const ranked = await entityArm(pool, [{ type: 'ERROR_CODE', canonicalValue: 'ERR_9001' }], 20);
+    expect(seeded(ranked)[0]).toBe(ids.pool);
   });
 
   it('returns nothing when no entity is known to the corpus', async () => {
@@ -45,7 +45,7 @@ describe('entityArm', () => {
   });
 
   it('scores a rare entity above a common one', async () => {
-    const rare = await entityArm(pool, [{ type: 'ERROR_CODE', canonicalValue: 'ERR_9001' }], 5);
+    const rare = await entityArm(pool, [{ type: 'ERROR_CODE', canonicalValue: 'ERR_9001' }], 20);
     const common = await entityArm(
       pool,
       [{ type: 'SERVICE_NAME', canonicalValue: 'payment-svc' }],

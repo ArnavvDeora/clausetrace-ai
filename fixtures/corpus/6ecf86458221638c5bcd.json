@@ -1,0 +1,45 @@
+{
+  "title": "Slack Outage – January 4 2021",
+  "symptoms": "Error rates rose and alerts stopped firing as the dashboarding service went down. Engineers saw widespread packet loss and high latency, causing the web tier to saturate. Message delivery success fell to ~99 % (normally >99.999 %). Instances were marked unhealthy, SSH sessions were abruptly terminated, and the autoscaling system incorrectly down‑scaled the web tier. Overall Slack became largely unavailable.",
+  "rootCause": "A network degradation in AWS caused packet loss and latency spikes. The web tier’s scaling logic mis‑interpreted the resulting low CPU usage as a signal to downscale, then later upscaled while many new instances failed to provision because the provision‑service hit its Linux open‑files limit and an AWS quota limit under the heavy provisioning load. The combination of network issues, flawed autoscaling reactions, and provision‑service resource exhaustion left the service under‑capacity.",
+  "resolution": "The team disabled the automatic downscaling, increased the open‑files limit and resolved the AWS quota issue for provision‑service, cleared broken instances, and manually added capacity. Once provision‑service recovered (≈8:15 am PST) healthy instances came online, monitoring dashboards were restored, and the web tier returned to normal operation.",
+  "timeline": [
+    {
+      "ts": "2021-01-04T06:57:00-08:00",
+      "text": "Message success rate dropped to 99 % despite 99.999 % target."
+    },
+    {
+      "ts": "2021-01-04T07:00:00-08:00",
+      "text": "Mini‑peak combined with network loss saturated the web tier; packet loss increased."
+    },
+    {
+      "ts": "2021-01-04T07:01:00-08:00",
+      "text": "Autoscaling attempted to add ~1,200 new web servers."
+    },
+    {
+      "ts": "2021-01-04T07:05:00-08:00",
+      "text": "Provision‑service hit open‑files and AWS quota limits, preventing new instances from becoming healthy."
+    },
+    {
+      "ts": "2021-01-04T07:10:00-08:00",
+      "text": "Autoscaling downscaled web tier due to low CPU, further reducing capacity."
+    },
+    {
+      "ts": "2021-01-04T07:15:00-08:00",
+      "text": "Engineers’ SSH sessions were cut as instances were terminated."
+    },
+    {
+      "ts": "2021-01-04T08:15:00-08:00",
+      "text": "Provision‑service restored; healthy instances entered service; dashboards returned; Slack recovered."
+    }
+  ],
+  "affectedServices": [
+    "Web tier",
+    "Provision‑service",
+    "Dashboard/Alerting service",
+    "Monitoring infrastructure"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://slack.engineering/slacks-outage-on-january-4th-2021/",
+  "contentHash": "f1dd08b3e7cd18f6"
+}
