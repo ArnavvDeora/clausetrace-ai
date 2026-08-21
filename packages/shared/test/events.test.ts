@@ -6,6 +6,7 @@ import {
   MatchHistoricalEventSchema,
   IncidentStateEventSchema,
   PipelineHealthEventSchema,
+  PostmortemReadyEventSchema,
 } from '../src/events.js';
 
 const valid = {
@@ -180,5 +181,26 @@ describe('ServerEventSchema — the full union', () => {
 
   it('rejects an event whose type is not in the union', () => {
     expect(() => ServerEventSchema.parse({ ...entityEvent, type: 'nope' })).toThrow();
+  });
+});
+
+describe('PostmortemReadyEventSchema', () => {
+  const ready = {
+    type: 'postmortem:ready',
+    incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+    seq: '1718040000900-0',
+    postmortemId: '9f8a1c2e-0000-4000-8000-0000000000aa',
+  };
+
+  it('accepts a ready notice', () => {
+    expect(PostmortemReadyEventSchema.parse(ready).postmortemId).toBe(ready.postmortemId);
+  });
+
+  it('is part of the server event union', () => {
+    expect(ServerEventSchema.parse(ready).type).toBe('postmortem:ready');
+  });
+
+  it('rejects one with no post-mortem id', () => {
+    expect(() => PostmortemReadyEventSchema.parse({ ...ready, postmortemId: '' })).toThrow();
   });
 });

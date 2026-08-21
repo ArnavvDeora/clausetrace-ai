@@ -206,3 +206,19 @@ describe('applyEvent — state and health', () => {
     expect(useIncidentStore.getState().incident?.state).toBe('MITIGATING');
   });
 });
+
+describe('applyEvent — postmortem', () => {
+  it('records the post-mortem id when closure finishes', () => {
+    const state = applyEvent(emptyState(), {
+      type: 'postmortem:ready',
+      incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+      seq: '1718040000900-0',
+      postmortemId: 'pm-1',
+    });
+    expect(state.postmortemId).toBe('pm-1');
+  });
+
+  it('has no post-mortem until one is announced', () => {
+    expect(emptyState().postmortemId).toBeNull();
+  });
+});

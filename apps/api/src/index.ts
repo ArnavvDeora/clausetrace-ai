@@ -1,5 +1,5 @@
 import { createServer as createHttpServer } from 'node:http';
-import { createRedis, publishControl } from '@clausetrace/bus';
+import { createRedis, publishClosure, publishControl } from '@clausetrace/bus';
 import { createServer } from './server.js';
 import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
@@ -8,11 +8,13 @@ import { loadEmbedder } from '@clausetrace/embed';
 import {
   GroqEntityExtractor,
   RegexEntityExtractor,
+  chooseGenerator,
   loadKeyterms,
   type EntityExtractor,
 } from '@clausetrace/nlp';
 import { search } from './retrieval/search.js';
 import { createEnricher } from './pipeline/enrich.js';
+import { startClosureConsumer } from './pipeline/closure.js';
 import { logRedactions } from './db/entities.js';
 import { startConsumer, type ConsumerHandle } from './pipeline/consumer.js';
 
@@ -34,6 +36,10 @@ const extractor: EntityExtractor =
     : new RegexEntityExtractor();
 
 const keyterms = await loadKeyterms();
+
+// Falls back to the deterministic template when no key is configured, so a closed
+// incident is documented whether or not a provider is reachable.
+const postmortemGenerator = chooseGenerator(process.env);
 
 // A consumer starts on demand — when a client subscribes to an incident, or via
 // POST /api/incidents/:id/consume. The Map makes both paths idempotent.
@@ -85,10 +91,26 @@ const httpServer = createHttpServer(
       void publishControl(controlRedis, { type: 'leave', incidentId, channelId }).catch(
         (err: unknown) => console.error(JSON.stringify({ msg: 'leave publish failed' }), err),
       );
+      // Durable: the post-mortem survives an api restart mid-generation, which is
+      // what makes "every closed incident is documented" a property rather than a hope.
+      void publishClosure(controlRedis, { incidentId }).catch((err: unknown) =>
+        console.error(JSON.stringify({ msg: 'closure enqueue failed', incidentId }), err),
+      );
     },
   }),
 );
 gateway = attachGateway(httpServer, { pool, onSubscribe: consume });
+
+startClosureConsumer({
+  redis: createRedis(),
+  group: 'closure',
+  consumer: `api-${process.pid}`,
+  pool,
+  embedder,
+  generator: postmortemGenerator,
+  search: (req) => search({ pool, embedder }, req),
+  emit: (event) => gateway.broadcast(event),
+});
 
 httpServer.listen(port, () => {
   console.log(JSON.stringify({ msg: 'api listening', port }));

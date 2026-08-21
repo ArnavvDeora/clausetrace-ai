@@ -30,6 +30,9 @@ export interface IncidentState {
   mentionsBySegment: Record<string, IndexedMention[]>;
   incident: IncidentMeta | null;
   health: PipelineHealthEvent | null;
+  /** Set when closure finishes. Phase 7's viewer links to it; until then it marks
+   *  that the incident is documented. */
+  postmortemId: string | null;
   lastSeq: string | null;
   connection: ConnectionStatus;
 }
@@ -42,6 +45,7 @@ export function emptyState(): IncidentState {
     mentionsBySegment: {},
     incident: null,
     health: null,
+    postmortemId: null,
     lastSeq: null,
     connection: 'connecting',
   };
@@ -100,6 +104,9 @@ export function applyEvent(state: IncidentState, event: ServerEvent): IncidentSt
 
     case 'pipeline:health':
       return { ...state, health: event, lastSeq };
+
+    case 'postmortem:ready':
+      return { ...state, postmortemId: event.postmortemId, lastSeq };
   }
 }
 
