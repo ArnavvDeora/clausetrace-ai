@@ -1,0 +1,29 @@
+{
+  "title": "Google Cloud Storage Incident #19002",
+  "symptoms": "Engineers observed elevated error rates and long‑tail latency in Google Cloud Storage (average 4.8% error, peaks up to 31%), Stackdriver Monitoring (up to 5% errors retrieving historical time series), and App Engine's Blobstore API (latency spikes, error rate up to 21%). App Engine deployments experienced error spikes up to 90% and static file serving also failed.",
+  "rootCause": "A configuration change made on 2019‑03‑12 to reduce metadata storage for the internal blob service unintentionally overloaded the lookup component for blob locations, triggering a cascading failure.",
+  "resolution": "SREs stopped the configuration‑change job at 18:56 PDT, manually throttled traffic to the blob service, and allowed the system to recover, restoring normal operation by 22:50 PDT.",
+  "timeline": [
+    {
+      "ts": "2019-03-12T18:40:00-07:00",
+      "text": "Incident began, elevated error rates observed across services."
+    },
+    {
+      "ts": "2019-03-12T18:56:00-07:00",
+      "text": "SREs alerted, stopped the job making the configuration change and began traffic reduction."
+    },
+    {
+      "ts": "2019-03-12T22:50:00-07:00",
+      "text": "Service recovered and incident ended."
+    }
+  ],
+  "affectedServices": [
+    "Google Cloud Storage",
+    "Stackdriver Monitoring",
+    "App Engine"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.cloud.google.com/incident/storage/19002",
+  "entities": [],
+  "contentHash": "83838f2d9cd82fc0"
+}

@@ -1,0 +1,48 @@
+{
+  "title": "December 17th SA‑EAST‑1 outage",
+  "symptoms": "A single Availability Zone in SA‑EAST‑1 lost power, two backup generators failed, the remaining generators were overloaded and shut down, and both AZs suffered about 20 minutes of degraded internet connectivity after a manually‑reconnected network device announced an invalid route.",
+  "rootCause": "The local utility substation lost electricity, causing the site’s backup power system to engage. One generator’s breaker tripped and a second suffered a mechanical failure; the automated generator‑control system then failed to aggregate the remaining generators, leading to a cascade shutdown. After power was restored, a network technician manually re‑connected a switch with an incorrect configuration, which announced an invalid route and degraded network traffic.",
+  "resolution": "Engineers manually restarted the failed generators and bypassed the faulty control system to restore sufficient power. The misconfigured network device was removed, eliminating the bad route and restoring full connectivity. All instances were brought back online.",
+  "timeline": [
+    {
+      "ts": "2023-12-17T22:05:00-08:00",
+      "text": "Power outage at local substation affecting one AZ in SA‑EAST‑1."
+    },
+    {
+      "ts": "2023-12-17T22:07:00-08:00",
+      "text": "Backup generator 1 breaker tripped, taking it offline."
+    },
+    {
+      "ts": "2023-12-17T22:09:00-08:00",
+      "text": "Backup generator 2 experienced mechanical failure."
+    },
+    {
+      "ts": "2023-12-17T22:12:00-08:00",
+      "text": "Remaining generators overloaded and shut down."
+    },
+    {
+      "ts": "2023-12-17T22:20:00-08:00",
+      "text": "Engineers manually restarted generators and restored power."
+    },
+    {
+      "ts": "2023-12-18T04:05:00-03:00",
+      "text": "Power restored; network device manually reconnected with wrong config."
+    },
+    {
+      "ts": "2023-12-18T04:07:00-03:00",
+      "text": "Invalid route announced, causing degraded internet for both AZs."
+    },
+    {
+      "ts": "2023-12-18T04:27:00-03:00",
+      "text": "Misconfigured device removed; connectivity fully restored."
+    },
+    {
+      "ts": "2023-12-18T04:30:00-03:00",
+      "text": "All services back online."
+    }
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://aws.amazon.com/message/656481/",
+  "entities": [],
+  "contentHash": "5c825a338bfedfdf"
+}

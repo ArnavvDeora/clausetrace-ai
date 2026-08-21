@@ -1,0 +1,69 @@
+{
+  "title": "GitHub Availability Report: July 2024",
+  "symptoms": "Webhooks deliveries were delayed up to 71 minutes, GitHub Actions runs on pull requests saw extra 45‑second delays, Copilot code completions showed a 1.16% error rate and Copilot Chat peaked at 63% errors, Copilot Chat was completely unavailable for ~2.5 hours, Actions workflow jobs were stuck in queue (up to 50% of jobs) and Pages deployments failed, self‑hosted runner registration was blocked, and overall latency increased across several services.",
+  "rootCause": "A series of independent failures caused the degradation: (1) a configuration change removed authentication from Webhooks background‑job requests, causing those requests to be rejected; (2) health‑probe failures in the background‑job processing service triggered a crash loop in its API layer, reducing capacity; (3) a partner‑run resource‑cleanup job mistakenly deleted a critical resource group, removing essential resources; (4) routine maintenance by a service provider disconnected GitHub services and overwhelmed a dependent service during reconnection; (5) an upstream network outage made a geo‑replicated backend in the central US region unreachable and the replication settings prevented failover.",
+  "resolution": "The Webhooks issue was fixed by restoring the authentication configuration; the background‑job capacity problem was cleared with a service deployment that broke the crash loop; the partner‑cleanup impact was mitigated by stopping the job, restoring the deleted resources, and adding safeguards; the maintenance‑induced overload was addressed by improving reconnection and circuit‑breaker logic for dependent services; the network‑related outage was resolved by updating the geo‑replication configuration to allow traffic to route around the unavailable region and by rerouting Copilot traffic to healthy regions.",
+  "timeline": [
+    {
+      "ts": "2024-07-05T16:31Z",
+      "text": "Webhooks deliveries began lagging after auth was removed from background‑job requests."
+    },
+    {
+      "ts": "2024-07-05T18:21Z",
+      "text": "Health‑probe failures caused a crash loop in the background‑job API, adding delays to Actions runs."
+    },
+    {
+      "ts": "2024-07-13T00:01Z",
+      "text": "Copilot code completions and Copilot Chat error rates spiked due to a partner resource‑cleanup job deleting essential resources."
+    },
+    {
+      "ts": "2024-07-13T01:00Z",
+      "text": "Traffic for Copilot Chat was rerouted, reducing error rates."
+    },
+    {
+      "ts": "2024-07-16T00:30Z",
+      "text": "Routine maintenance disconnected services; reconnection overwhelmed a dependent service, causing near‑100% errors for Copilot Chat."
+    },
+    {
+      "ts": "2024-07-18T22:38Z",
+      "text": "Upstream network outage made a central‑US backend unreachable; Actions jobs queued, Pages deployments stalled, and Copilot requests saw errors until replication config was updated."
+    }
+  ],
+  "affectedServices": [
+    "Webhooks",
+    "GitHub Actions",
+    "GitHub Copilot",
+    "GitHub Copilot Chat",
+    "GitHub Pages",
+    "background job processing service"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://github.blog/news-insights/company-news/github-availability-report-july-2024/",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "circuit-breaking"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "self-hosted"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "geo-replication"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "large-hosted"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "real-time"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "post-incident"
+    }
+  ],
+  "contentHash": "177947dda8b2bbb3"
+}

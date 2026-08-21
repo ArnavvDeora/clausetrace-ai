@@ -1,0 +1,136 @@
+{
+  "title": "Intermittent downtime from repeated crashes",
+  "symptoms": "At 15:40 the on‑call engineer received an H10 – App crashed error from Heroku, indicating the dyno had terminated. The service went down, recovered briefly after a manual restart at 15:42, then crashed again at 15:47 and continued to restart with Heroku’s cool‑off policy, causing intermittent availability for about 13 minutes. Engineers observed missing log lines, truncated stack traces, and no Sentry reports because the process exited on an unhandled panic. The app appeared unresponsive to web requests, Pub/Sub messages, and cron jobs during the outage.",
+  "rootCause": "A malformed Pub/Sub message (a “poison pill”) triggered an unhandled panic in the Go monolith. The panic bypassed the application‑wide panic handlers, causing the process to exit. Heroku’s dyno crash/restart policy then repeatedly restarted the container, but the same bad message was redelivered, leading to a loop of crashes. Logging overload and rate‑limiting prevented the original stack trace from being captured, obscuring the root cause initially.",
+  "resolution": "Engineers manually restarted the dynos to regain service, then purged the offending GCP Pub/Sub subscriptions to drop the bad messages. A code change was deployed at 16:48 that added robust panic handling around message processing to prevent the process from exiting. Later, at 17:24, the architecture was refactored to run web, worker, and cron workloads in separate dynos, isolating future crashes to a single component. Monitoring and alerting were updated to surface panics earlier.",
+  "timeline": [
+    {
+      "ts": "15:40",
+      "text": "Initial crash – H10 error reported"
+    },
+    {
+      "ts": "15:42",
+      "text": "Manual dyno restart brought app back up"
+    },
+    {
+      "ts": "15:47",
+      "text": "Subsequent crashes observed, manual restarts continued"
+    },
+    {
+      "ts": "16:00",
+      "text": "Started purging GCP Pub/Sub subscriptions to remove bad messages"
+    },
+    {
+      "ts": "16:12",
+      "text": "App stopped crashing after purge"
+    },
+    {
+      "ts": "16:13",
+      "text": "Team regrouped and began mitigation work"
+    },
+    {
+      "ts": "16:48",
+      "text": "Deployed fix that adds panic handling for message handlers"
+    },
+    {
+      "ts": "17:24",
+      "text": "Deployed split of web, worker and cron into separate dynos"
+    }
+  ],
+  "affectedServices": [
+    "web",
+    "worker",
+    "cron",
+    "GCP Pub/Sub",
+    "Heroku"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://incident.io/blog/intermittent-downtime",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "write-up"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "back-off"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "end-of-week"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "on-call"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "out-of-memory"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "cool-off"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "up-to"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "best-effort"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "non-critical"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "stand-up"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "uh-oh"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "zero-value"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "long-running"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "right-sizing"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "slow/stopping.If"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "on-or-off"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "easy-to-miss"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "edge-case"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "third-party"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "follow-ups"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "work-type"
+    }
+  ],
+  "contentHash": "7f962f9910c8df8f"
+}

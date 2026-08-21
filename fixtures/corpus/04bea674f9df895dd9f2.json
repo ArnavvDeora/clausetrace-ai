@@ -1,0 +1,84 @@
+{
+  "title": "Outage report 7 July 2020",
+  "symptoms": "From 16:06 UTC the PythonAnywhere front‑end returned many errors and became very slow; user‑hosted websites that stored files on the affected server livefile1 were inaccessible, and consoles, notebooks, scheduled and always‑on tasks stopped. Sites on other file servers could not be started or reloaded until the problem cleared, and a short five‑minute window of interruption occurred for them around 18:53‑19:46 UTC. The monitoring system reported blocked file‑access calls that timed out.",
+  "rootCause": "A primary EBS volume attached to the file server livefile1 suffered multiple component failures, causing the whole RAID‑LVM array on that server to become unavailable. This broke the first layer of redundancy and prevented access to the mirrored storage used by many user accounts.",
+  "resolution": "The team failed over to the real‑time DRBD‑mirrored backup volumes, restored the affected LVM groups, and restarted the worker processes on the web and console servers. After the fail‑over the services returned to normal and the remaining sites were brought back online. Post‑incident actions include improving the fail‑over playbook and adding additional health checks.",
+  "timeline": [
+    {
+      "ts": "2020-07-07T16:06:00Z",
+      "text": "Monitoring alerted to widespread timeouts on livefile1; investigation identified blocked file‑access calls."
+    },
+    {
+      "ts": "2020-07-07T16:10:00Z",
+      "text": "Engineers began failing over livefile1 storage to the DRBD backup server."
+    },
+    {
+      "ts": "2020-07-07T18:53:00Z",
+      "text": "Partial services restored; remaining sites still pending restart."
+    },
+    {
+      "ts": "2020-07-07T19:46:00Z",
+      "text": "All user websites back online; scheduled and always‑on tasks resumed."
+    },
+    {
+      "ts": "2020-07-07T21:24:00Z",
+      "text": "Final cleanup completed and full functionality confirmed."
+    }
+  ],
+  "affectedServices": [
+    "PythonAnywhere web front‑end",
+    "user‑hosted websites",
+    "scheduled tasks",
+    "always‑on tasks",
+    "console and notebook services"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://blog.pythonanywhere.com/189/",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "always-on"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "network-attached"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "high-availability"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "real-time"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "one-in-a-thousand-years"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "kernel-level"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "hardware-related"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "re-provision"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "higher-level"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "file-to-backup"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "as-needed"
+    }
+  ],
+  "contentHash": "77f9974aef634925"
+}

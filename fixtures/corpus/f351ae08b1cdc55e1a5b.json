@@ -1,0 +1,49 @@
+{
+  "title": "Outage Postmortem - January 24 2017",
+  "symptoms": "At 17:53 UTC the Stack Exchange network entered read‑only mode and then became completely unavailable. Engineers observed system degradation, read‑only errors, and a full site outage lasting about 12 minutes. Monitoring showed roughly 2 minutes to detect the issue, 5 minutes to identify the primary SQL server (NY‑SQL02) as the source, and another 10 minutes until service was restored. About 3.5 seconds of uncommitted transactions were lost when they were rolled back.",
+  "rootCause": "The primary SQL Server instance NY‑SQL02 suffered a bugcheck, which forced it into read‑only. A bug in the application‑level failover logic prevented the standby SQL servers from taking over, causing the entire Stack Exchange network to go offline. The precise trigger for the bugcheck was not confirmed, but logs suggested a potentially bad DIMM in the 384 GB memory configuration.",
+  "resolution": "Operators restarted the SQL service on NY‑SQL02, performed a health sanity check, and then switched the sites back to read‑write mode. Subsequently NY‑SQL02 was taken out of production for testing (including memory diagnostics) and the SQL cluster was upgraded to 2016 SP1 CU1, with NY‑SQL01 handling all traffic.",
+  "timeline": [
+    {
+      "ts": "2017-01-24T17:53:00Z",
+      "text": "Network entered read‑only mode and began degrading."
+    },
+    {
+      "ts": "2017-01-24T17:55:00Z",
+      "text": "Issue detected by monitoring (≈2 min after start)."
+    },
+    {
+      "ts": "2017-01-24T17:58:00Z",
+      "text": "Root cause identified as NY‑SQL02 bugcheck (≈5 min to locate)."
+    },
+    {
+      "ts": "2017-01-24T18:08:00Z",
+      "text": "SQL service on NY‑SQL02 restarted; network returned to read‑only."
+    },
+    {
+      "ts": "2017-01-24T18:10:00Z",
+      "text": "Sanity check completed and sites switched back to read‑write, ending outage (≈12 min total)."
+    }
+  ],
+  "affectedServices": [
+    "Stack Overflow",
+    "Stack Exchange network"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "http://web.archive.org/web/20170130231315/https://stackstatus.net/post/156407746074/outage-postmortem-january-24-2017",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "read-only"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "application-level"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "read-write"
+    }
+  ],
+  "contentHash": "8c8585993cda56b5"
+}

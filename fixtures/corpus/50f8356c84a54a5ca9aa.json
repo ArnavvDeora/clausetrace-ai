@@ -1,0 +1,45 @@
+{
+  "title": "How I Broke `git push heroku main`",
+  "symptoms": "During the production rollout we observed a sharp spike in HTTP 401 responses from the Git server, causing push operations to fail and triggering alerts.",
+  "rootCause": "A batch of instances was upgraded to the new code before the new configuration variable was propagated, so the service made unauthenticated calls to a private API and returned 401 errors. The deployment workflow allowed code rollout without verifying that config variables were synchronized.",
+  "resolution": "Executed the configuration‑distribution script to push the new variable to all instances, then terminated the affected processes so they restarted with the updated configuration, which stopped the 401 responses. Going forward the team will merge config propagation with code deployment or add a safeguard warning when they are out of sync.",
+  "timeline": [
+    {
+      "ts": "2026-09-03T08:00:00Z",
+      "text": "Set new config variable on staging and production via internal framework."
+    },
+    {
+      "ts": "2026-09-03T09:30:00Z",
+      "text": "Deployed new code to staging; deployment succeeded."
+    },
+    {
+      "ts": "2026-09-03T11:00:00Z",
+      "text": "Started production deployment without transmitting config variable to instances."
+    },
+    {
+      "ts": "2026-09-03T11:15:00Z",
+      "text": "Alert fired showing spike in HTTP 401 responses."
+    },
+    {
+      "ts": "2026-09-03T11:20:00Z",
+      "text": "Ran script to transmit config variable, killed impacted processes, services restarted."
+    },
+    {
+      "ts": "2026-09-03T11:30:00Z",
+      "text": "HTTP 401 rates returned to normal; incident resolved."
+    }
+  ],
+  "affectedServices": [
+    "Git server",
+    "internal API"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://blog.heroku.com/how-i-broke-git-push-heroku-main",
+  "entities": [
+    {
+      "type": "ERROR_CODE",
+      "canonicalValue": "HTTP-401"
+    }
+  ],
+  "contentHash": "04e77b077d167694"
+}

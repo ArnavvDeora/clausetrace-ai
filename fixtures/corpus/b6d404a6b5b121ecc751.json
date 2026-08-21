@@ -1,0 +1,83 @@
+{
+  "title": "AWS Service Disruption in US East-1 on June 29, 2012",
+  "symptoms": "Engineers observed utility power fluctuations followed by a failed generator transfer in one datacenter; UPS units depleted causing servers to lose power; EC2 instances, EBS volumes, RDS instances and ELB instances in the affected Availability Zone went offline; region‑wide control‑plane APIs showed degraded performance or timeouts, preventing customers from creating, modifying or deleting resources.",
+  "rootCause": "Both generators in the impacted datacenter could not provide stable voltage when the utility power switched off, so the load never transferred to backup power and the UPS batteries ran out, resulting in a loss of power to the servers.",
+  "resolution": "Generators were manually stabilized and power was restored; the faulty generators and switching equipment will be repaired, recertified and retested or replaced; procedures were changed to lengthen the generator‑stabilization window, broaden power‑quality tolerances, and expand 24x7 onsite engineering staff to perform manual switches if needed.",
+  "timeline": [
+    {
+      "ts": "7:24pm PDT",
+      "text": "Voltage spike triggered utility switches; both datacenters attempted transfer to generator power; one succeeded, the other generators failed to stabilize."
+    },
+    {
+      "ts": "7:57pm PDT",
+      "text": "Utility power failed a second time; the same datacenter again could not transfer to generators, leaving servers on UPS."
+    },
+    {
+      "ts": "8:04pm PDT",
+      "text": "UPS batteries began to deplete and servers started losing power."
+    },
+    {
+      "ts": "8:14pm PDT",
+      "text": "Backup generators were stabilized and UPS units restarted, restoring power to racks."
+    },
+    {
+      "ts": "8:24pm PDT",
+      "text": "Full power restored to the entire facility."
+    }
+  ],
+  "affectedServices": [
+    "EC2",
+    "EBS",
+    "RDS",
+    "ELB"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://aws.amazon.com/message/67457/",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "single-digit"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "in-flight"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "read-only"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "hand-managed"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "end-point"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "end-points"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "web-browsers"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "non-browser"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "power-affected"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "time-sensitive"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "re-weighting"
+    }
+  ],
+  "contentHash": "00e4acbe44e77da1"
+}
