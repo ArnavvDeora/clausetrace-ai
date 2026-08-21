@@ -161,6 +161,37 @@ describe('enrich', () => {
     expect(stages.find((s) => s.stage === 'ner')?.degradeLevel).toBe(1);
   });
 
+  it('suggests a state when the room says what it is doing', async () => {
+    await persistSegment();
+    await enricher().enrich(segment({ text: "we're rolling back the deploy" }));
+
+    const suggested = emitted.filter((e) => e.type === 'state:suggested');
+    expect(suggested).toHaveLength(1);
+    expect(suggested[0]).toMatchObject({
+      incidentId,
+      suggestedState: 'MITIGATING',
+      rationale: 'rolling back',
+    });
+  });
+
+  it('suggests nothing for ordinary chatter', async () => {
+    // Advisory means advisory: a suggestion on every segment is noise, and noise
+    // beside the one control the commander has is worse than silence.
+    await persistSegment();
+    await enricher().enrich(segment({ text: 'can everyone hear me okay' }));
+
+    expect(emitted.some((e) => e.type === 'state:suggested')).toBe(false);
+  });
+
+  it('never changes the state itself', async () => {
+    await persistSegment();
+    await enricher().enrich(segment({ text: 'okay, calling it resolved' }));
+
+    // Appendix A: human-set, LLM-suggested. An enricher that emitted incident:state
+    // would be auto-inference, which was rejected because it fails visibly.
+    expect(emitted.some((e) => e.type === 'incident:state')).toBe(false);
+  });
+
   it('survives a retrieval failure without losing the entities', async () => {
     await persistSegment();
     const e = createEnricher({

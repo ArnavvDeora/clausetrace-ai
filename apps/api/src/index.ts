@@ -4,6 +4,7 @@ import { createServer } from './server.js';
 import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
 import { attachGateway, type Gateway } from './socket/gateway.js';
+import type { MatchHistoricalEvent, ServerEvent } from '@clausetrace/shared';
 import { loadEmbedder } from '@clausetrace/embed';
 import {
   GroqEntityExtractor,
@@ -16,6 +17,8 @@ import { search } from './retrieval/search.js';
 import { createEnricher } from './pipeline/enrich.js';
 import { startClosureConsumer } from './pipeline/closure.js';
 import { logRedactions } from './db/entities.js';
+import { setIncidentState } from './db/state.js';
+import { incidentSnapshot } from './db/snapshot.js';
 import { startConsumer, type ConsumerHandle } from './pipeline/consumer.js';
 
 const port = Number(process.env.PORT ?? 8080);
@@ -44,6 +47,19 @@ const postmortemGenerator = chooseGenerator(process.env);
 // A consumer starts on demand — when a client subscribes to an incident, or via
 // POST /api/incidents/:id/consume. The Map makes both paths idempotent.
 const consumers = new Map<string, ConsumerHandle>();
+
+/**
+ * The last match set broadcast per incident, so a reconnecting client gets its
+ * context rail back. Not persisted: matches are a view over the corpus at one moment,
+ * and a restart should refill the rail on the next query rather than restore context
+ * that may no longer hold.
+ */
+const lastMatches = new Map<string, MatchHistoricalEvent>();
+
+function broadcast(event: ServerEvent): void {
+  if (event.type === 'match:historical') lastMatches.set(event.incidentId, event);
+  gateway.broadcast(event);
+}
 const controlRedis = createRedis();
 let gateway: Gateway;
 
@@ -56,7 +72,7 @@ function consume(incidentId: string): void {
     extractor,
     keyterms,
     search: (req) => search({ pool, embedder }, req),
-    emit: (event) => gateway.broadcast(event),
+    emit: broadcast,
   });
 
   consumers.set(
@@ -67,7 +83,7 @@ function consume(incidentId: string): void {
       incidentId,
       group: 'api',
       consumer: `api-${process.pid}`,
-      onEvent: (event) => gateway.broadcast(event),
+      onEvent: broadcast,
       prepare: (text) => enricher.prepare(text),
       enrich: (event) => enricher.enrich(event),
       onRedactions: (id, redactions) => logRedactions(pool, id, redactions),
@@ -99,7 +115,27 @@ const httpServer = createHttpServer(
     },
   }),
 );
-gateway = attachGateway(httpServer, { pool, onSubscribe: consume });
+gateway = attachGateway(httpServer, {
+  pool,
+  onSubscribe: consume,
+  // Broadcast rather than reply: the commander who clicked applies the change through
+  // the same reducer as everyone else, so there is exactly one path that moves state
+  // on a client and it is the authoritative one.
+  onSetState: async (req) => {
+    const change = await setIncidentState(pool, req.incidentId, req.state, req.actor);
+    if (!change.changed) return;
+    broadcast({
+      type: 'incident:state',
+      incidentId: req.incidentId,
+      seq: `${Date.now()}-0`,
+      state: change.state,
+      since: change.since,
+      actor: change.actor,
+    });
+  },
+  snapshot: (incidentId) =>
+    incidentSnapshot(pool, incidentId, lastMatches.get(incidentId) ?? null),
+});
 
 startClosureConsumer({
   redis: createRedis(),
@@ -109,7 +145,7 @@ startClosureConsumer({
   embedder,
   generator: postmortemGenerator,
   search: (req) => search({ pool, embedder }, req),
-  emit: (event) => gateway.broadcast(event),
+  emit: broadcast,
 });
 
 httpServer.listen(port, () => {

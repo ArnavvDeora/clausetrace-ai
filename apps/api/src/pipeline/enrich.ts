@@ -11,6 +11,7 @@ import {
   repair,
   shouldQuery,
   situationText,
+  suggestStateFromTranscript,
   type EntityExtractor,
   type LiveEntity,
   type Redaction,
@@ -84,6 +85,19 @@ export function createEnricher(deps: EnricherDeps): Enricher {
         }
 
         recent.push({ text: segment.text, tsMs: Date.parse(segment.ts) });
+
+        // Advisory only (§5.3, Appendix A). The commander sets the state; this says
+        // what the room sounded like, with the phrase it heard, and nothing more.
+        const suggestion = suggestStateFromTranscript(segment.text);
+        if (suggestion) {
+          deps.emit({
+            type: 'state:suggested',
+            incidentId: deps.incidentId,
+            seq: nextSeq(),
+            suggestedState: suggestion.state,
+            rationale: suggestion.rationale,
+          });
+        }
 
         const found = await timeStage(
           {
