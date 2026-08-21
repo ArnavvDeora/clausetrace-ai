@@ -9,6 +9,7 @@ const SERVER_EVENTS = [
   'match:historical',
   'incident:state',
   'pipeline:health',
+  'postmortem:ready',
 ] as const;
 
 export function connectIncidentSocket(incidentId: string, url: string): () => void {

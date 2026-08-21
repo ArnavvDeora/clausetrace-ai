@@ -99,12 +99,21 @@ export const PipelineHealthEventSchema = z.object({
 });
 export type PipelineHealthEvent = z.infer<typeof PipelineHealthEventSchema>;
 
+export const PostmortemReadyEventSchema = z.object({
+  type: z.literal('postmortem:ready'),
+  incidentId: z.string().uuid(),
+  seq: z.string().min(1),
+  postmortemId: z.string().min(1),
+});
+export type PostmortemReadyEvent = z.infer<typeof PostmortemReadyEventSchema>;
+
 export const ServerEventSchema = z.discriminatedUnion('type', [
   TranscriptSegmentEventSchema,
   EntityExtractedEventSchema,
   MatchHistoricalEventSchema,
   IncidentStateEventSchema,
   PipelineHealthEventSchema,
+  PostmortemReadyEventSchema,
 ]);
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 
