@@ -8,3 +8,5 @@ export {
   BenchmarkQuerySchema,
 } from './dataset.js';
 export type { AnnotatedSpan, BenchmarkSegment, BenchmarkQuery } from './dataset.js';
+export { scoreEntities, iou } from './entities.js';
+export type { Score } from './entities.js';
