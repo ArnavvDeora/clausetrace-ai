@@ -111,6 +111,23 @@ export interface MinedEntity {
  * almost nothing to match on. IDF is filled by refreshIdf, which needs every
  * document present before it can count anything.
  */
+/**
+ * A corpus document is mined once and read many times, so one mined under a looser
+ * extraction rule still carries whatever that rule accepted. Re-deriving each stored
+ * identifier from its own value is a cheap way to let a tightened rule clean the
+ * corpus at seed time, rather than waiting on a re-mine that costs provider quota.
+ *
+ * An identifier that no longer extracts from itself, or extracts as a different type,
+ * is no longer an identifier.
+ */
+function validate(mined: MinedEntity[]): MinedEntity[] {
+  return mined.filter((entity) =>
+    extractEntities(entity.canonicalValue).some(
+      (found) => found.type === entity.type && found.canonicalValue === entity.canonicalValue,
+    ),
+  );
+}
+
 export async function replaceDocEntities(
   pool: Pool,
   docId: string,
@@ -120,16 +137,15 @@ export async function replaceDocEntities(
   await pool.query('delete from doc_entities where doc_id = $1', [docId]);
 
   const merged = new Map<string, MinedEntity>();
+  for (const entity of validate(mined)) {
+    merged.set(`${entity.type}:${entity.canonicalValue}`, entity);
+  }
   for (const entity of extractEntities(text)) {
     merged.set(`${entity.type}:${entity.canonicalValue}`, {
       type: entity.type,
       canonicalValue: entity.canonicalValue,
     });
   }
-  for (const entity of mined) {
-    merged.set(`${entity.type}:${entity.canonicalValue}`, entity);
-  }
-
   for (const entity of merged.values()) {
     await pool.query(
       `insert into doc_entities (doc_id, type, canonical_value, idf) values ($1,$2,$3,0)
