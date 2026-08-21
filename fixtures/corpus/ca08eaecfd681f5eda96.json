@@ -1,0 +1,43 @@
+{
+  "title": "GitHub availability report: February 2026",
+  "symptoms": "Engineers observed intermittent failures and slowdowns across many GitHub products: Dependabot stopped creating about 10 % of automated pull requests, GitHub Actions hosted runners and Codespaces were unavailable, queued jobs timed‑out, page loads on github.com failed, HTTPS Git pushes/pulls and the Git HTTPS proxy returned errors, Copilot, CodeQL, Dependabot, Pages and other features showed intermittent errors, and Codespaces provisioning failed at high rates in several regions.",
+  "rootCause": "Multiple independent failures occurred: (1) a cluster failover routed traffic to a read‑only database, breaking Dependabot job creation; (2) a loss of telemetry caused an accidental security‑policy rollout on the compute provider’s storage accounts, blocking VM metadata access and preventing VM lifecycle operations needed for runners and Codespaces; (3) a configuration change to a user‑settings cache triggered massive simultaneous cache rewrites, overwhelming a shared coordination component and exhausting connections in the Git HTTPS proxy; (4) a change to an authorization claim in a core networking service broke the codespace‑pool provisioning flow, and alert severity mis‑configuration delayed detection.",
+  "resolution": "The team paused Dependabot queues and restarted failed jobs, rolled back the erroneous security policies to restore VM operations, disabled the async cache rewrites and restarted the Git proxy (later also stopped the additional synchronous cache source), and corrected the authorization claim while improving alert thresholds and monitoring. Additional safeguards, new monitors, and throttling mechanisms were added to prevent recurrence.",
+  "timeline": [
+    {
+      "ts": "2026-02-02T17:41Z",
+      "text": "Dependabot degradation due to read‑only DB after cluster failover (≈1h5m)"
+    },
+    {
+      "ts": "2026-02-02T19:03Z",
+      "text": "Actions runners and Codespaces outage caused by misapplied security policies (≈5h53m)"
+    },
+    {
+      "ts": "2026-02-09T16:19Z",
+      "text": "First cache‑rewrite incident causing Git HTTPS proxy failures (≈1h21m)"
+    },
+    {
+      "ts": "2026-02-09T19:01Z",
+      "text": "Second cache‑rewrite incident with additional synchronous writes (≈1h8m)"
+    },
+    {
+      "ts": "2026-02-12T07:53Z",
+      "text": "Codespaces provisioning failures in EU/Asia/Australia due to auth‑claim change (≈2h3m)"
+    }
+  ],
+  "affectedServices": [
+    "Dependabot",
+    "GitHub Actions",
+    "GitHub Codespaces",
+    "GitHub Copilot",
+    "CodeQL",
+    "GitHub Pages",
+    "GitHub Enterprise Importer",
+    "GitHub API",
+    "github.com web UI",
+    "Git HTTPS proxy"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://github.blog/news-insights/company-news/github-availability-report-february-2026/",
+  "contentHash": "18e2b238b2099cc3"
+}

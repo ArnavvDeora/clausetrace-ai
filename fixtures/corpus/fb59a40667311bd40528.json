@@ -1,0 +1,48 @@
+{
+  "title": "GitHub availability incidents (May 9‑11, 2023)",
+  "symptoms": "During the three‑day window Git‑related services showed widespread degradation: many services could not read or write newly‑created Git objects, resulting in failed pushes, stale pull‑request views, and broken GitHub Actions workflows. On May 10 token issuance for GitHub Apps slowed dramatically, causing 8‑15% (peaking at 76%) request failures and preventing Actions, Codespaces and private Pages from authenticating. Overall, 8 of the 10 monitored services were marked red or yellow on the status page.",
+  "rootCause": "May 9: a configuration change meant to curb connection saturation was rolled out to the Git data service; the cluster failed over and the attempted rollback hit an internal infrastructure bug, leaving the database in a degraded state. May 10: an API handling GitHub‑App permission updates performed extremely large writes under certain conditions; a new client repeatedly retried timeouts, amplifying load and inflating write latency seven‑fold. May 11: the primary Git database crashed, triggering an automatic failover, but the read‑replica set was not re‑attached, overloading the primary and causing a 15‑26% request failure rate.",
+  "resolution": "May 9: the faulty config was reverted, a controlled failover completed, and a post‑recovery process reconciled missing Git objects and pull‑request data. May 10: load was throttled, the problematic API was patched to reject the expensive write pattern, and token‑issuance paths were restored after suspending the offending callers. May 11: the missing read replicas were re‑attached to the primary, restoring full read/write capacity; a deeper investigation into the crash and replica‑attachment logic was launched.",
+  "timeline": [
+    {
+      "ts": "2023-05-09T00:00Z",
+      "text": "Configuration change deployed to Git data service; cluster began failing over."
+    },
+    {
+      "ts": "2023-05-09T00:10Z",
+      "text": "Rollback attempted but failed due to internal error; read/write operations stalled."
+    },
+    {
+      "ts": "2023-05-09T01:15Z",
+      "text": "Gradual failover completed, writes restored; began data consistency recovery."
+    },
+    {
+      "ts": "2023-05-10T02:00Z",
+      "text": "GitHub App token DB latency spiked 7x after new caller triggered inefficient API."
+    },
+    {
+      "ts": "2023-05-10T03:30Z",
+      "text": "Load‑reduction measures applied and API patched to block large writes; token service recovered."
+    },
+    {
+      "ts": "2023-05-11T04:00Z",
+      "text": "Primary Git DB crashed; automated failover succeeded but read replicas were not attached."
+    },
+    {
+      "ts": "2023-05-11T04:20Z",
+      "text": "Read replicas re‑attached, request failures dropped; full service restoration completed later that day."
+    }
+  ],
+  "affectedServices": [
+    "Git data service",
+    "GitHub Actions",
+    "GitHub Pages",
+    "GitHub Codespaces",
+    "GitHub App authentication",
+    "Pull request UI",
+    "Push API"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://github.blog/news-insights/company-news/addressing-githubs-recent-availability-issues/",
+  "contentHash": "06629055c8f3d637"
+}

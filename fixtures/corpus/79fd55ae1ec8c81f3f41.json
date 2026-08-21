@@ -1,0 +1,33 @@
+{
+  "title": "Today’s outage for several Google services",
+  "symptoms": "Logged‑in Google products such as Gmail, Google+, Calendar and Docs became inaccessible, returning error messages for roughly 25 minutes (some users experienced up to 55 minutes).",
+  "rootCause": "A software defect in an internal configuration‑generation system produced an invalid configuration that was pushed to live services, causing them to drop user requests and emit errors.",
+  "resolution": "The configuration system automatically cleared the bad configuration and emitted a correct one, restoring service. The bug was later fixed, and additional validation and monitoring were added to prevent recurrence.",
+  "timeline": [
+    {
+      "ts": "10:55 PST",
+      "text": "Configuration generator emitted incorrect config due to bug."
+    },
+    {
+      "ts": "11:02 PST",
+      "text": "Users began seeing errors; monitoring alerted SRE team."
+    },
+    {
+      "ts": "11:14 PST",
+      "text": "Generator cleared bad config and sent correct configuration."
+    },
+    {
+      "ts": "11:30 PST",
+      "text": "Correct config propagated everywhere; services largely restored."
+    }
+  ],
+  "affectedServices": [
+    "Gmail",
+    "Google+",
+    "Calendar",
+    "Google Docs"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://googleblog.blogspot.com/2014/01/todays-outage-for-several-google.html",
+  "contentHash": "d10bbb805e05490a"
+}

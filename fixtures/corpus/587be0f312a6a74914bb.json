@@ -1,0 +1,35 @@
+{
+  "title": "About the boot.ini issue",
+  "symptoms": "Players reported that after installing the Classic‑to‑Premium graphics upgrade their Windows machines could not boot because the system file C:\\boot.ini was removed. The OS failed to start until the file was restored, causing game clients to be unusable and requiring users to seek technical support.",
+  "rootCause": "The installer script for the graphics upgrade used a Delete command with a relative filename (Delete \"boot.ini\") after setting SetOutPath \"$INSTDIR\". The Delete function actually requires a full path; without it the command deleted the file from the root of the drive, removing Windows' boot.ini. The mistake stemmed from assuming the working directory applied to Delete and from insufficient review and testing of the installer script.",
+  "resolution": "The installer script was updated to stop explicitly deleting the files and instead simply overwrite them, using full paths (e.g., Delete \"$INSTDIR\\boot.ini\"). A corrected graphics content upgrade was built and released on 6 December 2022 at 06:08 GMT, and the faulty installer was withdrawn from Tranquility around 03:40 GMT on 5 December.",
+  "timeline": [
+    {
+      "ts": "2022-11-30T14:59Z",
+      "text": "Installer script with faulty Delete commands added to source control."
+    },
+    {
+      "ts": "2022-12-02T00:00Z",
+      "text": "First graphics content upgrade using the new installer released on Singularity test server."
+    },
+    {
+      "ts": "2022-12-05T22:04Z",
+      "text": "Faulty graphics content upgrade deployed to Tranquility live servers with Trinity release."
+    },
+    {
+      "ts": "2022-12-05T03:40Z",
+      "text": "Faulty upgrade pulled from Tranquility after boot.ini deletion reports surfaced."
+    },
+    {
+      "ts": "2022-12-06T06:08Z",
+      "text": "Fixed installer script released; corrected graphics content upgrade made available to players."
+    }
+  ],
+  "affectedServices": [
+    "Tranquility (live server)",
+    "Singularity (test server)"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://community.eveonline.com/news/dev-blogs/about-the-boot.ini-issue/",
+  "contentHash": "ae1d6bcf117de88d"
+}
