@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { GroqEntityExtractor } from '../src/index.js';
+import { OpenAiCompatibleEntityExtractor } from '../src/index.js';
 import { startGroqServer } from './fakes/groq-server.js';
 
 let close: (() => Promise<void>) | undefined;
@@ -13,14 +13,14 @@ const segments = [{ segmentId: 's-1', text: 'payment-svc returned ERR_5011 after
 
 const answer = (entities: unknown): string => JSON.stringify({ entities });
 
-describe('GroqEntityExtractor', () => {
+describe('OpenAiCompatibleEntityExtractor', () => {
   it('returns the entities the model reports', async () => {
     const server = await startGroqServer(() => ({
       content: answer([{ type: 'ERROR_CODE', value: 'ERR_5011', confidence: 0.92 }]),
     }));
     close = server.close;
 
-    const found = await new GroqEntityExtractor({
+    const found = await new OpenAiCompatibleEntityExtractor({
       apiKey: 'k',
       baseUrl: server.baseUrl,
     }).extract(segments);
@@ -39,7 +39,7 @@ describe('GroqEntityExtractor', () => {
     }));
     close = server.close;
 
-    const [entity] = await new GroqEntityExtractor({
+    const [entity] = await new OpenAiCompatibleEntityExtractor({
       apiKey: 'k',
       baseUrl: server.baseUrl,
     }).extract(segments);
@@ -53,7 +53,7 @@ describe('GroqEntityExtractor', () => {
     }));
     close = server.close;
 
-    const [entity] = await new GroqEntityExtractor({
+    const [entity] = await new OpenAiCompatibleEntityExtractor({
       apiKey: 'k',
       baseUrl: server.baseUrl,
     }).extract([{ segmentId: 's-1', text: 'Payment-SVC is down' }]);
@@ -70,7 +70,7 @@ describe('GroqEntityExtractor', () => {
     }));
     close = server.close;
 
-    const found = await new GroqEntityExtractor({
+    const found = await new OpenAiCompatibleEntityExtractor({
       apiKey: 'k',
       baseUrl: server.baseUrl,
     }).extract(segments);
@@ -84,7 +84,7 @@ describe('GroqEntityExtractor', () => {
     }));
     close = server.close;
 
-    const found = await new GroqEntityExtractor({
+    const found = await new OpenAiCompatibleEntityExtractor({
       apiKey: 'k',
       baseUrl: server.baseUrl,
     }).extract(segments);
@@ -96,15 +96,32 @@ describe('GroqEntityExtractor', () => {
     const server = await startGroqServer(() => ({ content: answer([]) }));
     close = server.close;
 
-    await new GroqEntityExtractor({ apiKey: 'secret', baseUrl: server.baseUrl }).extract(segments);
+    await new OpenAiCompatibleEntityExtractor({ apiKey: 'secret', baseUrl: server.baseUrl }).extract(segments);
 
     expect(server.calls[0]?.authorization).toBe('Bearer secret');
     expect(server.calls[0]?.userMessage).toContain('ERR_5011');
   });
 
+  it('sends no authorization header when no key is configured', async () => {
+    // Ollama has no auth. `Bearer undefined` is how you get a confusing 401 from a
+    // server that was never going to check.
+    const server = await startGroqServer(() => ({ content: answer([]) }));
+    close = server.close;
+
+    await new OpenAiCompatibleEntityExtractor({ baseUrl: server.baseUrl }).extract(segments);
+
+    expect(server.calls[0]?.authorization).toBe('');
+  });
+
+  it('is named for its provider, so a fallback log says which one failed', () => {
+    expect(new OpenAiCompatibleEntityExtractor({ apiKey: 'k', name: 'ollama' }).name).toBe(
+      'ollama',
+    );
+  });
+
   it('is not degraded, because it is the intended extractor', () => {
-    expect(new GroqEntityExtractor({ apiKey: 'k' }).degraded).toBe(false);
-    expect(new GroqEntityExtractor({ apiKey: 'k' }).name).toBe('groq');
+    expect(new OpenAiCompatibleEntityExtractor({ apiKey: 'k' }).degraded).toBe(false);
+    expect(new OpenAiCompatibleEntityExtractor({ apiKey: 'k' }).name).toBe('llm');
   });
 
   it('reports a provider failure rather than returning nothing', async () => {
@@ -116,7 +133,7 @@ describe('GroqEntityExtractor', () => {
     close = server.close;
 
     await expect(
-      new GroqEntityExtractor({ apiKey: 'k', baseUrl: server.baseUrl }).extract(segments),
+      new OpenAiCompatibleEntityExtractor({ apiKey: 'k', baseUrl: server.baseUrl }).extract(segments),
     ).rejects.toThrow(/500/);
   });
 
@@ -125,7 +142,7 @@ describe('GroqEntityExtractor', () => {
     close = server.close;
 
     await expect(
-      new GroqEntityExtractor({ apiKey: 'k', baseUrl: server.baseUrl }).extract(segments),
+      new OpenAiCompatibleEntityExtractor({ apiKey: 'k', baseUrl: server.baseUrl }).extract(segments),
     ).rejects.toThrow();
   });
 
@@ -133,7 +150,7 @@ describe('GroqEntityExtractor', () => {
     const server = await startGroqServer(() => ({ content: answer([]) }));
     close = server.close;
 
-    await new GroqEntityExtractor({ apiKey: 'k', baseUrl: server.baseUrl }).extract([
+    await new OpenAiCompatibleEntityExtractor({ apiKey: 'k', baseUrl: server.baseUrl }).extract([
       { segmentId: 's-1', text: 'first line' },
       { segmentId: 's-2', text: 'second line' },
     ]);

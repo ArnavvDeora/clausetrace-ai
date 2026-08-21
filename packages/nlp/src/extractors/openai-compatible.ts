@@ -25,26 +25,36 @@ const SYSTEM_PROMPT = [
   'Do not invent entities. If a line contains none, return an empty array.',
 ].join(' ');
 
-export interface GroqEntityExtractorOptions {
-  apiKey: string;
+export interface OpenAiCompatibleExtractorOptions {
+  /** Omitted for a local server: Ollama has no auth and rejects nothing. */
+  apiKey?: string;
   model?: string;
   baseUrl?: string;
+  /** Which provider this is, for the log line when the fallback takes over. */
+  name?: string;
   fetchImpl?: typeof fetch;
 }
 
-export class GroqEntityExtractor implements EntityExtractor {
-  readonly name = 'groq';
+/**
+ * Groq and Ollama both serve OpenAI's chat-completions API, so the provider is
+ * configuration rather than code. Named for the protocol it speaks: a reader
+ * deciding whether incident text leaves the building should not have to know that a
+ * class called Groq-something is what runs when the provider is local (§6).
+ */
+export class OpenAiCompatibleEntityExtractor implements EntityExtractor {
+  readonly name: string;
   readonly degraded = false;
 
-  private readonly apiKey: string;
+  private readonly apiKey: string | undefined;
   private readonly model: string;
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
 
-  constructor(opts: GroqEntityExtractorOptions) {
+  constructor(opts: OpenAiCompatibleExtractorOptions) {
     this.apiKey = opts.apiKey;
     this.model = opts.model ?? process.env.GROQ_NER_MODEL ?? 'openai/gpt-oss-20b';
     this.baseUrl = opts.baseUrl ?? 'https://api.groq.com/openai/v1';
+    this.name = opts.name ?? 'llm';
     this.fetchImpl = opts.fetchImpl ?? fetch;
   }
 
@@ -63,7 +73,12 @@ export class GroqEntityExtractor implements EntityExtractor {
   private async ask(segments: PipelineSegment[]): Promise<z.infer<typeof ModelAnswerSchema>> {
     const res = await this.fetchImpl(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${this.apiKey}`, 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(this.apiKey === undefined || this.apiKey === ''
+          ? {}
+          : { authorization: `Bearer ${this.apiKey}` }),
+      },
       body: JSON.stringify({
         model: this.model,
         temperature: 0,
@@ -75,10 +90,10 @@ export class GroqEntityExtractor implements EntityExtractor {
       }),
     });
 
-    if (!res.ok) throw new Error(`groq ner failed: ${res.status}`);
+    if (!res.ok) throw new Error(`ner call failed: ${res.status}`);
     const envelope = ChatCompletionSchema.parse(await res.json());
     const [choice] = envelope.choices;
-    if (choice === undefined) throw new Error('groq returned no choices');
+    if (choice === undefined) throw new Error('the model returned no choices');
     return ModelAnswerSchema.parse(JSON.parse(choice.message.content));
   }
 

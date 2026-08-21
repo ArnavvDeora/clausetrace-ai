@@ -29,8 +29,9 @@ const SYSTEM_PROMPT = [
 /** The incident detail is spread through the whole call, so this budget is generous. */
 const MAX_TRANSCRIPT_CHARS = 24000;
 
-export interface GroqPostmortemGeneratorOptions {
-  apiKey: string;
+export interface OpenAiCompatibleGeneratorOptions {
+  /** Omitted for a local server: Ollama has no auth and rejects nothing. */
+  apiKey?: string;
   model?: string;
   baseUrl?: string;
   fetchImpl?: typeof fetch;
@@ -56,15 +57,15 @@ function render(input: PostmortemInput): string {
     .join('\n\n');
 }
 
-export class GroqPostmortemGenerator implements PostmortemGenerator {
+export class OpenAiCompatiblePostmortemGenerator implements PostmortemGenerator {
   readonly name = 'llm';
 
-  private readonly apiKey: string;
+  private readonly apiKey: string | undefined;
   private readonly model: string;
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
 
-  constructor(opts: GroqPostmortemGeneratorOptions) {
+  constructor(opts: OpenAiCompatibleGeneratorOptions) {
     this.apiKey = opts.apiKey;
     this.model = opts.model ?? process.env.GROQ_POSTMORTEM_MODEL ?? 'openai/gpt-oss-120b';
     this.baseUrl = opts.baseUrl ?? 'https://api.groq.com/openai/v1';
@@ -92,7 +93,12 @@ export class GroqPostmortemGenerator implements PostmortemGenerator {
   private async ask(user: string): Promise<unknown> {
     const res = await this.fetchImpl(`${this.baseUrl}/chat/completions`, {
       method: 'POST',
-      headers: { authorization: `Bearer ${this.apiKey}`, 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        ...(this.apiKey === undefined || this.apiKey === ''
+          ? {}
+          : { authorization: `Bearer ${this.apiKey}` }),
+      },
       body: JSON.stringify({
         model: this.model,
         temperature: 0,
@@ -104,15 +110,15 @@ export class GroqPostmortemGenerator implements PostmortemGenerator {
       }),
     });
 
-    if (!res.ok) throw new Error(`groq post-mortem failed: ${res.status}`);
+    if (!res.ok) throw new Error(`post-mortem call failed: ${res.status}`);
     const envelope = ChatCompletionSchema.parse(await res.json());
     const [choice] = envelope.choices;
-    if (choice === undefined) throw new Error('groq returned no choices');
+    if (choice === undefined) throw new Error('the model returned no choices');
 
     try {
       return JSON.parse(choice.message.content);
     } catch {
-      throw new Error('groq did not return json');
+      throw new Error('the model did not return json');
     }
   }
 }

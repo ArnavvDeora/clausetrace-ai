@@ -7,15 +7,19 @@ export { shouldQuery, situationText, SITUATION_WINDOW_MS } from './situation.js'
 export type { TriggerInput } from './situation.js';
 export { RegexEntityExtractor } from './extractors/regex.js';
 export type { EntityExtractor, PipelineSegment } from './extractors/port.js';
-export { GroqEntityExtractor } from './extractors/groq.js';
-export type { GroqEntityExtractorOptions } from './extractors/groq.js';
+export { OpenAiCompatibleEntityExtractor } from './extractors/openai-compatible.js';
+export type { OpenAiCompatibleExtractorOptions } from './extractors/openai-compatible.js';
 export { withFallback } from './extractors/fallback.js';
 export type { FallbackOptions } from './extractors/fallback.js';
 export { loadKeyterms } from './keyterms.js';
 export { TemplateGenerator } from './postmortem/template.js';
 export type { Postmortem, PostmortemInput, PostmortemGenerator } from './postmortem/types.js';
-export { GroqPostmortemGenerator } from './postmortem/groq.js';
-export { generateWithFallback, chooseGenerator } from './postmortem/generate.js';
+export { OpenAiCompatiblePostmortemGenerator } from './postmortem/openai-compatible.js';
+export {
+  generateWithFallback,
+  chooseGenerator,
+  defaultOllamaBaseUrl,
+} from './postmortem/generate.js';
 export { assembleInput } from './postmortem/assemble.js';
 export type { ClosedIncident } from './postmortem/assemble.js';
 export { suggestStateFromTranscript } from './state-suggest.js';
