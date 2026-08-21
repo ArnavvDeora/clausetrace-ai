@@ -7,6 +7,8 @@ import {
   IncidentStateEventSchema,
   PipelineHealthEventSchema,
   PostmortemReadyEventSchema,
+  StateSuggestedEventSchema,
+  SetStateRequestSchema,
 } from '../src/events.js';
 
 const valid = {
@@ -202,5 +204,59 @@ describe('PostmortemReadyEventSchema', () => {
 
   it('rejects one with no post-mortem id', () => {
     expect(() => PostmortemReadyEventSchema.parse({ ...ready, postmortemId: '' })).toThrow();
+  });
+});
+
+describe('StateSuggestedEventSchema', () => {
+  const suggested = {
+    type: 'state:suggested',
+    incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+    seq: '1718040000950-0',
+    suggestedState: 'MITIGATING',
+    rationale: 'rolling back',
+  };
+
+  it('accepts a suggestion', () => {
+    expect(StateSuggestedEventSchema.parse(suggested).suggestedState).toBe('MITIGATING');
+  });
+
+  it('is part of the server event union', () => {
+    expect(ServerEventSchema.parse(suggested).type).toBe('state:suggested');
+  });
+
+  it('rejects one with no rationale', () => {
+    // A suggestion the commander cannot judge is an oracle, and §5.3 makes this
+    // advisory precisely so it can be judged.
+    expect(() => StateSuggestedEventSchema.parse({ ...suggested, rationale: '' })).toThrow();
+  });
+
+  it('rejects a state that is not an incident state', () => {
+    expect(() =>
+      StateSuggestedEventSchema.parse({ ...suggested, suggestedState: 'ON_FIRE' }),
+    ).toThrow();
+  });
+});
+
+describe('SetStateRequestSchema', () => {
+  const request = {
+    incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+    state: 'MITIGATING',
+    actor: 'priya',
+  };
+
+  it('accepts a commander setting the state', () => {
+    expect(SetStateRequestSchema.parse(request).state).toBe('MITIGATING');
+  });
+
+  it('accepts a null actor, because auth arrives in a later phase', () => {
+    expect(SetStateRequestSchema.parse({ ...request, actor: null }).actor).toBeNull();
+  });
+
+  it('rejects an unknown state', () => {
+    expect(() => SetStateRequestSchema.parse({ ...request, state: 'ON_FIRE' })).toThrow();
+  });
+
+  it('rejects a non-uuid incident id', () => {
+    expect(() => SetStateRequestSchema.parse({ ...request, incidentId: 'nope' })).toThrow();
   });
 });

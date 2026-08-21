@@ -107,11 +107,26 @@ export const PostmortemReadyEventSchema = z.object({
 });
 export type PostmortemReadyEvent = z.infer<typeof PostmortemReadyEventSchema>;
 
+/**
+ * Advisory only (§5.3). The rationale is required: a suggestion the commander cannot
+ * judge is an oracle, and Appendix A rejected auto-inferred state precisely because
+ * commanders want control.
+ */
+export const StateSuggestedEventSchema = z.object({
+  type: z.literal('state:suggested'),
+  incidentId: z.string().uuid(),
+  seq: z.string().min(1),
+  suggestedState: IncidentStateSchema,
+  rationale: z.string().min(1),
+});
+export type StateSuggestedEvent = z.infer<typeof StateSuggestedEventSchema>;
+
 export const ServerEventSchema = z.discriminatedUnion('type', [
   TranscriptSegmentEventSchema,
   EntityExtractedEventSchema,
   MatchHistoricalEventSchema,
   IncidentStateEventSchema,
+  StateSuggestedEventSchema,
   PipelineHealthEventSchema,
   PostmortemReadyEventSchema,
 ]);
@@ -122,3 +137,11 @@ export const ResyncRequestSchema = z.object({
   lastSeq: z.string().nullable(),
 });
 export type ResyncRequest = z.infer<typeof ResyncRequestSchema>;
+
+/** Client → server (§5.3). `actor` is free text until auth arrives in Phase 5b. */
+export const SetStateRequestSchema = z.object({
+  incidentId: z.string().uuid(),
+  state: IncidentStateSchema,
+  actor: z.string().min(1).nullable(),
+});
+export type SetStateRequest = z.infer<typeof SetStateRequestSchema>;
