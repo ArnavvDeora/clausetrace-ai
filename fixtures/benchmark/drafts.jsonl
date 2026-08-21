@@ -1,0 +1,23 @@
+{"id":"draft-04566f14-01","text":"Okay, the trigger evaluation delays are showing up across the board—","speaker":"Priya","sourceUrl":"https://status.honeycomb.io/incidents/jwhrxcs5zr06","entities":[]}
+{"id":"draft-04566f14-02","text":"...yeah, I see the same in the pipeline logs, the trigger processing pipeline is just hanging on those hosts","speaker":"Dev","sourceUrl":"https://status.honeycomb.io/incidents/jwhrxcs5zr06","entities":[]}
+{"id":"draft-04566f14-03","text":"We’ve got specific host machines under‑performing, that’s the bottleneck","speaker":"Arun","sourceUrl":"https://status.honeycomb.io/incidents/jwhrxcs5zr06","entities":[]}
+{"id":"draft-04566f14-04","text":"I’m pulling the metrics now, alerts firing slower than normal, yeah","speaker":"Naman","sourceUrl":"https://status.honeycomb.io/incidents/jwhrxcs5zr06","entities":[]}
+{"id":"draft-04566f14-05","text":"If we swap them out with healthy ones, should re‑stabilize the trigger runs?","speaker":"Aditi","sourceUrl":"https://status.honeycomb.io/incidents/jwhrxcs5zr06","entities":[]}
+{"id":"draft-04566f14-06","text":"Exactly, replace the under‑performing hosts—","speaker":"Priya","sourceUrl":"https://status.honeycomb.io/incidents/jwhrxcs5zr06","entities":[]}
+{"id":"draft-04566f14-07","text":"...and watch the trigger performance bounce back","speaker":"Dev","sourceUrl":"https://status.honeycomb.io/incidents/jwhrxcs5zr06","entities":[]}
+{"id":"draft-04a481f2-01","text":"Okay, looking at the DUO1 logs, the request queues are spiking at 14:45","speaker":"Priya","sourceUrl":"https://status.duo.com/incidents/4w07bmvnt359","entities":[]}
+{"id":"draft-04a481f2-02","text":"Yeah, I see the DB connection count hitting the max—","speaker":"Dev","sourceUrl":"https://status.duo.com/incidents/4w07bmvnt359","entities":[]}
+{"id":"draft-04a481f2-03","text":"Those inefficient queries we pushed last week, they're still running?","speaker":"Arun","sourceUrl":"https://status.duo.com/incidents/4w07bmvnt359","entities":[]}
+{"id":"draft-04a481f2-04","text":"And the background jobs are retrying, so they're adding more connections","speaker":"Naman","sourceUrl":"https://status.duo.com/incidents/4w07bmvnt359","entities":[]}
+{"id":"draft-04a481f2-05","text":"We need to flush the request queues now, before the DB totally stalls","speaker":"Aditi","sourceUrl":"https://status.duo.com/incidents/4w07bmvnt359","entities":[]}
+{"id":"draft-04a481f2-06","text":"Flushing… done on app server 1, queue depth down to zero","speaker":"Priya","sourceUrl":"https://status.duo.com/incidents/4w07bmvnt359","entities":[]}
+{"id":"draft-04a481f2-07","text":"Hard limit on queue size— I can push a config change, but it'll reject excess requests","speaker":"Dev","sourceUrl":"https://status.duo.com/incidents/4w07bmvnt359","entities":[]}
+{"id":"draft-04a481f2-08","text":"Also, double the DUO1 database capacity, start migrating customers off DUO1","speaker":"Arun","sourceUrl":"https://status.duo.com/incidents/4w07bmvnt359","entities":[]}
+{"id":"draft-04bea674-01","text":"Okay, the front‑end on PythonAnywhere is spitting errors at 16:06 UTC, everything's hanging","speaker":"Priya","sourceUrl":"https://blog.pythonanywhere.com/189/","entities":[]}
+{"id":"draft-04bea674-02","text":"I'm seeing the monitor flagging blocked file‑access calls timing out on livefile1","speaker":"Dev","sourceUrl":"https://blog.pythonanywhere.com/189/","entities":[]}
+{"id":"draft-04bea674-03","text":"The primary EBS volume on livefile1 is down, RAID‑LVM array is dead","speaker":"Arun","sourceUrl":"https://blog.pythonanywhere.com/189/","entities":[]}
+{"id":"draft-04bea674-04","text":"We need to flip to the DRBD‑mirrored backup, pull the LVM groups back up","speaker":"Naman","sourceUrl":"https://blog.pythonanywhere.com/189/","entities":[]}
+{"id":"draft-04bea674-05","text":"Starting the fail‑over now…","speaker":"Aditi","sourceUrl":"https://blog.pythonanywhere.com/189/","entities":[]}
+{"id":"draft-04bea674-06","text":"Got the DRBD mount, but still no response from the worker processes","speaker":"Dev","sourceUrl":"https://blog.pythonanywhere.com/189/","entities":[]}
+{"id":"draft-04bea674-07","text":"Restarting web and console workers…","speaker":"Priya","sourceUrl":"https://blog.pythonanywhere.com/189/","entities":[]}
+{"id":"draft-04bea674-08","text":"Sites on other file servers are stuck, can't reload until this clears, watch the 18:53‑19:46 UTC window","speaker":"Arun","sourceUrl":"https://blog.pythonanywhere.com/189/","entities":[]}

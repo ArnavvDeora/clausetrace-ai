@@ -12,3 +12,5 @@ export { scoreEntities, iou } from './entities.js';
 export type { Score } from './entities.js';
 export { recallAtK, reciprocalRank, summariseRetrieval } from './retrieval.js';
 export { cohensKappa, labelPairs, agreementOverOverlap } from './agreement.js';
+export { locate, parseCommand, toSegment } from './annotate.js';
+export type { Located, LocateResult, ParsedCommand, Mark } from './annotate.js';
