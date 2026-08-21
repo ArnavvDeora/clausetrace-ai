@@ -76,3 +76,134 @@ describe('useIncidentStore buffering', () => {
     expect(useIncidentStore.getState().segments).toHaveLength(0);
   });
 });
+
+import { applyEvent, emptyState } from '../src/store/incidentStore.js';
+
+const entity = (entityId: string, value: string, segmentId: string) => ({
+  type: 'entity:extracted' as const,
+  incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+  seq: '1718040000200-0',
+  entityId,
+  entityType: 'ERROR_CODE' as const,
+  value,
+  confidence: 0.9,
+  mentions: [{ segmentId, charStart: 0, charEnd: 8 }],
+});
+
+describe('applyEvent — entities', () => {
+  it('adds an extracted entity', () => {
+    const state = applyEvent(emptyState(), entity('e-1', 'ERR_5011', 's-1'));
+    expect(state.entities).toHaveLength(1);
+    expect(state.entities[0].value).toBe('ERR_5011');
+  });
+
+  it('upserts by entityId, so a replayed entity does not duplicate', () => {
+    let state = applyEvent(emptyState(), entity('e-1', 'ERR_5011', 's-1'));
+    state = applyEvent(state, entity('e-1', 'ERR_5011', 's-1'));
+    expect(state.entities).toHaveLength(1);
+  });
+
+  it('indexes mentions by segment so the transcript can highlight without scanning', () => {
+    const state = applyEvent(emptyState(), entity('e-1', 'ERR_5011', 's-1'));
+    expect(state.mentionsBySegment['s-1']).toEqual([
+      { segmentId: 's-1', charStart: 0, charEnd: 8, entityType: 'ERROR_CODE' },
+    ]);
+  });
+
+  it('rebuilds the mention index on upsert rather than appending to it', () => {
+    let state = applyEvent(emptyState(), entity('e-1', 'ERR_5011', 's-1'));
+    state = applyEvent(state, entity('e-1', 'ERR_5011', 's-1'));
+    expect(state.mentionsBySegment['s-1']).toHaveLength(1);
+  });
+});
+
+const matchEvent = (queryId: string, docId: string) => ({
+  type: 'match:historical' as const,
+  incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+  seq: '1718040000300-0',
+  queryId,
+  matches: [
+    {
+      docId,
+      title: 'Pool exhaustion',
+      similarity: 0.8,
+      rootCause: 'halved pool',
+      resolution: 'raised the ceiling',
+      date: '2024-03-11T09:00:00.000Z',
+      signals: ['semantic'],
+      source: 'MINED_PUBLIC' as const,
+    },
+  ],
+});
+
+describe('applyEvent — matches', () => {
+  it('replaces the match list rather than appending to it', () => {
+    let state = applyEvent(emptyState(), matchEvent('q-1', 'd-1'));
+    state = applyEvent(state, matchEvent('q-2', 'd-2'));
+    expect(state.matches).toHaveLength(1);
+    expect(state.matches[0].docId).toBe('d-2');
+  });
+
+  it('accepts an empty result set as a real answer', () => {
+    let state = applyEvent(emptyState(), matchEvent('q-1', 'd-1'));
+    state = applyEvent(state, { ...matchEvent('q-2', 'd-2'), matches: [] });
+    expect(state.matches).toEqual([]);
+  });
+});
+
+describe('applyEvent — state and health', () => {
+  const meta = {
+    id: '3f8a1c2e-0000-4000-8000-000000000011',
+    title: 'Checkout failures',
+    severity: 'SEV-1',
+    state: 'DETECTED' as const,
+    createdAt: '2026-08-21T14:30:00.000Z',
+  };
+
+  it('records an authoritative state change', () => {
+    const state = applyEvent(
+      { ...emptyState(), incident: meta },
+      {
+        type: 'incident:state',
+        incidentId: meta.id,
+        seq: '1718040000400-0',
+        state: 'MITIGATING',
+        since: '2026-08-21T14:40:00.000Z',
+        actor: 'user-7',
+      },
+    );
+    expect(state.incident?.state).toBe('MITIGATING');
+  });
+
+  it('ignores a state event that arrives before the incident is loaded', () => {
+    const state = applyEvent(emptyState(), {
+      type: 'incident:state',
+      incidentId: meta.id,
+      seq: '1718040000400-0',
+      state: 'MITIGATING',
+      since: '2026-08-21T14:40:00.000Z',
+      actor: null,
+    });
+    expect(state.incident).toBeNull();
+  });
+
+  it('records pipeline health', () => {
+    const state = applyEvent(emptyState(), {
+      type: 'pipeline:health',
+      incidentId: meta.id,
+      seq: '1718040000500-0',
+      stage: 'ner',
+      status: 'DEGRADED',
+      degradeLevel: 1,
+    });
+    expect(state.health?.stage).toBe('ner');
+  });
+
+  it('lets a socket state event win over a later metadata fetch', () => {
+    // The fetch may have been in flight while the event arrived; the event is fresher.
+    useIncidentStore.getState().reset();
+    useIncidentStore.setState({ incident: { ...meta, state: 'MITIGATING' } });
+    useIncidentStore.getState().setIncident(meta);
+    expect(useIncidentStore.getState().incident?.state).toBe('MITIGATING');
+  });
+});
