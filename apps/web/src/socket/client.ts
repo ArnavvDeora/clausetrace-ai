@@ -1,6 +1,15 @@
 import { io } from 'socket.io-client';
-import { TranscriptSegmentEventSchema } from '@clausetrace/shared';
+import { ServerEventSchema } from '@clausetrace/shared';
 import { useIncidentStore, startFlushLoop } from '../store/incidentStore.js';
+
+/** Every server->client channel the dashboard listens on (§5.3). */
+const SERVER_EVENTS = [
+  'transcript:segment',
+  'entity:extracted',
+  'match:historical',
+  'incident:state',
+  'pipeline:health',
+] as const;
 
 export function connectIncidentSocket(incidentId: string, url: string): () => void {
   const socket = io(url, { transports: ['websocket'] });
@@ -17,14 +26,18 @@ export function connectIncidentSocket(incidentId: string, url: string): () => vo
     store.setConnection('offline');
   });
 
-  socket.on('transcript:segment', (raw: unknown) => {
-    const parsed = TranscriptSegmentEventSchema.safeParse(raw);
-    if (!parsed.success) {
-      console.warn('dropped malformed transcript:segment', parsed.error.issues);
-      return;
-    }
-    useIncidentStore.getState().enqueue(parsed.data);
-  });
+  for (const name of SERVER_EVENTS) {
+    socket.on(name, (raw: unknown) => {
+      // The envelope's `type` is what discriminates, so a payload arriving on the
+      // wrong channel is rejected rather than silently mis-applied.
+      const parsed = ServerEventSchema.safeParse(raw);
+      if (!parsed.success) {
+        console.warn(`dropped malformed ${name}`, parsed.error.issues);
+        return;
+      }
+      useIncidentStore.getState().enqueue(parsed.data);
+    });
+  }
 
   return () => {
     stopFlush();

@@ -1,48 +1,118 @@
 import { create } from 'zustand';
-import type { TranscriptSegmentEvent } from '@clausetrace/shared';
+import type {
+  EntityExtractedEvent,
+  EntityMention,
+  EntityType,
+  HistoricalMatch,
+  IncidentState as IncidentLifecycleState,
+  PipelineHealthEvent,
+  ServerEvent,
+  TranscriptSegmentEvent,
+} from '@clausetrace/shared';
 
 export type ConnectionStatus = 'connecting' | 'live' | 'offline';
 
+export interface IncidentMeta {
+  id: string;
+  title: string;
+  severity: string;
+  state: IncidentLifecycleState;
+  createdAt: string;
+}
+
+/** A mention carries its entity's type so the transcript never has to look it up. */
+export type IndexedMention = EntityMention & { entityType: EntityType };
+
 export interface IncidentState {
   segments: TranscriptSegmentEvent[];
+  entities: EntityExtractedEvent[];
+  matches: HistoricalMatch[];
+  mentionsBySegment: Record<string, IndexedMention[]>;
+  incident: IncidentMeta | null;
+  health: PipelineHealthEvent | null;
   lastSeq: string | null;
   connection: ConnectionStatus;
 }
 
 export function emptyState(): IncidentState {
-  return { segments: [], lastSeq: null, connection: 'connecting' };
+  return {
+    segments: [],
+    entities: [],
+    matches: [],
+    mentionsBySegment: {},
+    incident: null,
+    health: null,
+    lastSeq: null,
+    connection: 'connecting',
+  };
+}
+
+function indexMentions(entities: EntityExtractedEvent[]): Record<string, IndexedMention[]> {
+  const index: Record<string, IndexedMention[]> = {};
+  for (const entity of entities) {
+    for (const mention of entity.mentions) {
+      (index[mention.segmentId] ??= []).push({ ...mention, entityType: entity.entityType });
+    }
+  }
+  for (const mentions of Object.values(index)) mentions.sort((a, b) => a.charStart - b.charStart);
+  return index;
 }
 
 /**
  * Pure reducer. The single code path for live events, replayed events, and
- * snapshots — so replay can never diverge from live rendering.
- * Upsert is keyed by segmentId, which makes duplicate delivery a no-op.
+ * snapshots — so replay can never diverge from live rendering. Every branch is an
+ * upsert or a replace, which is what makes at-least-once delivery a non-event.
  */
-export function applyEvent(
-  state: IncidentState,
-  event: TranscriptSegmentEvent,
-): IncidentState {
-  const idx = state.segments.findIndex((s) => s.segmentId === event.segmentId);
-
-  const segments =
-    idx === -1
-      ? [...state.segments, event].sort((a, b) => (a.seq < b.seq ? -1 : a.seq > b.seq ? 1 : 0))
-      : state.segments.map((s, i) => (i === idx ? event : s));
-
+export function applyEvent(state: IncidentState, event: ServerEvent): IncidentState {
   const lastSeq = state.lastSeq === null || event.seq > state.lastSeq ? event.seq : state.lastSeq;
 
-  return { ...state, segments, lastSeq };
+  switch (event.type) {
+    case 'transcript:segment': {
+      const idx = state.segments.findIndex((s) => s.segmentId === event.segmentId);
+      const segments =
+        idx === -1
+          ? [...state.segments, event].sort((a, b) => (a.seq < b.seq ? -1 : a.seq > b.seq ? 1 : 0))
+          : state.segments.map((s, i) => (i === idx ? event : s));
+      return { ...state, segments, lastSeq };
+    }
+
+    case 'entity:extracted': {
+      const idx = state.entities.findIndex((e) => e.entityId === event.entityId);
+      const entities =
+        idx === -1
+          ? [...state.entities, event]
+          : state.entities.map((e, i) => (i === idx ? event : e));
+      // Rebuilt, not appended to: an upsert that appended would duplicate mentions
+      // every time an entity's confidence was revised.
+      return { ...state, entities, mentionsBySegment: indexMentions(entities), lastSeq };
+    }
+
+    case 'match:historical':
+      // Replace semantics (§5.3): each query supersedes the previous results.
+      return { ...state, matches: event.matches, lastSeq };
+
+    case 'incident:state':
+      return {
+        ...state,
+        incident: state.incident === null ? null : { ...state.incident, state: event.state },
+        lastSeq,
+      };
+
+    case 'pipeline:health':
+      return { ...state, health: event, lastSeq };
+  }
 }
 
 interface IncidentStore extends IncidentState {
-  enqueue(event: TranscriptSegmentEvent): void;
+  enqueue(event: ServerEvent): void;
   flush(): void;
   setConnection(status: ConnectionStatus): void;
+  setIncident(meta: IncidentMeta): void;
   reset(): void;
 }
 
 /** Events accumulate here between flushes — never in React state. */
-const buffer: TranscriptSegmentEvent[] = [];
+const buffer: ServerEvent[] = [];
 
 export const useIncidentStore = create<IncidentStore>((set) => ({
   ...emptyState(),
@@ -59,6 +129,14 @@ export const useIncidentStore = create<IncidentStore>((set) => ({
 
   setConnection(status) {
     set({ connection: status });
+  },
+
+  setIncident(meta) {
+    // A socket state event is fresher than an HTTP response that may have been in
+    // flight while it arrived, so an already-known state wins over the fetched one.
+    set((state) => ({
+      incident: state.incident === null ? meta : { ...meta, state: state.incident.state },
+    }));
   },
 
   reset() {

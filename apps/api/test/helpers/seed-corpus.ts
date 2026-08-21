@@ -10,6 +10,15 @@ import {
 
 export const TEST_URL_PREFIX = 'https://example.test/retrieval/';
 
+/**
+ * Vitest runs test files in parallel against one database, and retrieval ranking is
+ * global. Each file therefore seeds its own namespace: without it, one file's
+ * clearTestCorpus deletes the corpus another file is mid-way through querying.
+ */
+export function urlFor(namespace: string, slug: string): string {
+  return `${TEST_URL_PREFIX}${namespace}/${slug}`;
+}
+
 export const DOCS: KnowledgeDocInput[] = [
   {
     source: 'MINED_PUBLIC',
@@ -17,7 +26,7 @@ export const DOCS: KnowledgeDocInput[] = [
     symptoms: 'checkout-api returned ERR_9001 and latency climbed past thirty seconds',
     rootCause: 'a deploy halved the database connection pool during peak traffic',
     resolution: 'rolled the deploy back and raised the pool ceiling',
-    sourceUrl: `${TEST_URL_PREFIX}pool`,
+    sourceUrl: 'pool',
     contentHash: 'h-pool',
   },
   {
@@ -26,7 +35,7 @@ export const DOCS: KnowledgeDocInput[] = [
     symptoms: 'payment-svc refused every TLS handshake after midnight',
     rootCause: 'the intermediate certificate expired and renewal automation was disabled',
     resolution: 'reissued the certificate and re-enabled automatic renewal',
-    sourceUrl: `${TEST_URL_PREFIX}cert`,
+    sourceUrl: 'cert',
     contentHash: 'h-cert',
   },
   {
@@ -35,7 +44,7 @@ export const DOCS: KnowledgeDocInput[] = [
     symptoms: 'origin traffic multiplied by forty when the cache was flushed',
     rootCause: 'no request coalescing in front of an expensive query',
     resolution: 'added single-flight coalescing and a jittered TTL',
-    sourceUrl: `${TEST_URL_PREFIX}cache`,
+    sourceUrl: 'cache',
     contentHash: 'h-cache',
   },
 ];
@@ -55,10 +64,22 @@ export function fakeVector(seed: string): Float32Array {
   return v.map((x) => x / norm);
 }
 
-export async function seedTestCorpus(pool: Pool): Promise<Record<string, string>> {
+/** The documents as seeded for a namespace, with fully qualified urls. */
+export function docsFor(namespace: string): KnowledgeDocInput[] {
+  return DOCS.map((doc) => ({
+    ...doc,
+    sourceUrl: urlFor(namespace, doc.sourceUrl),
+    contentHash: `${doc.contentHash}-${namespace}`,
+  }));
+}
+
+export async function seedTestCorpus(
+  pool: Pool,
+  namespace: string,
+): Promise<Record<string, string>> {
   const ids: Record<string, string> = {};
 
-  for (const doc of DOCS) {
+  for (const doc of docsFor(namespace)) {
     const { id } = await upsertKnowledgeDoc(pool, doc);
     await replaceChunks(
       pool,
@@ -66,13 +87,15 @@ export async function seedTestCorpus(pool: Pool): Promise<Record<string, string>
       chunkTexts(doc).map((c) => ({ ...c, embedding: fakeVector(c.text) })),
     );
     await replaceDocEntities(pool, id, [doc.title, doc.symptoms, doc.rootCause].join(' '));
-    ids[doc.sourceUrl.replace(TEST_URL_PREFIX, '')] = id;
+    ids[doc.sourceUrl.replace(urlFor(namespace, ''), '')] = id;
   }
 
   await refreshIdf(pool);
   return ids;
 }
 
-export async function clearTestCorpus(pool: Pool): Promise<void> {
-  await pool.query('delete from knowledge_docs where source_url like $1', [`${TEST_URL_PREFIX}%`]);
+export async function clearTestCorpus(pool: Pool, namespace: string): Promise<void> {
+  await pool.query('delete from knowledge_docs where source_url like $1', [
+    `${urlFor(namespace, '')}%`,
+  ]);
 }

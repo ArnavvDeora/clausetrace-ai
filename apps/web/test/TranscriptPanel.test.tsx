@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { TranscriptSegmentEvent } from '@clausetrace/shared';
 import { useIncidentStore } from '../src/store/incidentStore.js';
-import { TranscriptPanel } from '../src/panels/TranscriptPanel.js';
+import { TranscriptPanel, MAX_RENDERED_SEGMENTS } from '../src/panels/TranscriptPanel.js';
 
 const ev = (
   segmentId: string,
@@ -42,7 +43,12 @@ describe('TranscriptPanel', () => {
     useIncidentStore.getState().enqueue(ev('a', '100-0', 'chec…', false));
     useIncidentStore.getState().flush();
     render(<TranscriptPanel />);
-    expect(screen.getByText('chec…')).toHaveAttribute('data-interim', 'true');
+    // Highlighting wraps text in its own span, so the interim marker lives on the
+    // enclosing segment rather than on the text node itself.
+    expect(screen.getByText('chec…').closest('[data-testid="segment-text"]')).toHaveAttribute(
+      'data-interim',
+      'true',
+    );
   });
 
   it('renders segments in seq order', () => {
@@ -52,5 +58,75 @@ describe('TranscriptPanel', () => {
     render(<TranscriptPanel />);
     const rendered = screen.getAllByTestId('segment-text').map((n) => n.textContent);
     expect(rendered).toEqual(['first', 'second']);
+  });
+});
+
+describe('TranscriptPanel — highlighting and windowing', () => {
+  it('highlights a mention the server reported', () => {
+    useIncidentStore.getState().enqueue(ev('s-1', '1-0', 'saw ERR_5011 today', true));
+    useIncidentStore.getState().flush();
+    useIncidentStore.setState({
+      mentionsBySegment: {
+        's-1': [{ segmentId: 's-1', charStart: 4, charEnd: 12, entityType: 'ERROR_CODE' }],
+      },
+    });
+
+    render(<TranscriptPanel />);
+
+    expect(screen.getByTestId('entity-mention')).toHaveTextContent('ERR_5011');
+  });
+
+  it('renders a segment with no mentions as plain text', () => {
+    useIncidentStore.getState().enqueue(ev('s-1', '1-0', 'nothing notable here', true));
+    useIncidentStore.getState().flush();
+
+    render(<TranscriptPanel />);
+
+    expect(screen.queryByTestId('entity-mention')).not.toBeInTheDocument();
+    expect(screen.getByText('nothing notable here')).toBeInTheDocument();
+  });
+
+  it('renders at most the window size', () => {
+    for (let i = 0; i < MAX_RENDERED_SEGMENTS + 25; i++) {
+      useIncidentStore.getState().enqueue(ev(`s-${i}`, `${1000 + i}-0`, `line ${i}`, true));
+    }
+    useIncidentStore.getState().flush();
+
+    render(<TranscriptPanel />);
+
+    expect(screen.getAllByTestId('segment-text')).toHaveLength(MAX_RENDERED_SEGMENTS);
+  });
+
+  it('keeps the most recent segments, not the oldest', () => {
+    for (let i = 0; i < MAX_RENDERED_SEGMENTS + 5; i++) {
+      useIncidentStore.getState().enqueue(ev(`s-${i}`, `${1000 + i}-0`, `line ${i}`, true));
+    }
+    useIncidentStore.getState().flush();
+
+    render(<TranscriptPanel />);
+
+    expect(screen.getByText(`line ${MAX_RENDERED_SEGMENTS + 4}`)).toBeInTheDocument();
+    expect(screen.queryByText('line 0')).not.toBeInTheDocument();
+  });
+
+  it('offers to load earlier lines only when some are hidden', () => {
+    useIncidentStore.getState().enqueue(ev('s-1', '1-0', 'only line', true));
+    useIncidentStore.getState().flush();
+
+    render(<TranscriptPanel />);
+
+    expect(screen.queryByRole('button', { name: /load earlier/i })).not.toBeInTheDocument();
+  });
+
+  it('reveals the earlier lines when asked', async () => {
+    for (let i = 0; i < MAX_RENDERED_SEGMENTS + 5; i++) {
+      useIncidentStore.getState().enqueue(ev(`s-${i}`, `${1000 + i}-0`, `line ${i}`, true));
+    }
+    useIncidentStore.getState().flush();
+
+    render(<TranscriptPanel />);
+    await userEvent.click(screen.getByRole('button', { name: /load earlier/i }));
+
+    expect(screen.getByText('line 0')).toBeInTheDocument();
   });
 });

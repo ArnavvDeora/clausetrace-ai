@@ -20,7 +20,7 @@ test.describe.serial('walking skeleton', () => {
       .trim();
 
     await page.goto(`/?incident=${incidentId}`);
-    await expect(page.getByTestId('connection-status')).toHaveText('live');
+    await expect(page.getByTestId('status-pill')).toContainText('Live');
     await expect(page.getByText(/no transcript yet/i)).toBeVisible();
 
     // The browser's incident:resync already started the API consumer; this is belt
@@ -50,7 +50,7 @@ test.describe.serial('walking skeleton', () => {
 
   test('a reload replays history without duplicating segments', async ({ page }) => {
     await page.goto(`/?incident=${incidentId}`);
-    await expect(page.getByTestId('connection-status')).toHaveText('live');
+    await expect(page.getByTestId('status-pill')).toContainText('Live');
     await expect(page.getByText('pg-primary connections are pinned at max')).toBeVisible({
       timeout: 30_000,
     });
@@ -59,4 +59,17 @@ test.describe.serial('walking skeleton', () => {
     expect(texts.length).toBeGreaterThan(0);
     expect(new Set(texts).size).toBe(texts.length);
   });
+});
+
+// Deliberately outside the serial block and without an incident: the rail must
+// render its empty states on their own, with no pipeline behind them.
+test('renders the layout B rail alongside the transcript', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByLabel('Live transcript')).toBeVisible();
+  await expect(page.getByLabel('Seen before')).toBeVisible();
+  await expect(page.getByLabel('Entities')).toBeVisible();
+  // Nothing has run extraction or retrieval yet, so both rail panels say so plainly
+  // rather than rendering an empty box.
+  await expect(page.getByText(/no similar incidents yet/i)).toBeVisible();
+  await expect(page.getByText(/no entities yet/i)).toBeVisible();
 });
