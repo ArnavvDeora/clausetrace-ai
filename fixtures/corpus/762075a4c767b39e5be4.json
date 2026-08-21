@@ -1,0 +1,43 @@
+{
+  "title": "AWS Service Event in Northern Virginia (US‑EAST‑1) Region – December 7 2021",
+  "symptoms": "Engineers saw a sudden rise in latency and error responses from many AWS control‑plane APIs (e.g., EC2, RDS, EMR, WorkSpaces, ELB). Internal DNS lookups started failing, real‑time monitoring data disappeared, and client connections repeatedly timed out or were retried, causing a feedback loop of traffic spikes. New EC2 instance launches and other resource‑creation calls were especially impacted.",
+  "rootCause": "An automated capacity‑scaling task for an internal service triggered an unexpected flood of connection attempts from the internal network to the main AWS network. The surge overwhelmed the routing/NAT devices linking the two networks. A latent bug prevented the clients from backing off properly, prolonging the congestion.",
+  "resolution": "Operators first rerouted internal DNS traffic away from the congested path, which cleared DNS errors. They then disabled the offending scaling activity, added additional network capacity, isolated heavy‑traffic sources, and throttled certain services. The network devices recovered by early afternoon. AWS is also fixing the back‑off logic and has deployed protective network configuration to avoid similar overloads in the future.",
+  "timeline": [
+    {
+      "ts": "2021-12-07T07:30:00-08:00",
+      "text": "Automated scaling activity starts and triggers massive connection surge."
+    },
+    {
+      "ts": "2021-12-07T07:33:00-08:00",
+      "text": "Latency spikes and error rates rise for EC2 and other control‑plane APIs; internal DNS errors appear."
+    },
+    {
+      "ts": "2021-12-07T09:28:00-08:00",
+      "text": "Team reroutes internal DNS traffic; DNS errors recover."
+    },
+    {
+      "ts": "2021-12-07T13:34:00-08:00",
+      "text": "Congestion on networking devices begins to ease after remediation actions."
+    },
+    {
+      "ts": "2021-12-07T14:22:00-08:00",
+      "text": "All affected networking devices fully recover."
+    },
+    {
+      "ts": "2021-12-07T14:40:00-08:00",
+      "text": "EC2 instance launch API returns to normal; downstream services recover."
+    }
+  ],
+  "affectedServices": [
+    "EC2 API (launch and describe)",
+    "Amazon RDS",
+    "Amazon EMR",
+    "Amazon WorkSpaces",
+    "Elastic Load Balancing",
+    "AWS Control Plane services"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://aws.amazon.com/message/12721/",
+  "contentHash": "353867d6f687ab3a"
+}

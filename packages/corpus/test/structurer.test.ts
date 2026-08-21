@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { GroqStructurer, RateLimitError } from '../src/index.js';
+import { GroqStructurer, RateLimitError, ConfigurationError } from '../src/index.js';
 import { startGroqServer } from './fakes/groq-server.js';
 
 let close: (() => Promise<void>) | undefined;
@@ -139,5 +139,180 @@ describe('free-tier behaviour', () => {
     await expect(
       new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
     ).rejects.not.toBeInstanceOf(RateLimitError);
+  });
+});
+
+describe('configuration failures', () => {
+  it('raises a configuration error for an unknown model', async () => {
+    // Groq answers 404 when the model id has been retired, which happens without
+    // warning. Every url in the run would hit it, so it is not a per-url failure.
+    const server = await startGroqServer(() => ({ status: 404 }));
+    close = server.close;
+
+    await expect(
+      new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
+    ).rejects.toBeInstanceOf(ConfigurationError);
+  });
+
+  it('raises a configuration error for a rejected key', async () => {
+    const server = await startGroqServer(() => ({ status: 401 }));
+    close = server.close;
+
+    await expect(
+      new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
+    ).rejects.toBeInstanceOf(ConfigurationError);
+  });
+
+  it('leaves a server error as an ordinary per-url failure', async () => {
+    const server = await startGroqServer(() => ({ status: 500 }));
+    close = server.close;
+
+    await expect(
+      new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
+    ).rejects.not.toBeInstanceOf(ConfigurationError);
+  });
+});
+
+describe('timeline tolerance', () => {
+  const withTimeline = (timeline) =>
+    JSON.stringify({
+      title: 'Checkout outage',
+      symptoms: 'Checkout returned 503.',
+      rootCause: 'A deploy halved the pool.',
+      resolution: 'Rolled back.',
+      timeline,
+    });
+
+  it('accepts the documented ts/text shape', async () => {
+    const server = await startGroqServer(() => ({
+      content: withTimeline([{ ts: '14:02', text: 'alert fired' }]),
+    }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.timeline).toEqual([{ ts: '14:02', text: 'alert fired' }]);
+  });
+
+  it('normalises the time/event shape models actually emit', async () => {
+    const server = await startGroqServer(() => ({
+      content: withTimeline([{ time: '14:02', event: 'alert fired' }]),
+    }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.timeline).toEqual([{ ts: '14:02', text: 'alert fired' }]);
+  });
+
+  it('normalises timestamp/description too', async () => {
+    const server = await startGroqServer(() => ({
+      content: withTimeline([{ timestamp: '2024-03-11T09:00:00Z', description: 'pool exhausted' }]),
+    }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.timeline).toEqual([{ ts: '2024-03-11T09:00:00Z', text: 'pool exhausted' }]);
+  });
+
+  it('keeps the document when the timeline is a plain list of strings', async () => {
+    const server = await startGroqServer(() => ({
+      content: withTimeline(['14:02 alert fired', '14:09 pool raised']),
+    }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.resolution).toBe('Rolled back.');
+    expect(fields.timeline).toEqual([
+      { ts: '', text: '14:02 alert fired' },
+      { ts: '', text: '14:09 pool raised' },
+    ]);
+  });
+
+  it('drops an unsalvageable timeline rather than the whole post-mortem', async () => {
+    // The timeline is optional context. Losing a real incident because its optional
+    // field arrived in an unexpected shape is the wrong trade.
+    const server = await startGroqServer(() => ({ content: withTimeline({ nope: true }) }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.timeline).toBeUndefined();
+    expect(fields.symptoms).toBe('Checkout returned 503.');
+  });
+
+  it('still rejects a document missing a required field', async () => {
+    const server = await startGroqServer(() => ({ content: '{"title":"only a title"}' }));
+    close = server.close;
+
+    await expect(
+      new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
+    ).rejects.toThrow(/structured/i);
+  });
+});
+
+describe('prose field tolerance', () => {
+  const body = (over) =>
+    JSON.stringify({
+      title: 'Checkout outage',
+      symptoms: 'Checkout returned 503.',
+      rootCause: 'A deploy halved the pool.',
+      resolution: 'Rolled back.',
+      ...over,
+    });
+
+  it('joins a bulleted symptoms list into prose', async () => {
+    // The model sometimes answers in bullets. The field is prose to every consumer —
+    // it is embedded and lexically indexed — so join rather than reject.
+    const server = await startGroqServer(() => ({
+      content: body({ symptoms: ['Checkout returned 503.', 'Latency passed 30s.'] }),
+    }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.symptoms).toBe('Checkout returned 503. Latency passed 30s.');
+  });
+
+  it('joins a bulleted resolution too', async () => {
+    const server = await startGroqServer(() => ({
+      content: body({ resolution: ['Rolled the deploy back.', 'Raised the ceiling.'] }),
+    }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.resolution).toBe('Rolled the deploy back. Raised the ceiling.');
+  });
+
+  it('drops non-string entries rather than stringifying objects', async () => {
+    const server = await startGroqServer(() => ({
+      content: body({ rootCause: ['A deploy halved the pool.', { nested: 'noise' }] }),
+    }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.rootCause).toBe('A deploy halved the pool.');
+  });
+
+  it('still rejects a field that is genuinely absent', async () => {
+    const server = await startGroqServer(() => ({ content: body({ symptoms: undefined }) }));
+    close = server.close;
+
+    await expect(
+      new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
+    ).rejects.toThrow(/structured/i);
+  });
+
+  it('still rejects an empty array, which carries no information', async () => {
+    const server = await startGroqServer(() => ({ content: body({ symptoms: [] }) }));
+    close = server.close;
+
+    await expect(
+      new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
+    ).rejects.toThrow(/structured/i);
   });
 });

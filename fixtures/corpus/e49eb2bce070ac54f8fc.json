@@ -1,0 +1,38 @@
+{
+  "title": "Amazon S3 Disruption in US‑EAST‑1 (Northern Virginia) – Feb 28 2017",
+  "symptoms": "Engineers saw the S3 billing pipeline lagging, then the S3 API stopped responding to GET, LIST, PUT and DELETE calls. The S3 console, EC2 instance launches, EBS snapshot restores and Lambda functions that rely on S3 also failed. The Service Health Dashboard could not be updated because its admin console depended on S3.",
+  "rootCause": "A manual capacity‑removal operation was run with an incorrect parameter, causing many more servers to be taken offline than intended. The removed servers hosted the index and placement subsystems, forcing both to restart. The tooling lacked safeguards to prevent removal below minimum capacity, and the large restart took longer than expected due to the scale of the service.",
+  "resolution": "The index subsystem was gradually brought back online (partial service at 12:26 PST, full GET/LIST/DELETE recovery by 1:18 PST) and the placement subsystem completed its restart by 1:54 PST, restoring full S3 functionality. Post‑incident, the capacity‑removal tool was throttled and safety checks were added, other operational tools are being audited, and the index subsystem is being refactored into smaller cells to speed future recoveries. The Service Health Dashboard admin console was migrated to multiple regions.",
+  "timeline": [
+    {
+      "ts": "09:37 PST",
+      "text": "Operator ran capacity‑removal command with wrong input, taking down many index and placement servers."
+    },
+    {
+      "ts": "11:37 PST",
+      "text": "Unable to update individual services on the Service Health Dashboard due to S3 dependency."
+    },
+    {
+      "ts": "12:26 PST",
+      "text": "Index subsystem regained enough capacity to serve GET, LIST and DELETE requests."
+    },
+    {
+      "ts": "13:18 PST",
+      "text": "Index subsystem fully recovered; all read‑only APIs functional."
+    },
+    {
+      "ts": "13:54 PST",
+      "text": "Placement subsystem finished restarting; PUT API restored and S3 returned to normal operation."
+    }
+  ],
+  "affectedServices": [
+    "Amazon S3",
+    "Amazon EC2",
+    "Amazon EBS",
+    "AWS Lambda",
+    "AWS Service Health Dashboard"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://aws.amazon.com/message/41926/",
+  "contentHash": "6d6d4579ffc524d3"
+}

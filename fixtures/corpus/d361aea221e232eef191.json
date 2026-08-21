@@ -1,0 +1,38 @@
+{
+  "title": "An update on recent service disruptions",
+  "symptoms": "Engineers saw the MySQL proxy hitting its connection limit during peak traffic, causing all write operations to stall. This manifested as failures in git pushes, pull‑request updates, webhook deliveries, API calls, issue updates, and the operation of Packages, Codespaces, Actions, and Pages. Subsequent failovers also produced connection errors and intermittent service unavailability.",
+  "rootCause": "Sustained resource contention on the mysql1 primary‑replica cluster during peak load, aggravated by inefficient query patterns that exhausted connection capacity and triggered unstable failovers.",
+  "resolution": "The team performed primary failovers to healthy replicas, introduced a targeted index to resolve the query bottleneck, throttled webhook traffic, enabled memory profiling on the proxy, and began a broader audit to redistribute load across additional databases, improve failover speed, and scale the infrastructure through sharding and hardware upgrades.",
+  "timeline": [
+    {
+      "ts": "2023-03-16T14:09Z",
+      "text": "Peak load saturated mysql1 connections; writes failed across all services; recovered by failing over to a replica."
+    },
+    {
+      "ts": "2023-03-17T13:46Z",
+      "text": "Repeated load; proactive failover introduced new connection issues; added an index to fix the performance problem."
+    },
+    {
+      "ts": "2023-03-22T15:53Z",
+      "text": "Memory profiling enabled on the proxy; client connections failed again, requiring another primary failover."
+    },
+    {
+      "ts": "2023-03-23T14:49Z",
+      "text": "Load pattern recurred; failover performed; webhook traffic throttled as a mitigation."
+    }
+  ],
+  "affectedServices": [
+    "Git operations",
+    "Webhooks",
+    "Pull requests",
+    "API",
+    "Issues",
+    "GitHub Packages",
+    "GitHub Codespaces",
+    "GitHub Actions",
+    "GitHub Pages"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://github.blog/2022-03-23-an-update-on-recent-service-disruptions/",
+  "contentHash": "dd349e7a38332851"
+}

@@ -34,7 +34,18 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20, cache: pnpm }
-      - run: pnpm install --frozen-lockfile=false
+      # onnxruntime-node downloads native binaries in a postinstall script, and that
+      # CDN times out often enough to fail a run on its own. Retried rather than
+      # cached: the download lands in node_modules, not in the pnpm store, so a store
+      # cache does not cover it.
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            pnpm install --frozen-lockfile=false && exit 0
+            echo "install attempt $attempt failed; retrying"
+            sleep 15
+          done
+          exit 1
       - uses: actions/cache@v4
         with:
           path: models
@@ -76,7 +87,18 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20, cache: pnpm }
-      - run: pnpm install --frozen-lockfile=false
+      # onnxruntime-node downloads native binaries in a postinstall script, and that
+      # CDN times out often enough to fail a run on its own. Retried rather than
+      # cached: the download lands in node_modules, not in the pnpm store, so a store
+      # cache does not cover it.
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            pnpm install --frozen-lockfile=false && exit 0
+            echo "install attempt $attempt failed; retrying"
+            sleep 15
+          done
+          exit 1
       - uses: actions/cache@v4
         with:
           path: models

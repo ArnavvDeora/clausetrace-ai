@@ -1,0 +1,42 @@
+{
+  "title": "Our October 20 Service Disruption: What Happened, What We Learned and How We’re Improving",
+  "symptoms": "Web UI and API became unstable and could not autoscale, preventing logins and API calls to manage flags. Flag delivery updates stalled, especially client‑side streaming SDKs in the US region, which saw near‑zero updates. Server‑side SDKs reported ~99% connection errors globally. Event ingestion slowed, causing data loss in US and EU streams. After a remediation change, the flag‑delivery network overloaded, making streaming services unresponsive and extending the outage for US customers.",
+  "rootCause": "A regional AWS us‑east‑1 outage knocked out core services (EC2, Lambda, DynamoDB, Route 53), crippling LaunchDarkly’s ability to scale. A subsequent internal deployment reverted to a legacy routing path with cold caches, triggering massive retry traffic that saturated the streaming service load balancer while EC2 provisioning was still impaired, leading to a cascading failure.",
+  "resolution": "Engineers rolled back the faulty routing change, cleared the overloaded load balancer, and restored EC2 capacity, allowing the streaming service to recover. Long‑term fixes include decoupling the flag‑delivery network, scaling load balancers, migrating to a fault‑tolerant delivery architecture, adding SDK failover from streaming to polling, and moving disaster‑recovery orchestration out of us‑east‑1.",
+  "timeline": [
+    {
+      "ts": "2025-10-19T23:50-07:00",
+      "text": "AWS us‑east‑1 outage begins, degrading EC2, Lambda, DynamoDB, Route 53."
+    },
+    {
+      "ts": "2025-10-20T11:40-07:00",
+      "text": "Web UI and API autoscaling recovers as AWS services come back."
+    },
+    {
+      "ts": "2025-10-20T11:48-07:00",
+      "text": "Internal change reverts to legacy routing, causing flag‑delivery overload."
+    },
+    {
+      "ts": "2025-10-20T12:05-07:00",
+      "text": "Streaming services recover after load balancer is cleared."
+    },
+    {
+      "ts": "2025-10-20T02:45-07:00",
+      "text": "Public incident declared resolved on status page."
+    }
+  ],
+  "affectedServices": [
+    "Web Application",
+    "API",
+    "Flag Delivery Network",
+    "Client‑side Streaming SDKs",
+    "Server‑side SDKs",
+    "Event Ingestion",
+    "Analytics",
+    "Experimentation",
+    "Observability"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://launchdarkly.com/blog/what-happened-what-we-learned-and-how-were-improving/",
+  "contentHash": "cdf2fccffc077505"
+}

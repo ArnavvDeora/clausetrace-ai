@@ -47,9 +47,10 @@ const result = await mineCorpus({
   dir,
   structurer: new GroqStructurer({ apiKey }),
   force,
-  // Groq's free tier allows 30 requests a minute; 2.2 s between them stays under it
-  // without needing to handle a burst rejection.
-  minIntervalMs: Number(process.env.CORPUS_MIN_INTERVAL_MS ?? 2200),
+  // The binding free-tier limit is tokens per minute, not requests: gpt-oss-120b
+  // allows about 8k, and a request costs roughly 1.9k, so four a minute is the
+  // ceiling. 15 s between them stays under it without collecting rejections.
+  minIntervalMs: Number(process.env.CORPUS_MIN_INTERVAL_MS ?? 15000),
   onProgress: (url, outcome) => console.log(`${outcome}\t${url}`),
 });
 
@@ -68,7 +69,7 @@ console.log(
 
 for (const f of result.failed) console.error(`FAILED ${f.url}: ${f.error}`);
 
-if (result.rateLimited) {
+if (result.stopped === 'rate-limit') {
   console.error(
     `\nStopped early: the provider refused on quota with ${result.remaining} urls left in this run.`,
   );
@@ -77,4 +78,15 @@ if (result.rateLimited) {
   );
   console.error('limit window resets — already-mined urls are skipped, so it resumes.');
   process.exit(3);
+}
+
+if (result.stopped === 'configuration') {
+  console.error('
+Stopped immediately: the provider rejected the request as misconfigured.');
+  console.error('Usually a retired model id. List what the key can reach with:');
+  console.error(
+    "  curl -s https://api.groq.com/openai/v1/models -H \"Authorization: Bearer $GROQ_API_KEY\" | jq -r '.data[].id'",
+  );
+  console.error('then set GROQ_MODEL in .env to one of them.');
+  process.exit(4);
 }

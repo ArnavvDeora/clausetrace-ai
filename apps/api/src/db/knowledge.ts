@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import { extractEntities } from '@clausetrace/extract';
+import { extractEntities, type EntityType } from '@clausetrace/extract';
 
 export type ChunkKind = 'SYMPTOMS' | 'ROOT_CAUSE' | 'RESOLUTION' | 'TIMELINE';
 
@@ -99,10 +99,38 @@ export async function replaceChunks(
   }
 }
 
-/** IDF is filled by refreshIdf, which needs every document present to count anything. */
-export async function replaceDocEntities(pool: Pool, docId: string, text: string): Promise<void> {
+export interface MinedEntity {
+  type: EntityType;
+  canonicalValue: string;
+}
+
+/**
+ * Identifiers come from two places and both matter. `text` is the document's own
+ * prose, and `mined` is what the miner found in the original article — summarising
+ * strips error codes and paths, so without the mined set the exact-overlap arm has
+ * almost nothing to match on. IDF is filled by refreshIdf, which needs every
+ * document present before it can count anything.
+ */
+export async function replaceDocEntities(
+  pool: Pool,
+  docId: string,
+  text: string,
+  mined: MinedEntity[] = [],
+): Promise<void> {
   await pool.query('delete from doc_entities where doc_id = $1', [docId]);
+
+  const merged = new Map<string, MinedEntity>();
   for (const entity of extractEntities(text)) {
+    merged.set(`${entity.type}:${entity.canonicalValue}`, {
+      type: entity.type,
+      canonicalValue: entity.canonicalValue,
+    });
+  }
+  for (const entity of mined) {
+    merged.set(`${entity.type}:${entity.canonicalValue}`, entity);
+  }
+
+  for (const entity of merged.values()) {
     await pool.query(
       `insert into doc_entities (doc_id, type, canonical_value, idf) values ($1,$2,$3,0)
        on conflict (doc_id, type, canonical_value) do nothing`,

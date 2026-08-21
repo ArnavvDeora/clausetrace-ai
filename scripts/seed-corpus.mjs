@@ -46,6 +46,7 @@ for (const doc of docs) {
     pool,
     id,
     [doc.title, doc.symptoms, doc.rootCause, doc.resolution].join(' '),
+    doc.entities ?? [],
   );
   embedded += 1;
 }

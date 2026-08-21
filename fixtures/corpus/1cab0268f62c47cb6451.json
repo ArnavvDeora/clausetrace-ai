@@ -1,0 +1,55 @@
+{
+  "title": "Post Incident Report: April 4, 2025 - Delays in starting workflows",
+  "symptoms": "Customers saw higher latency and occasional failures when launching or cancelling workflows and jobs, UI pages took longer to load, and some jobs were dropped after exhausting retry limits. The workflow queue grew noticeably during the outage.",
+  "rootCause": "During the blue‑green database migration the command that rebuilds the database statistics was run before a second major version upgrade completed, leaving the statistics stale. This caused queries to fall back to disk reads, severely degrading performance.",
+  "resolution": "The team upsized the new database, turned off non‑essential operations, restarted all workflow pods, and temporarily reduced the workflow service to a single pod to give the DB time to rebuild its statistics. When performance did not improve, they switched writes back to the original database and made it primary, which restored normal queue levels and stopped errors.",
+  "timeline": [
+    {
+      "ts": "2025-04-04T22:00Z",
+      "text": "Initiated blue/green upgrade of the workflows database."
+    },
+    {
+      "ts": "2025-04-04T22:08Z",
+      "text": "Deployment finished; initial query checks passed."
+    },
+    {
+      "ts": "2025-04-04T22:17Z",
+      "text": "Observed rising latency and job errors due to retry exhaustion."
+    },
+    {
+      "ts": "2025-04-04T22:30Z",
+      "text": "Restarted all workflow pods to ensure proper DB connections."
+    },
+    {
+      "ts": "2025-04-04T22:35Z",
+      "text": "Public incident declared."
+    },
+    {
+      "ts": "2025-04-04T22:41Z",
+      "text": "Found queries hitting disk; upscaled DB and disabled non‑critical workloads."
+    },
+    {
+      "ts": "2025-04-04T23:00Z",
+      "text": "Scaled workflow service down to one pod to free DB resources while statistics rebuilt."
+    },
+    {
+      "ts": "2025-04-04T23:19Z",
+      "text": "Re‑enabled writes on the old database and promoted it to primary."
+    },
+    {
+      "ts": "2025-04-04T23:29Z",
+      "text": "Completed switch back to old database."
+    },
+    {
+      "ts": "2025-04-04T23:45Z",
+      "text": "Workflow queue returned to normal; incident resolved."
+    }
+  ],
+  "affectedServices": [
+    "workflows service",
+    "database"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://discuss.circleci.com/t/post-incident-report-april-4-2025-delays-in-starting-workflows/53113",
+  "contentHash": "fb14633af0da8352"
+}

@@ -15,8 +15,8 @@
     "fixtures": "node scripts/make-fixture-wav.mjs",
     "models": "node scripts/fetch-model.mjs",
     "sources": "node scripts/collect-sources.mjs",
-    "mine": "node scripts/mine-corpus.mjs",
-    "seed:corpus": "node scripts/seed-corpus.mjs",
+    "mine": "node --env-file-if-exists=.env scripts/mine-corpus.mjs",
+    "seed:corpus": "node --env-file-if-exists=.env scripts/seed-corpus.mjs",
     "e2e": "pnpm fixtures && pnpm --filter @clausetrace/e2e test"
   },
   "devDependencies": {

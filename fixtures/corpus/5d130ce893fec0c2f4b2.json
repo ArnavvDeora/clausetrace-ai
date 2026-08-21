@@ -1,0 +1,49 @@
+{
+  "title": "1.1.1.1 lookup failures on October 4, 2023",
+  "symptoms": "From 07:00 UTC users of Cloudflare’s 1.1.1.1 resolver (including WARP, Zero Trust and third‑party DNS that forward to 1.1.1.1) began receiving SERVFAIL responses for legitimate queries. The failure rate jumped from a normal ~3 % to a peak of ~15 %, with the problem most visible in large data‑center regions such as Ashburn, Frankfurt and Singapore.",
+  "rootCause": "A software bug in the WebAssembly component that loads the root zone could not parse the newly introduced ZONEMD record type. Because the parser rejected the updated root zone, the resolvers kept using the September 21 version, whose DNSSEC signatures expired on October 4, causing validation to fail and resulting in SERVFAIL errors.",
+  "resolution": "Engineers disabled the preloading of the stale root‑zone file and forced the resolver fleet to fetch a fresh copy, effectively bypassing the broken parser. After the change at ~10:32 UTC the resolvers resumed normal validation and query responses.",
+  "timeline": [
+    {
+      "ts": "2023-09-21T06:30Z",
+      "text": "Last successful retrieval of the root zone before the change."
+    },
+    {
+      "ts": "2023-10-04T07:00Z",
+      "text": "DNSSEC signatures in the cached root zone expired, causing an increase in SERVFAIL responses."
+    },
+    {
+      "ts": "2023-10-04T07:57Z",
+      "text": "First external reports of unexpected SERVFAIL errors."
+    },
+    {
+      "ts": "2023-10-04T08:03Z",
+      "text": "Internal incident declared at Cloudflare."
+    },
+    {
+      "ts": "2023-10-04T08:50Z",
+      "text": "Attempted to block 1.1.1.1 from serving responses based on the stale zone via an override rule."
+    },
+    {
+      "ts": "2023-10-04T10:30Z",
+      "text": "Disabled preloading of the root zone file entirely."
+    },
+    {
+      "ts": "2023-10-04T10:32Z",
+      "text": "Resolver responses returned to normal operation."
+    },
+    {
+      "ts": "2023-10-04T11:02Z",
+      "text": "Incident officially closed."
+    }
+  ],
+  "affectedServices": [
+    "1.1.1.1 DNS resolver",
+    "WARP",
+    "Zero Trust",
+    "Third‑party DNS services using 1.1.1.1"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://blog.cloudflare.com/1-1-1-1-lookup-failures-on-october-4th-2023/",
+  "contentHash": "2570f1e0b1330451"
+}

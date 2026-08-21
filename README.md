@@ -71,9 +71,19 @@ after the window resets picks up where it stopped. Exit code 3 means "quota reac
 run me again"; the output reports how much of the corpus exists so far.
 
 Each request sends the first `CORPUS_MAX_CHARS` characters of an article — 6000 by
-default, roughly 1.5k tokens, which fits about 60 documents into a free day.
-`pnpm mine --limit 50` caps a single session; requests are paced to stay under 30 a
-minute.
+default, roughly 1.5k tokens. `pnpm mine --limit 50` caps a single session.
+
+The model is `GROQ_MODEL`, defaulting to `openai/gpt-oss-120b`. **Groq retires model
+ids without warning**; when that happens every request answers 404 and the run stops
+with exit code 4 rather than recording one failure per url. List what your key can
+reach with:
+
+```bash
+curl -s https://api.groq.com/openai/v1/models   -H "Authorization: Bearer $GROQ_API_KEY" | jq -r '.data[].id'
+```
+
+Requests are paced 15 s apart, because the binding free-tier limit is tokens per
+minute (~8k) rather than requests per minute.
 
 `pnpm sources` fetches the public index, drops aggregators, essays and non-software
 failures, and keeps only URLs that still resolve to a real article — a dead link

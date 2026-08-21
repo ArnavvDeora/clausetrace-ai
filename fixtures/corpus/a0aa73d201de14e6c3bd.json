@@ -1,0 +1,56 @@
+{
+  "title": "What We Learned from the Recent Mandrill Outage | Mailchimp",
+  "symptoms": "Email sending dropped to about 80% of queued messages, write errors from shard4 caused job failures, logs filled with retry errors, app servers ran out of disk space, and overall system latency spiked.",
+  "rootCause": "PostgreSQL transaction ID (XID) wraparound on the heavily‑used shard4. Autovacuum fell behind (or stopped) under high write load, allowing XIDs to reach their limit and forcing PostgreSQL into safety‑shutdown mode.",
+  "resolution": "Truncated the massive Search and Url tables on the locked shard to free XIDs, then ran a focused VACUUM which completed in about an hour. Restored normal write paths, replaced exhausted disk volumes on app servers, moved job‑queue tables to other shards, and added alerting for XID wraparound.",
+  "timeline": [
+    {
+      "ts": "2023-02-04T05:35Z",
+      "text": "XID counter hit limit on shard4; PostgreSQL entered safety shutdown."
+    },
+    {
+      "ts": "2023-02-04T11:58Z",
+      "text": "Engineering team began investigation after noticing error spikes."
+    },
+    {
+      "ts": "2023-02-04T12:56Z",
+      "text": "Root cause (XID wraparound) identified."
+    },
+    {
+      "ts": "2023-02-04T14:16Z",
+      "text": "Started manual VACUUM on the affected database."
+    },
+    {
+      "ts": "2023-02-05T16:30Z",
+      "text": "Meeting to evaluate more aggressive recovery options."
+    },
+    {
+      "ts": "2023-02-05T19:12Z",
+      "text": "Truncated Search and Url tables to free XIDs."
+    },
+    {
+      "ts": "2023-02-05T20:12Z",
+      "text": "VACUUM completed roughly an hour after truncation."
+    },
+    {
+      "ts": "2023-02-05T21:36Z",
+      "text": "Backlog email sending resumed."
+    },
+    {
+      "ts": "2023-02-05T22:40Z",
+      "text": "Deployed new XID wraparound monitoring alerts."
+    },
+    {
+      "ts": "2023-02-06T01:00Z",
+      "text": "Job queues cleared; service returned to normal operation."
+    }
+  ],
+  "affectedServices": [
+    "Mandrill email delivery",
+    "Job queue processing",
+    "Mandrill application servers"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://mailchimp.com/what-we-learned-from-the-recent-mandrill-outage/",
+  "contentHash": "e5ae6cca8e1cae20"
+}

@@ -1,0 +1,40 @@
+{
+  "title": "ShapeShift Cyber‑Attack Post‑Mortem",
+  "symptoms": "Engineers observed unauthorized cryptocurrency withdrawals to unknown addresses, unexpected SSH logins using employee keys, missing authentication logs, and abnormal system behavior after a hidden rootkit was installed.",
+  "rootCause": "A threat actor (alias Rovion Vavilov) exploited compromised employee SSH credentials and lax firewall rules that only allowed the ShapeShift HQ static IP, installed a disguised udevd‑bridge rootkit, and erased logs, taking advantage of the absence of proper system‑level logging and auditing on the newly provisioned infrastructure.",
+  "resolution": "ShapeShift regenerated all SSH keys and passwords, rebuilt the compromised servers, removed the udevd‑bridge rootkit, hardened firewall rules to restrict access beyond the HQ IP, enabled comprehensive logging and auditing, and tightened credential management and monitoring processes.",
+  "timeline": [
+    {
+      "ts": "2016-03-14T00:00:00Z",
+      "text": "First breach (Breach1) of Infrastructure1; new SSH keys and passwords created."
+    },
+    {
+      "ts": "2016-04-07T00:00:00Z",
+      "text": "Second breach (Breach2) of Infrastructure2; staff changed computers and regenerated credentials."
+    },
+    {
+      "ts": "2016-04-09T10:18:54Z",
+      "text": "Attacker executed commands to install udevd‑bridge rootkit on Simpson server."
+    },
+    {
+      "ts": "2016-04-09T13:00:00-04:00",
+      "text": "CEO Erik Voorhees contacted Ledger Labs for forensic assistance."
+    },
+    {
+      "ts": "2016-04-09T13:04:00Z",
+      "text": "Compromised employee SSH session remained open, facilitating the breach."
+    },
+    {
+      "ts": "2016-04-10T23:05:00Z",
+      "text": "Auth logs were found wiped; forensic recovery performed."
+    }
+  ],
+  "affectedServices": [
+    "Core exchange service",
+    "SSH access",
+    "Internal API"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "http://web.archive.org/web/20160610080136/https://www.scribd.com/doc/309574927/ShapeShift-Post-Mortem-Public",
+  "contentHash": "7526e1209eab92ae"
+}

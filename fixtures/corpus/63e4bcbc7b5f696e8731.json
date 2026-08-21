@@ -1,0 +1,40 @@
+{
+  "title": "ARPANET Outage of October 27, 1980 (RFC 789)",
+  "symptoms": "All IMPs reported \"net trouble\" errors; no IMP could reach another IMP. Existing connections dropped, TIPs were reachable by users but their inter‑IMP lines were down. Operators saw massive CPU usage on IMPs and the line‑up/down HELLO/I‑HEARD‑YOU protocol failing, causing links to be declared down.",
+  "rootCause": "A rare hardware failure produced a malformed sequence of network‑control packets. Those packets generated corrupt routing updates that forced the IMP routing process into an infinite‑loop style computation, exhausting CPU and buffer resources and preventing the line‑up/down protocol from operating.",
+  "resolution": "The faulty hardware was repaired/replaced and the IMPs were rebooted, which cleared the bad routing updates and re‑initialized the routing tables. After the restart the IMPs returned to normal operation and the network was restored.",
+  "timeline": [
+    {
+      "ts": "1980-10-27T00:00Z",
+      "text": "First reports of \"net trouble\" errors; IMPs unable to communicate."
+    },
+    {
+      "ts": "1980-10-27T02:00Z",
+      "text": "Operators confirm TIPs up but inter‑IMP lines down; flood of calls to NCC."
+    },
+    {
+      "ts": "1980-10-27T04:00Z",
+      "text": "Manual restarts of local IMPs performed; symptoms reappear after reconnection."
+    },
+    {
+      "ts": "1980-10-27T06:00Z",
+      "text": "Investigation identifies malformed routing updates causing CPU overload."
+    },
+    {
+      "ts": "1980-10-27T08:00Z",
+      "text": "Faulty hardware component replaced; all IMPs rebooted."
+    },
+    {
+      "ts": "1980-10-27T10:00Z",
+      "text": "Routing tables re‑initialized, line‑up/down protocol resumes; network service restored."
+    }
+  ],
+  "affectedServices": [
+    "ARPANET IMPs",
+    "Terminal Interface Processors (TIPs)",
+    "Network Control Center (NCC) routing services"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://datatracker.ietf.org/doc/html/rfc789.html",
+  "contentHash": "b0edc1d42dc71f6f"
+}
