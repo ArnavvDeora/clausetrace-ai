@@ -1,0 +1,33 @@
+{
+  "title": "Cloud Filestore ListInstances API failed with error code 429 globally",
+  "symptoms": "Read‑only Filestore API calls such as ListInstances, GetOperation, and console or gcloud list commands returned HTTP 429, preventing customers from listing instances; mutate operations (CreateInstance, UpdateInstance, CreateBackup, etc.) still succeeded but progress could not be checked.",
+  "rootCause": "An internal Google backend service that manages a large number of GCP projects began sending a flood of requests to the Filestore API, exceeding the global request quota and causing the Filestore service to throttle all read‑only API endpoints.",
+  "resolution": "Engineers manually paused the offending internal service at 10:33 US/Pacific, which stopped the overload; the global throttling lifted and the API returned to normal by 10:42 US/Pacific.",
+  "timeline": [
+    {
+      "ts": "2022-09-13 07:38 US/Pacific",
+      "text": "Incident start; ListInstances API began returning error 429."
+    },
+    {
+      "ts": "2022-09-13 07:47 US/Pacific",
+      "text": "Automated alerts triggered, notifying engineers of the issue."
+    },
+    {
+      "ts": "2022-09-13 10:33 US/Pacific",
+      "text": "Engineers manually paused the internal service that was overloading the Filestore API."
+    },
+    {
+      "ts": "2022-09-13 10:42 US/Pacific",
+      "text": "Throttling stopped and all Filestore API endpoints returned to normal, ending the incident."
+    }
+  ],
+  "affectedServices": [
+    "Google Cloud Filestore - API requests",
+    "Google Cloud Console",
+    "gcloud CLI"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.cloud.google.com/incidents/X8SNkK2BPyCrc1sveeiu",
+  "entities": [],
+  "contentHash": "437efcfb2e643a87"
+}

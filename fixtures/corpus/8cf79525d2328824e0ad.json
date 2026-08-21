@@ -1,0 +1,58 @@
+{
+  "title": "Incident details | Google Cloud Service Health",
+  "symptoms": "Customers in Europe saw the Cloud Console fail to load or time out, Container Registry API connections were blocked, Bigtable and Spanner returned UNAVAILABLE errors and high latency, Cloud Endpoints was down in europe‑west1/europe‑west4, Firebase Messaging could not deliver notifications in asia‑southeast1, Cloud SQL probe creation failed in multiple europe‑west regions, Eventarc trigger creation was impossible, App Engine showed elevated error rates, and many services reported traffic drops, HTTP 500 responses and authentication failures.",
+  "rootCause": "A newly introduced infrastructure feature triggered a latent bug in the internal network load balancer code, causing the front‑end load‑balancing service to fail and cascade downstream across Google Cloud services in Europe.",
+  "resolution": "Engineering disabled the vulnerable code path via a rollout, which stopped the load‑balancer failures; a permanent fix to the network load‑balancer code was then scheduled for full deployment later that day.",
+  "timeline": [
+    {
+      "ts": "2021-11-12T00:30:00-08:00",
+      "text": "Incident began with front‑end load‑balancer failures affecting multiple services in Europe."
+    },
+    {
+      "ts": "2021-11-12T00:34:00-08:00",
+      "text": "Automated safety systems detected the issue within four minutes and began throttling spread."
+    },
+    {
+      "ts": "2021-11-12T02:26:00-08:00",
+      "text": "First public update: networking issues identified, affecting App Engine, Bigtable, Console, Spanner, Functions, Run, and Endpoints."
+    },
+    {
+      "ts": "2021-11-12T02:36:00-08:00",
+      "text": "Second update: mitigation work started, still no ETA; same services impacted."
+    },
+    {
+      "ts": "2021-11-12T02:57:00-08:00",
+      "text": "Third update: mitigation ongoing, traffic drops observed for App Engine, Bigtable, Console, Spanner, Functions, Run, Endpoints, and SQL regions; no workaround."
+    },
+    {
+      "ts": "2021-11-12T03:38:00-08:00",
+      "text": "Update: issue partially resolved except for App Engine; engineering continued investigation."
+    },
+    {
+      "ts": "2021-11-12T03:44:00-08:00",
+      "text": "Final resolution: all affected Google Cloud infrastructure components restored; rollout to disable vulnerable code path completed."
+    }
+  ],
+  "affectedServices": [
+    "Cloud Developer Tools",
+    "Cloud Endpoints",
+    "Cloud Eventarc",
+    "Google App Engine",
+    "Google Cloud Bigtable",
+    "Google Cloud Console",
+    "Google Cloud Infrastructure Components",
+    "Google Cloud Networking",
+    "Google Cloud SQL",
+    "Operations",
+    "Cloud Spanner",
+    "Firebase Messaging",
+    "Container Registry",
+    "Cloud Functions",
+    "Cloud Run",
+    "Cloud Monitoring UI"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.cloud.google.com/incidents/1xkAB1KmLrh5g3v9ZEZ7",
+  "entities": [],
+  "contentHash": "43ec1ccafa511305"
+}

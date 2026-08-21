@@ -1,0 +1,46 @@
+{
+  "title": "Incident details | Google Cloud Service Health",
+  "symptoms": "Engineers observed intermittent packet loss between US regions, increased latency, HTTP 500 and transient API errors, cross‑region VPN latency and errors, delayed global routing propagation, Cloud SQL export/update/delete failures and replication lag, and brief service availability drops in Messages.",
+  "rootCause": "A fiber‑path component failure at a central US gateway campus reduced available bandwidth; because the second‑best path was still under augmentation, traffic was forced onto a third‑best path, causing prolonged packet loss while the backbone reconverged.",
+  "resolution": "Google’s automated repair system detected the bandwidth drop at 13:47 US/Pacific and automatically rerouted traffic over alternate links, completing the reroute by 14:06 US/Pacific and restoring normal service.",
+  "timeline": [
+    {
+      "ts": "2022-05-20T13:47:00-07:00",
+      "text": "Bandwidth reduction detected; automated reroute started."
+    },
+    {
+      "ts": "2022-05-20T14:06:00-07:00",
+      "text": "Traffic rerouting completed; packet loss mitigated."
+    },
+    {
+      "ts": "2022-05-20T14:07:00-07:00",
+      "text": "Issue fully resolved for most services."
+    },
+    {
+      "ts": "2022-05-20T14:17:00-07:00",
+      "text": "Google Cloud Storage latency and errors ceased."
+    },
+    {
+      "ts": "2022-07-11",
+      "text": "Planned completion of network augmentation to improve convergence."
+    }
+  ],
+  "affectedServices": [
+    "Google Cloud Networking",
+    "Cloud VPN",
+    "Cloud Router",
+    "Cloud Interconnect",
+    "Google Cloud Storage",
+    "Cloud SQL",
+    "Messages"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.cloud.google.com/incidents/eo76pxZiDgWVz4z3kmUv",
+  "entities": [
+    {
+      "type": "ERROR_CODE",
+      "canonicalValue": "HTTP-500"
+    }
+  ],
+  "contentHash": "4d9c477c33ecc6fb"
+}

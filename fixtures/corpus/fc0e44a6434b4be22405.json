@@ -1,0 +1,44 @@
+{
+  "title": "Website Intermittent Timeouts",
+  "symptoms": "Engineers saw alerts from the click/open tracking services and the primary MongoDB clusters. The MongoDB secondary nodes, which handle most reads, became overloaded and slow, causing time‑outs and a surge in error rates for the tracking services. Around 15:55 UTC the API, SMTP service, and the website also started returning elevated errors as reads were unintentionally shifted to the primary node, which then began to falter under the extra load. Monitoring showed a steady rise in the number of connections to the MongoDB servers just before the degradation.",
+  "rootCause": "A series of MongoDB configuration changes made the day before increased the connection count on the secondaries. During the rollback at 15:15 UTC the team mistakenly applied the changes in reverse and added a new change that forced the API, SMTP, and website to read from the primary instead of the secondaries. This human error pushed the primary beyond its capacity, leading to the observed time‑outs and errors.",
+  "resolution": "The engineers redeployed the correct configuration to prefer secondary reads, introduced strict connection‑limit settings for each service, and resized the primary MongoDB cluster to handle higher traffic. These actions were deployed starting at 20:28 UTC and fully stabilized the system by 20:35 UTC, restoring normal operation for the API, SMTP, website, and tracking services.",
+  "timeline": [
+    {
+      "ts": "2024-01-12T14:09Z",
+      "text": "Alerts triggered for tracking services and primary MongoDB clusters."
+    },
+    {
+      "ts": "2024-01-12T15:15Z",
+      "text": "Rollback of previous day’s MongoDB config changes began via pull requests."
+    },
+    {
+      "ts": "2024-01-12T15:55Z",
+      "text": "API, SMTP, and website started showing high error rates after reads were unintentionally moved to the primary."
+    },
+    {
+      "ts": "2024-01-12T16:00-19:00Z",
+      "text": "Team resized MongoDB servers and applied provisional connection limits to stabilize throughput to ~75% of normal."
+    },
+    {
+      "ts": "2024-01-12T20:28Z",
+      "text": "Deployed connection‑limit settings and re‑enabled secondary‑preferred reads."
+    },
+    {
+      "ts": "2024-01-12T20:35Z",
+      "text": "All services returned to normal operation."
+    }
+  ],
+  "affectedServices": [
+    "click / open tracking services",
+    "API",
+    "SMTP",
+    "website",
+    "MongoDB secondary servers",
+    "MongoDB primary server"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.mailgun.com/incidents/p9nxxql8g9rh",
+  "entities": [],
+  "contentHash": "953f3d297af9ce93"
+}

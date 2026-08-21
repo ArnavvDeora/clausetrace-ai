@@ -1,0 +1,55 @@
+{
+  "title": "Increased 503 errors across Google Cloud, Workspace, and Security Operations due to Service Control failure",
+  "symptoms": "Engineers observed a sharp rise in HTTP 503 responses from external Google Cloud, Google Workspace, and Google Security Operations APIs. Monitoring dashboards stopped reporting, request latency spiked, and Service Control processes entered a crash loop, causing quota checks to fail globally.",
+  "rootCause": "A new quota‑policy feature added to the Service Control binary on May 29 2025 was released without proper error handling and without a protective feature flag. When a policy change containing blank fields was written to the regional Spanner tables on June 12 2025, the code hit a null pointer, crashing Service Control instances in every region.",
+  "resolution": "The emergency red‑button that disables the problematic policy‑serving path was rolled out globally, halting the crashes. After the rollout finished (~40 minutes), traffic was gradually restored and Service Control task creation was throttled with randomized exponential back‑off, allowing full recovery after roughly 2 hours 40 minutes.",
+  "timeline": [
+    {
+      "ts": "2025-05-29",
+      "text": "Feature for additional quota policy checks released to Service Control binary."
+    },
+    {
+      "ts": "2025-06-12T10:45:00-07:00",
+      "text": "Policy change with blank fields written to regional Spanner tables, triggering null‑pointer crash in Service Control."
+    },
+    {
+      "ts": "2025-06-12T10:47:00-07:00",
+      "text": "SRE team began triage within 2 minutes of crash detection."
+    },
+    {
+      "ts": "2025-06-12T10:55:00-07:00",
+      "text": "Root cause identified and red‑button prepared to disable faulty path."
+    },
+    {
+      "ts": "2025-06-12T11:10:00-07:00",
+      "text": "Red‑button rollout started (~25 minutes after incident start)."
+    },
+    {
+      "ts": "2025-06-12T11:20:00-07:00",
+      "text": "Red‑button rollout completed; initial recovery observed in smaller regions."
+    },
+    {
+      "ts": "2025-06-12T13:55:00-07:00",
+      "text": "Throttling and routing to multi‑regional databases applied; us-central-1 fully recovered after ~2 h 40 m."
+    },
+    {
+      "ts": "2025-06-12T14:30:00-07:00",
+      "text": "All Google Cloud, Workspace, and Security Operations APIs back to normal."
+    },
+    {
+      "ts": "2025-06-12T15:30:00-07:00",
+      "text": "First incident report posted to Cloud Service Health (~1 hour after start)."
+    }
+  ],
+  "affectedServices": [
+    "Google Cloud APIs",
+    "Google Workspace",
+    "Google Security Operations",
+    "Service Control",
+    "Spanner"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.cloud.google.com/incidents/ow5i3PPK96RduMcb1SsW",
+  "entities": [],
+  "contentHash": "0b6342d75e8669c1"
+}

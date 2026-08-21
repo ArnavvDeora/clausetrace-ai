@@ -1,0 +1,44 @@
+{
+  "title": "BigQuery is experiencing issues with streaming API in US region",
+  "symptoms": "Customers calling the BigQuery Storage Write API in the US multi‑region saw a sharp rise in connection failures and error responses. The Write API returned elevated error rates, and some users of the InsertAll API also noticed a slight increase in failures due to the extra traffic.",
+  "rootCause": "An unexpected surge in incoming and logging traffic coincided with a bug in Google’s internal streaming RPC library, which caused a deadlock. The deadlock kept the Write API streaming frontend instances stuck, and load‑balancing could not relieve the overload, leading to sustained error rates.",
+  "resolution": "Engineers manually restarted the stuck Write API instances after additional scaling attempts failed. The restart, performed between 03:20 US/Pacific and 04:30 US/Pacific on 14 Oct 2022, cleared the deadlock and restored normal service.",
+  "timeline": [
+    {
+      "ts": "2022-10-13T23:30:00-07:00",
+      "text": "Incident began; Write API traffic spiked and deadlock started."
+    },
+    {
+      "ts": "2022-10-13T23:40:00-07:00",
+      "text": "Automated system increased memory on affected instances."
+    },
+    {
+      "ts": "2022-10-13T23:47:00-07:00",
+      "text": "Internal alert triggered; engineers began investigation."
+    },
+    {
+      "ts": "2022-10-14T02:30:00-07:00",
+      "text": "Engineers added more Write API instances, scaling from 200 to 1000, but errors persisted."
+    },
+    {
+      "ts": "2022-10-14T03:20:00-07:00",
+      "text": "Decision made to restart the stuck instances."
+    },
+    {
+      "ts": "2022-10-14T04:30:00-07:00",
+      "text": "Restart completed; error rates returned to normal and incident was mitigated."
+    }
+  ],
+  "affectedServices": [
+    "BigQuery - Storage Write API"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.cloud.google.com/incidents/mREMLwZFe3FuLLn3zfTw",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "write-api"
+    }
+  ],
+  "contentHash": "068ab787e3177967"
+}

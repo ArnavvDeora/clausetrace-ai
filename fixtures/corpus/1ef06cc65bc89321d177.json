@@ -1,0 +1,41 @@
+{
+  "title": "Google Cloud Networking GCLB outage on 16 November 2021",
+  "symptoms": "Customers received Google 404 error pages for any HTTP/S request handled by Google External Proxy Load Balancing (GCLB). During the incident, configuration changes to GCLB could not be applied.",
+  "rootCause": "A race‑condition bug in the configuration pipeline that propagates customer rules to GCLB, introduced six months earlier, allowed a corrupted configuration file to be pushed to GCLB. Patch B did not cover the specific error form, and an unpatched cluster triggered the outage.",
+  "resolution": "Engineers rolled back to the last known good GCLB configuration at 10:08 PT, suspended further configuration changes, validated the fix, and then deployed patches A (closing the race condition) and B (adding input validation) to eliminate the risk.",
+  "timeline": [
+    {
+      "ts": "2021-11-16T09:35:00-07:00",
+      "text": "GCLB began returning 404 errors for all HTTP/S requests."
+    },
+    {
+      "ts": "2021-11-16T09:50:00-07:00",
+      "text": "Automated alert triggered; engineers started mitigation."
+    },
+    {
+      "ts": "2021-11-16T10:04:00-07:00",
+      "text": "Customer‑initiated configuration changes were suspended."
+    },
+    {
+      "ts": "2021-11-16T10:08:00-07:00",
+      "text": "Rollback to last known good configuration completed; 404 errors stopped."
+    },
+    {
+      "ts": "2021-11-16T11:28:00-07:00",
+      "text": "Configuration changes resumed and normal service restored."
+    }
+  ],
+  "affectedServices": [
+    "Google Cloud Networking (GCLB)",
+    "Google Cloud Run",
+    "Google App Engine",
+    "Google App Engine Flex",
+    "Google Cloud Functions",
+    "Apigee",
+    "Firebase"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.cloud.google.com/incidents/6PM5mNd43NbMqjCZ5REh",
+  "entities": [],
+  "contentHash": "9b526e6017633dd9"
+}

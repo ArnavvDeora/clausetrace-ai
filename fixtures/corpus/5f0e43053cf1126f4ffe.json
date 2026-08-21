@@ -1,0 +1,88 @@
+{
+  "title": "Unavailable Guilds & Connection Issues",
+  "symptoms": "Engineers saw real‑time metrics flag anomalies at 14:01, including loss of the primary Redis node, elevated API latency, and timeouts. Clients experienced degraded performance on an expensive API route, causing high request volume. A non‑critical Cassandra cluster became unresponsive under load. Portions of the \"guilds\" cluster went offline, making many Discord guilds unavailable, and later nodes in the \"sessions\" cluster misbehaved. The \"push\" component also reported failures, and users reported reconnection problems as the system struggled to recover.",
+  "rootCause": "An automatic migration by Google’s Cloud Platform caused the primary Redis instance in a highly‑available cluster to drop offline. The API services contained a known bug that mishandled Redis failover, leading to partial API outage. This exposed a misconfigured edge caching rule for a high‑cost API endpoint, which amplified traffic and overloaded a Cassandra cluster. The cascade triggered misbehaving nodes in the \"guilds\" and \"sessions\" clusters and ultimately forced a full service restart.",
+  "resolution": "The team performed a rolling restart of all API instances to clear Redis connection errors, corrected the edge caching rule, recovered the Cassandra cluster, removed the faulty \"guilds\" node from the hashring and restarted it, restarted misbehaving \"sessions\" nodes, and finally executed a full service reboot that forced all clients to reconnect. An incorrectly set API reconnection flag was also fixed, restoring normal operation.",
+  "timeline": [
+    {
+      "ts": "14:01",
+      "text": "Alert triggered; primary Redis node appeared down."
+    },
+    {
+      "ts": "14:02",
+      "text": "Identified automatic GCP migration as cause; failover to secondary node confirmed."
+    },
+    {
+      "ts": "14:03",
+      "text": "Discovered API instances not handling Redis failover correctly."
+    },
+    {
+      "ts": "14:11",
+      "text": "Started rolling restart of API instances."
+    },
+    {
+      "ts": "14:15",
+      "text": "API restart completed; latency still high."
+    },
+    {
+      "ts": "14:18",
+      "text": "Found misconfigured edge caching rule for expensive API route; corrected it."
+    },
+    {
+      "ts": "14:20",
+      "text": "Cassandra cluster overloaded and fell over; began recovery."
+    },
+    {
+      "ts": "14:30",
+      "text": "Disabled problematic API endpoint on edge network."
+    },
+    {
+      "ts": "14:45",
+      "text": "Cassandra cluster recovered; second API restart performed."
+    },
+    {
+      "ts": "15:46",
+      "text": "Node in \"guilds\" cluster misbehaving, causing guilds offline; removed from hashring."
+    },
+    {
+      "ts": "15:52",
+      "text": "Force‑restarted the misbehaving guilds node."
+    },
+    {
+      "ts": "15:55",
+      "text": "Detected misbehaving nodes in \"sessions\" cluster."
+    },
+    {
+      "ts": "16:07",
+      "text": "Decided on full service restart to reset state."
+    },
+    {
+      "ts": "16:19",
+      "text": "Push component failure observed; attempted mitigations."
+    },
+    {
+      "ts": "16:20",
+      "text": "Discovered and fixed incorrect API reconnection setting."
+    },
+    {
+      "ts": "16:33",
+      "text": "Service began gradual recovery."
+    },
+    {
+      "ts": "16:52",
+      "text": "All systems fully restored."
+    }
+  ],
+  "affectedServices": [
+    "API",
+    "Redis",
+    "Cassandra",
+    "guilds",
+    "sessions",
+    "push"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.discordapp.com/incidents/qk9cdgnqnhcn",
+  "entities": [],
+  "contentHash": "643bfbdb766e8ec7"
+}
