@@ -32,6 +32,7 @@ beforeAll(async () => {
   await runMigrations(pool);
 });
 afterAll(async () => {
+  await pool.query("delete from knowledge_docs where source_url like 'https://example.test/pm/%'");
   await pool.end();
 });
 beforeEach(async () => {
@@ -189,5 +190,62 @@ describe('replaceDocEntities — mined identifiers', () => {
       [id],
     );
     expect(rows[0].n).toBe(1);
+  });
+});
+
+describe('replaceDocEntities — validating what the miner stored', () => {
+  async function valuesFor(docId: string): Promise<string[]> {
+    const { rows } = await pool.query(
+      'select canonical_value from doc_entities where doc_id=$1 order by canonical_value',
+      [docId],
+    );
+    return rows.map((r) => r.canonical_value as string);
+  }
+
+  it('keeps an identifier the current extractor still recognises', async () => {
+    const { id } = await upsertKnowledgeDoc(pool, base);
+    await replaceDocEntities(pool, id, 'prose with nothing in it', [
+      { type: 'SERVICE_NAME', canonicalValue: 'payment-svc' },
+    ]);
+    expect(await valuesFor(id)).toContain('payment-svc');
+  });
+
+  it('drops one the extractor no longer accepts', async () => {
+    // Corpus files are mined once and read many times, so a document mined under a
+    // looser rule still carries its junk. Re-validating at seed time cleans those
+    // without depending on a re-mine that costs a day of provider quota.
+    const { id } = await upsertKnowledgeDoc(pool, base);
+    await replaceDocEntities(pool, id, 'prose with nothing in it', [
+      { type: 'SERVICE_NAME', canonicalValue: 'real-time' },
+      { type: 'SERVICE_NAME', canonicalValue: 'third-party' },
+    ]);
+    expect(await valuesFor(id)).toEqual([]);
+  });
+
+  it('drops a stored path that was a sentence boundary', async () => {
+    const { id } = await upsertKnowledgeDoc(pool, base);
+    await replaceDocEntities(pool, id, 'prose', [
+      { type: 'FILE_PATH', canonicalValue: 'slow/stopping.If' },
+    ]);
+    expect(await valuesFor(id)).toEqual([]);
+  });
+
+  it('keeps a real file path and a real error code', async () => {
+    const { id } = await upsertKnowledgeDoc(pool, base);
+    await replaceDocEntities(pool, id, 'prose', [
+      { type: 'FILE_PATH', canonicalValue: 'src/db/pool.ts' },
+      { type: 'ERROR_CODE', canonicalValue: 'ERR_5011' },
+    ]);
+    const values = await valuesFor(id);
+    expect(values).toContain('src/db/pool.ts');
+    expect(values).toContain('ERR_5011');
+  });
+
+  it('drops an identifier whose stored type no longer matches its shape', async () => {
+    const { id } = await upsertKnowledgeDoc(pool, base);
+    await replaceDocEntities(pool, id, 'prose', [
+      { type: 'ERROR_CODE', canonicalValue: 'payment-svc' },
+    ]);
+    expect(await valuesFor(id)).toEqual([]);
   });
 });

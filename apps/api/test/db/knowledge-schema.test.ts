@@ -10,6 +10,10 @@ beforeAll(async () => {
   await runMigrations(pool);
 });
 afterAll(async () => {
+  // Tests share a database with real corpus data in development. Rows left behind
+  // here surface as search results titled "t" — which is exactly what a measurement
+  // run, or a demo, would show.
+  await pool.query('delete from knowledge_docs where id = any($1::uuid[])', [created]);
   await pool.end();
 });
 
@@ -76,11 +80,14 @@ describe('knowledge schema', () => {
   });
 });
 
+const created: string[] = [];
+
 async function insertDoc(p: Pool): Promise<string> {
   const { rows } = await p.query(
     `insert into knowledge_docs (source, title, symptoms, root_cause, resolution, source_url)
      values ('MINED_PUBLIC','t','s','r','res', 'https://example.test/' || gen_random_uuid())
      returning id`,
   );
-  return rows[0].id;
+  created.push(rows[0].id as string);
+  return rows[0].id as string;
 }
