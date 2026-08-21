@@ -1,6 +1,13 @@
 FROM node:20-slim AS build
 WORKDIR /app
 RUN corepack enable
+# @discordjs/opus ships no prebuilt binary for this Node ABI, so node-gyp compiles it
+# from source and node:20-slim carries no toolchain — without these the image cannot
+# be built at all. Build stage only: the compiled .node travels to the runtime stage
+# inside node_modules, and nothing there needs a compiler.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
 COPY pnpm-workspace.yaml package.json tsconfig.base.json .npmrc ./
 COPY packages ./packages
 COPY apps ./apps
