@@ -26,11 +26,25 @@ function normaliseTimeline(raw: unknown): Array<{ ts: string; text: string }> | 
   return entries.length === 0 ? undefined : entries;
 }
 
+/**
+ * Models answer prose fields in bullets about a tenth of the time. Every consumer
+ * treats these as prose — they are embedded and lexically indexed — so a list is
+ * joined rather than rejected. An absent or empty field still fails: that carries no
+ * information, and a document without symptoms cannot be retrieved usefully.
+ */
+function joinProse(raw: unknown): unknown {
+  if (!Array.isArray(raw)) return raw;
+  const parts = raw.filter((p): p is string => typeof p === 'string' && p.trim() !== '');
+  return parts.length === 0 ? undefined : parts.join(' ');
+}
+
+const ProseField = z.preprocess(joinProse, z.string().min(1));
+
 export const StructuredFieldsSchema = z.object({
-  title: z.string().min(1),
-  symptoms: z.string().min(1),
-  rootCause: z.string().min(1),
-  resolution: z.string().min(1),
+  title: ProseField,
+  symptoms: ProseField,
+  rootCause: ProseField,
+  resolution: ProseField,
   timeline: z.preprocess(normaliseTimeline, z.array(TimelineEntrySchema).optional()),
   affectedServices: z.array(z.string()).optional(),
 });
@@ -79,7 +93,8 @@ export class ConfigurationError extends Error {
 
 const SYSTEM_PROMPT = [
   'You convert a published engineering post-mortem into structured fields.',
-  'Reply with a JSON object and nothing else, with keys:',
+  'Reply with a JSON object and nothing else. Every text field is a single string,',
+  'not a list. Keys:',
   'title, symptoms, rootCause, resolution, and optionally affectedServices (array of',
   'strings) and timeline (array of objects with exactly the keys "ts" and "text").',
   'symptoms: what an engineer would have observed while the incident was live.',

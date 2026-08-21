@@ -252,3 +252,67 @@ describe('timeline tolerance', () => {
     ).rejects.toThrow(/structured/i);
   });
 });
+
+describe('prose field tolerance', () => {
+  const body = (over) =>
+    JSON.stringify({
+      title: 'Checkout outage',
+      symptoms: 'Checkout returned 503.',
+      rootCause: 'A deploy halved the pool.',
+      resolution: 'Rolled back.',
+      ...over,
+    });
+
+  it('joins a bulleted symptoms list into prose', async () => {
+    // The model sometimes answers in bullets. The field is prose to every consumer —
+    // it is embedded and lexically indexed — so join rather than reject.
+    const server = await startGroqServer(() => ({
+      content: body({ symptoms: ['Checkout returned 503.', 'Latency passed 30s.'] }),
+    }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.symptoms).toBe('Checkout returned 503. Latency passed 30s.');
+  });
+
+  it('joins a bulleted resolution too', async () => {
+    const server = await startGroqServer(() => ({
+      content: body({ resolution: ['Rolled the deploy back.', 'Raised the ceiling.'] }),
+    }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.resolution).toBe('Rolled the deploy back. Raised the ceiling.');
+  });
+
+  it('drops non-string entries rather than stringifying objects', async () => {
+    const server = await startGroqServer(() => ({
+      content: body({ rootCause: ['A deploy halved the pool.', { nested: 'noise' }] }),
+    }));
+    close = server.close;
+
+    const fields = await new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article);
+
+    expect(fields.rootCause).toBe('A deploy halved the pool.');
+  });
+
+  it('still rejects a field that is genuinely absent', async () => {
+    const server = await startGroqServer(() => ({ content: body({ symptoms: undefined }) }));
+    close = server.close;
+
+    await expect(
+      new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
+    ).rejects.toThrow(/structured/i);
+  });
+
+  it('still rejects an empty array, which carries no information', async () => {
+    const server = await startGroqServer(() => ({ content: body({ symptoms: [] }) }));
+    close = server.close;
+
+    await expect(
+      new GroqStructurer({ apiKey: 'k', baseUrl: server.baseUrl }).structure(article),
+    ).rejects.toThrow(/structured/i);
+  });
+});
