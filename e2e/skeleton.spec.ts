@@ -67,6 +67,38 @@ test.describe.serial('walking skeleton', () => {
     expect(texts.length).toBeGreaterThan(0);
     expect(new Set(texts).size).toBe(texts.length);
   });
+
+  // Acceptance criterion 8. The failure this guards against is invisible: a
+  // reconnected page that shows the full transcript beside an empty context rail
+  // looks fine and is wrong.
+  test('a forced disconnect and reconnect keeps the whole room', async ({ page }) => {
+    test.setTimeout(150_000);
+    await page.goto(`/?incident=${incidentId}`);
+    await expect(page.getByTestId('status-pill')).toContainText('Live');
+    await expect(page.getByTestId('entity-chip').first()).toBeVisible({ timeout: 30_000 });
+
+    // The commander sets the state; the step moves only when the server says so.
+    const currentStep = page.locator('li[aria-current="step"]');
+    await page.getByRole('button', { name: 'MITIGATING' }).click();
+    await expect(currentStep).toHaveText('MITIGATING', { timeout: 10_000 });
+
+    const before = await page.getByTestId('segment-text').allTextContents();
+    const entitiesBefore = await page.getByTestId('entity-chip').count();
+
+    await page.context().setOffline(true);
+    // The server pings every 10 s with 5 s of grace, so the drop is noticed inside
+    // 20 s rather than the 45 s socket.io defaults to.
+    await expect(page.getByTestId('status-pill')).toContainText('Offline', { timeout: 40_000 });
+    await page.context().setOffline(false);
+    await expect(page.getByTestId('status-pill')).toContainText('Live', { timeout: 30_000 });
+
+    // No reload happened, so anything still on screen survived the drop or came back
+    // over resync — the reducer cannot tell the difference, which is the point.
+    const after = await page.getByTestId('segment-text').allTextContents();
+    expect(after).toEqual(before);
+    expect(await page.getByTestId('entity-chip').count()).toBe(entitiesBefore);
+    await expect(currentStep).toHaveText('MITIGATING');
+  });
 });
 
 // Deliberately outside the serial block and without an incident: the rail must

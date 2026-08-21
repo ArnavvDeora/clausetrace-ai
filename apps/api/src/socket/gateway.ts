@@ -3,17 +3,38 @@ import { Server } from 'socket.io';
 import type { Pool } from 'pg';
 import {
   ResyncRequestSchema,
+  SetStateRequestSchema,
+  type EntityExtractedEvent,
+  type IncidentStateEvent,
+  type MatchHistoricalEvent,
   type ServerEvent,
+  type SetStateRequest,
   type TranscriptSegmentEvent,
 } from '@clausetrace/shared';
 import { readSegmentsAfter } from '../db/segments.js';
 
 const REPLAY_LIMIT = 300;
 
+/**
+ * The context a reconnecting client needs before the transcript means anything.
+ * Sent whole regardless of `lastSeq`: it is bounded by the incident rather than by
+ * the length of the call, and every piece is an upsert or a replace on the client,
+ * so sending it again is free — while sending it conditionally would mean a second,
+ * subtler correctness argument for the case where the client already has some of it.
+ */
+export interface IncidentSnapshot {
+  state: IncidentStateEvent | null;
+  entities: EntityExtractedEvent[];
+  matches: MatchHistoricalEvent | null;
+}
+
 export interface GatewayDeps {
   pool: Pool;
   /** Called with an incident id whenever a client subscribes or resyncs. */
   onSubscribe?: (incidentId: string) => void;
+  /** Persists and broadcasts the change. Throwing rejects it for that one client. */
+  onSetState?: (req: SetStateRequest) => Promise<void>;
+  snapshot?: (incidentId: string) => Promise<IncidentSnapshot>;
 }
 
 export interface Gateway {
@@ -28,7 +49,15 @@ export interface Gateway {
 }
 
 export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gateway {
-  const io = new Server(httpServer, { cors: { origin: '*' } });
+  // Defaults are a 25 s ping every 20 s of grace, so a client whose network dies
+  // keeps showing "Live" for the better part of a minute. The status pill is a truth
+  // claim about whether the room is still receiving context, and 45 s of a confident
+  // lie during an incident is worse than a brief flicker of "Offline".
+  const io = new Server(httpServer, {
+    cors: { origin: '*' },
+    pingInterval: 10_000,
+    pingTimeout: 5_000,
+  });
 
   io.on('connection', (socket) => {
     socket.on('incident:subscribe', (payload: unknown) => {
@@ -49,6 +78,27 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
       })();
     });
 
+    socket.on('incident:setState', (payload: unknown) => {
+      const parsed = SetStateRequestSchema.safeParse(payload);
+      if (!parsed.success) {
+        socket.emit('incident:error', { error: 'invalid_set_state' });
+        return;
+      }
+
+      void (async () => {
+        try {
+          await deps.onSetState?.(parsed.data);
+          // The change itself arrives as a broadcast incident:state, through the same
+          // reducer as every other client's. This only says the request was accepted.
+          socket.emit('incident:state:ack', { incidentId: parsed.data.incidentId });
+        } catch {
+          // A rejected state change is a message to one commander, not a reason to
+          // drop every other client in the room.
+          socket.emit('incident:error', { error: 'set_state_failed' });
+        }
+      })();
+    });
+
     socket.on('incident:resync', (payload: unknown) => {
       const parsed = ResyncRequestSchema.safeParse(payload);
       if (!parsed.success) {
@@ -60,6 +110,13 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
       void (async () => {
         await socket.join(incidentId);
         deps.onSubscribe?.(incidentId);
+
+        // Context first: a transcript replayed into an empty context rail is exactly
+        // the failure acceptance criterion 8 describes — it looks fine and is wrong.
+        const snapshot = await deps.snapshot?.(incidentId);
+        if (snapshot?.state) socket.emit('incident:state', snapshot.state);
+        for (const entity of snapshot?.entities ?? []) socket.emit('entity:extracted', entity);
+        if (snapshot?.matches) socket.emit('match:historical', snapshot.matches);
 
         const rows = await readSegmentsAfter(deps.pool, incidentId, lastSeq, REPLAY_LIMIT);
         for (const row of rows) {

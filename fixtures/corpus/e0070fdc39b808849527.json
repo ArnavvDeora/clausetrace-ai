@@ -1,0 +1,55 @@
+{
+  "title": "Incident details | Google Cloud Service Health",
+  "symptoms": "Engineers saw widespread outages and high latency in the europe-west2 region. Customers could not read objects from Google Cloud Storage (GCS) or BigQuery, Google Compute Engine (GCE) instances appeared unavailable, Cloud SQL connections failed, and regional services returned errors or time‑outs.",
+  "rootCause": "A data center hosting zone europe-west2-a suffered a simultaneous failure of multiple redundant cooling systems amid extreme outside temperatures, forcing a partial shutdown of the zone. At the same time an internal traffic‑routing change mistakenly routed traffic away from all three zones in europe-west2 instead of only the affected europe-west2-a, blocking access to storage replicas.",
+  "resolution": "The incorrect traffic‑routing rule was corrected at 12:35 US/Pacific to exclude only europe-west2-a. The cooling systems were repaired by 14:13 US/Pacific, after which services were restored, completing by 04:28 US/Pacific the following day. Remaining GCE instances and dependent services were fully recovered by 21:20 US/Pacific, and failover automation was repaired and retested.",
+  "timeline": [
+    {
+      "ts": "2022-07-19T06:33-07:00",
+      "text": "Cooling systems began failing in the data center serving europe-west2-a."
+    },
+    {
+      "ts": "2022-07-19T07:02-07:00",
+      "text": "Google engineers were alerted and started investigation."
+    },
+    {
+      "ts": "2022-07-19T10:05-07:00",
+      "text": "Portion of europe-west2-a was powered down to protect hardware."
+    },
+    {
+      "ts": "2022-07-19T12:35-07:00",
+      "text": "Traffic‑routing change fixed to avoid only europe-west2-a."
+    },
+    {
+      "ts": "2022-07-19T14:13-07:00",
+      "text": "Cooling systems repaired."
+    },
+    {
+      "ts": "2022-07-20T04:28-07:00",
+      "text": "All cloud services restored to normal operation."
+    },
+    {
+      "ts": "2022-07-20T21:20-07:00",
+      "text": "Long‑tail GCE instances and dependent services fully mitigated."
+    }
+  ],
+  "affectedServices": [
+    "Google Cloud Storage (GCS)",
+    "BigQuery",
+    "Google Compute Engine (GCE)",
+    "Cloud SQL"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.cloud.google.com/incidents/fmEL9i2fArADKawkZAa2",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "end-users"
+    },
+    {
+      "type": "ERROR_CODE",
+      "canonicalValue": "HTTP-500"
+    }
+  ],
+  "contentHash": "a09231e3a9002df5"
+}

@@ -1,0 +1,77 @@
+{
+  "title": "Connectivity Issues",
+  "symptoms": "Engineers observed a rapid service degradation starting at 11:38 PDT, with many session nodes crashing from out‑of‑memory, message sending halted for roughly one‑third of users, event queues filling up, and direct messages being sent but not delivered. Latency spiked and overall connectivity appeared stalled.",
+  "rootCause": "A CPU soft‑lock on a single presence server caused it to drop from the presence cluster. A bug that had not yet been deployed prevented the cluster from handling the missing node, resulting in a split‑brain state. The loss forced millions of Erlang processes in the sessions service to reconnect at once, overloading the remaining presence nodes and exhausting memory on session servers, which then crashed.",
+  "resolution": "The problematic presence VM was rebooted onto a different host to clear the soft‑lock, global message sending was temporarily disabled to shed load, API patches that limited connections and message rates were rolled out, and a full Discord client reboot was executed. Once the presence cluster stabilized and session memory pressure subsided, message sending was re‑enabled and the service returned to normal operation.",
+  "timeline": [
+    {
+      "ts": "11:38",
+      "text": "Presence server disconnects from its cluster."
+    },
+    {
+      "ts": "11:39",
+      "text": "Engineers notice dramatic degradation."
+    },
+    {
+      "ts": "11:50",
+      "text": "Sessions nodes begin out‑of‑memory crashes."
+    },
+    {
+      "ts": "11:51",
+      "text": "High‑impact incident alert sent; status page set to investigating."
+    },
+    {
+      "ts": "12:30",
+      "text": "Engineers start working on API patches to limit connections and messages."
+    },
+    {
+      "ts": "13:34",
+      "text": "Additional soft‑lock issues on presence server trigger more cascading failures."
+    },
+    {
+      "ts": "13:41",
+      "text": "Global disabling of message sending."
+    },
+    {
+      "ts": "13:45",
+      "text": "Reboot process for Discord clients begins."
+    },
+    {
+      "ts": "13:56",
+      "text": "Majority of clients reconnect; message sending re‑enabled."
+    },
+    {
+      "ts": "14:52",
+      "text": "Presence server experiences another series of CPU soft‑locks and netsplits."
+    },
+    {
+      "ts": "15:47",
+      "text": "Status page updated: direct messages can be sent but not delivered."
+    },
+    {
+      "ts": "16:10",
+      "text": "Problematic presence server rebooted onto new host, fixing soft‑locks."
+    },
+    {
+      "ts": "16:24",
+      "text": "Full client reboot and reconnection process started."
+    },
+    {
+      "ts": "16:40",
+      "text": "Service mostly recovered; message sending enabled."
+    },
+    {
+      "ts": "16:54",
+      "text": "Incident marked as resolved on status page."
+    }
+  ],
+  "affectedServices": [
+    "presence",
+    "sessions",
+    "API servers"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.discordapp.com/incidents/dj3l6lw926kl",
+  "entities": [],
+  "contentHash": "8d6a9b3a49f1d9e9"
+}

@@ -1,0 +1,14 @@
+{
+  "title": "Rule attribute selector causing flag targeting web interface to crash",
+  "symptoms": "When users opened the rule attribute selector dropdown while creating or editing a targeting rule, the UI displayed an error page instead of the expected selector. The problem only appeared in environments that had one or more private attributes defined in the LaunchDarkly SDK.",
+  "rootCause": "A frontend code change deployed on September 30 introduced a regression in the rule attribute selector component. The code did not handle private attributes correctly, and because there were no tests covering private‑attribute scenarios, the bug went unnoticed until it manifested in affected environments.",
+  "resolution": "The faulty frontend change was rolled back, which immediately restored the selector’s functionality. To prevent recurrence, unit tests and integration tests that exercise the selector with private attributes have been added.",
+  "affectedServices": [
+    "frontend",
+    "LaunchDarkly SDK"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.launchdarkly.com/incidents/yltrp45vtxm2",
+  "entities": [],
+  "contentHash": "faf42035c5926407"
+}

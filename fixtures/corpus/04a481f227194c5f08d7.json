@@ -1,0 +1,40 @@
+{
+  "title": "Authentication Latency on DUO1 Deployment",
+  "symptoms": "From 14:11 to 15:13 UTC on 2018-08-29 users experienced markedly higher authentication latency and intermittent request timeouts across all applications protected by Duo on the DUO1 deployment; request queues grew on the application servers and the database appeared unresponsive.",
+  "rootCause": "The incident was caused by a capacity overload where inefficient queries, background jobs, and automatic retry mechanisms generated more concurrent database connections than the DUO1 database could handle. Requests were queued while waiting for a DB connection, and the backlog eventually saturated the database, preventing it from recovering even after traffic subsided.",
+  "resolution": "Engineers flushed the request queues on each application server, which immediately restored service. They then introduced a hard limit on the queue size so excess requests are rejected rather than queued, added monitoring of queue depth, migrated several customers off DUO1, doubled the database capacity, and began re‑architecting the database tier to shard customers to dedicated DB servers for future scalability.",
+  "timeline": [
+    {
+      "ts": "2018-08-20T14:00Z",
+      "text": "Outage begins on DUO1 after a recent software release caused unexpected load."
+    },
+    {
+      "ts": "2018-08-20T14:45Z",
+      "text": "Software rollback and service restart performed, restoring functionality."
+    },
+    {
+      "ts": "2018-08-29T14:11Z",
+      "text": "Authentication latency spikes and request timeouts start on DUO1."
+    },
+    {
+      "ts": "2018-08-29T14:30Z",
+      "text": "Request limits applied but prove ineffective due to queued requests awaiting DB connections."
+    },
+    {
+      "ts": "2018-08-29T14:45Z",
+      "text": "Request queues flushed on each app server, service stabilizes."
+    },
+    {
+      "ts": "2018-08-29T15:00Z",
+      "text": "Maximum queue limit and queue‑depth monitoring deployed to prevent future backlogs."
+    }
+  ],
+  "affectedServices": [
+    "DUO1",
+    "Duo authentication service"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.duo.com/incidents/4w07bmvnt359",
+  "entities": [],
+  "contentHash": "125b86ea4f5a735f"
+}

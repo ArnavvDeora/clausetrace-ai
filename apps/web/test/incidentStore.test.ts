@@ -201,7 +201,15 @@ describe('applyEvent — state and health', () => {
   it('lets a socket state event win over a later metadata fetch', () => {
     // The fetch may have been in flight while the event arrived; the event is fresher.
     useIncidentStore.getState().reset();
-    useIncidentStore.setState({ incident: { ...meta, state: 'MITIGATING' } });
+    useIncidentStore.getState().enqueue({
+      type: 'incident:state',
+      incidentId: meta.id,
+      seq: '1718040000600-0',
+      state: 'MITIGATING',
+      since: '2026-08-09T14:30:00.000Z',
+      actor: 'priya',
+    });
+    useIncidentStore.getState().flush();
     useIncidentStore.getState().setIncident(meta);
     expect(useIncidentStore.getState().incident?.state).toBe('MITIGATING');
   });
@@ -220,5 +228,93 @@ describe('applyEvent — postmortem', () => {
 
   it('has no post-mortem until one is announced', () => {
     expect(emptyState().postmortemId).toBeNull();
+  });
+});
+
+describe('incident lifecycle state', () => {
+  const incidentId = '3f8a1c2e-0000-4000-8000-000000000010';
+  const stateEvent = (state: 'MITIGATING' | 'RESOLVED', seq = '400-0') =>
+    ({
+      type: 'incident:state' as const,
+      incidentId,
+      seq,
+      state,
+      since: '2026-08-09T14:30:00.000Z',
+      actor: 'priya',
+    }) as const;
+
+  it('records the state even before the incident metadata has loaded', () => {
+    // On resync the state arrives over the socket while the HTTP fetch may still be
+    // in flight. Dropping it there is precisely the silent context loss that
+    // acceptance criterion 8 is about.
+    const s = applyEvent(emptyState(), stateEvent('MITIGATING'));
+    expect(s.lifecycleState).toBe('MITIGATING');
+  });
+
+  it('applies to the metadata too, once it exists', () => {
+    const withMeta = {
+      ...emptyState(),
+      incident: {
+        id: incidentId,
+        title: 'Checkout down',
+        severity: 'SEV-1',
+        state: 'DETECTED' as const,
+        createdAt: '2026-08-09T14:00:00.000Z',
+      },
+    };
+    expect(applyEvent(withMeta, stateEvent('MITIGATING')).incident?.state).toBe('MITIGATING');
+  });
+
+  it('clears a pending click when the authoritative event arrives', () => {
+    const pending = { ...emptyState(), pendingState: 'MITIGATING' as const };
+    expect(applyEvent(pending, stateEvent('MITIGATING')).pendingState).toBeNull();
+  });
+
+  it('is idempotent on a replayed duplicate', () => {
+    const once = applyEvent(emptyState(), stateEvent('MITIGATING'));
+    expect(applyEvent(once, stateEvent('MITIGATING'))).toEqual(once);
+  });
+
+  it('records a suggestion without changing the state', () => {
+    // Appendix A: human-set, LLM-suggested. A suggestion that moved the state would
+    // be auto-inference under another name.
+    const s = applyEvent(emptyState(), {
+      type: 'state:suggested',
+      incidentId,
+      seq: '401-0',
+      suggestedState: 'RESOLVED',
+      rationale: 'calling it resolved',
+    });
+
+    expect(s.suggestion).toMatchObject({ state: 'RESOLVED', rationale: 'calling it resolved' });
+    expect(s.lifecycleState).toBeNull();
+  });
+
+  it('drops a suggestion once the state it suggested has been set', () => {
+    const suggested = applyEvent(emptyState(), {
+      type: 'state:suggested',
+      incidentId,
+      seq: '401-0',
+      suggestedState: 'MITIGATING',
+      rationale: 'rolling back',
+    });
+    expect(applyEvent(suggested, stateEvent('MITIGATING')).suggestion).toBeNull();
+  });
+
+  it('keeps a suggestion that points somewhere else', () => {
+    const suggested = applyEvent(emptyState(), {
+      type: 'state:suggested',
+      incidentId,
+      seq: '401-0',
+      suggestedState: 'RESOLVED',
+      rationale: 'calling it resolved',
+    });
+    expect(applyEvent(suggested, stateEvent('MITIGATING')).suggestion?.state).toBe('RESOLVED');
+  });
+
+  it('marks a state pending through the store, so the click is visible', () => {
+    useIncidentStore.getState().reset();
+    useIncidentStore.getState().markPending('MONITORING');
+    expect(useIncidentStore.getState().pendingState).toBe('MONITORING');
   });
 });

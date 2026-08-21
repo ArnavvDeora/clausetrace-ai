@@ -1,0 +1,33 @@
+{
+  "title": "Ariane 5 Flight 1 Crash – Software Overflow",
+  "symptoms": "At about 36 seconds after liftoff the on‑board computer reported a guidance system shutdown, the vehicle began an unexpected course correction, aerodynamic loads increased, and at 39 seconds the self‑destruct mechanism fired, destroying the rocket.",
+  "rootCause": "Both the primary and redundant guidance computers attempted to cast the sideways velocity value from a 64‑bit representation to a 16‑bit field. The value exceeded the 16‑bit range, causing an overflow exception that shut down the inertial guidance system. The redundant unit, running identical code, failed in the same way milliseconds later.",
+  "resolution": "The guidance software was rewritten to use proper range‑checking for the velocity conversion, the unused alignment routine was disabled after launch, and a dedicated software architect was appointed to enforce stricter simulation and verification of critical flight code.",
+  "timeline": [
+    {
+      "ts": "36.7s",
+      "text": "Guidance system shutdown due to 64‑bit to 16‑bit overflow"
+    },
+    {
+      "ts": "~36.8s",
+      "text": "Redundant unit fails with same overflow"
+    },
+    {
+      "ts": "39s",
+      "text": "Self‑destruct mechanism activated, rocket destroyed"
+    }
+  ],
+  "affectedServices": [
+    "inertial guidance system",
+    "on‑board computer"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20120829114850/https://www.around.com/ariane.html",
+  "entities": [
+    {
+      "type": "ERROR_CODE",
+      "canonicalValue": "ERROR-PROTECTION"
+    }
+  ],
+  "contentHash": "fabc9f5f404f2bfb"
+}

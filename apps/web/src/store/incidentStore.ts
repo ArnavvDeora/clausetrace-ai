@@ -10,6 +10,11 @@ import type {
   TranscriptSegmentEvent,
 } from '@clausetrace/shared';
 
+export interface StateSuggestion {
+  state: IncidentLifecycleState;
+  rationale: string;
+}
+
 export type ConnectionStatus = 'connecting' | 'live' | 'offline';
 
 export interface IncidentMeta {
@@ -33,6 +38,16 @@ export interface IncidentState {
   /** Set when closure finishes. Phase 7's viewer links to it; until then it marks
    *  that the incident is documented. */
   postmortemId: string | null;
+  /**
+   * The authoritative lifecycle state, held outside `incident` because the socket
+   * delivers it before the HTTP metadata fetch resolves — and a state dropped for
+   * arriving early is the silent context loss acceptance criterion 8 is about.
+   */
+  lifecycleState: IncidentLifecycleState | null;
+  /** Clicked, not yet acknowledged. A control that appears inert reads as broken. */
+  pendingState: IncidentLifecycleState | null;
+  /** Advisory (§5.3). Displayed beside the stepper; never applied on its own. */
+  suggestion: StateSuggestion | null;
   lastSeq: string | null;
   connection: ConnectionStatus;
 }
@@ -46,6 +61,9 @@ export function emptyState(): IncidentState {
     incident: null,
     health: null,
     postmortemId: null,
+    lifecycleState: null,
+    pendingState: null,
+    suggestion: null,
     lastSeq: null,
     connection: 'connecting',
   };
@@ -98,7 +116,19 @@ export function applyEvent(state: IncidentState, event: ServerEvent): IncidentSt
     case 'incident:state':
       return {
         ...state,
+        lifecycleState: event.state,
         incident: state.incident === null ? null : { ...state.incident, state: event.state },
+        // The click landed, so the pending marker has done its job.
+        pendingState: state.pendingState === event.state ? null : state.pendingState,
+        // A suggestion the room has acted on is no longer a suggestion.
+        suggestion: state.suggestion?.state === event.state ? null : state.suggestion,
+        lastSeq,
+      };
+
+    case 'state:suggested':
+      return {
+        ...state,
+        suggestion: { state: event.suggestedState, rationale: event.rationale },
         lastSeq,
       };
 
@@ -115,6 +145,7 @@ interface IncidentStore extends IncidentState {
   flush(): void;
   setConnection(status: ConnectionStatus): void;
   setIncident(meta: IncidentMeta): void;
+  markPending(state: IncidentLifecycleState): void;
   reset(): void;
 }
 
@@ -142,8 +173,12 @@ export const useIncidentStore = create<IncidentStore>((set) => ({
     // A socket state event is fresher than an HTTP response that may have been in
     // flight while it arrived, so an already-known state wins over the fetched one.
     set((state) => ({
-      incident: state.incident === null ? meta : { ...meta, state: state.incident.state },
+      incident: { ...meta, state: state.lifecycleState ?? meta.state },
     }));
+  },
+
+  markPending(state) {
+    set({ pendingState: state });
   },
 
   reset() {

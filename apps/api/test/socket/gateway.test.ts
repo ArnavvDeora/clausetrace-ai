@@ -3,17 +3,25 @@ import { createServer as createHttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Pool } from 'pg';
 import { io as ioClient, type Socket } from 'socket.io-client';
-import type { TranscriptSegmentEvent } from '@clausetrace/shared';
+import type { SetStateRequest, TranscriptSegmentEvent } from '@clausetrace/shared';
 import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { createOrg, createIncident } from '../../src/db/incidents.js';
 import { insertSegment } from '../../src/db/segments.js';
-import { attachGateway } from '../../src/socket/gateway.js';
+import { attachGateway, type IncidentSnapshot } from '../../src/socket/gateway.js';
 
 let pool: Pool;
 let incidentId: string;
 let url: string;
 let gateway: ReturnType<typeof attachGateway>;
+
+/** Swapped per test, so the gateway stays a transport and the tests stay hermetic. */
+let setStateHandler: (req: SetStateRequest) => Promise<void> = async () => undefined;
+let snapshotFor: (incidentId: string) => Promise<IncidentSnapshot> = async () => ({
+  state: null,
+  entities: [],
+  matches: null,
+});
 const httpServer = createHttpServer();
 
 const event = (segmentId: string, seq: string): TranscriptSegmentEvent => ({
@@ -33,7 +41,11 @@ beforeAll(async () => {
   const orgId = await createOrg(pool, 'socket-org');
   incidentId = await createIncident(pool, { orgId, title: 'Socket test', severity: 'SEV-2' });
 
-  gateway = attachGateway(httpServer, { pool });
+  gateway = attachGateway(httpServer, {
+    pool,
+    onSetState: (req) => setStateHandler(req),
+    snapshot: (id) => snapshotFor(id),
+  });
   await new Promise<void>((r) => httpServer.listen(0, r));
   url = `http://localhost:${(httpServer.address() as AddressInfo).port}`;
 });
@@ -179,4 +191,130 @@ describe('broadcast — the whole event union', () => {
     expect(transcripts).toHaveLength(0);
     client.close();
   }, 20000);
+});
+
+describe('incident:setState', () => {
+  it('hands a valid request to the server', async () => {
+    const sock = connect();
+    await connected(sock);
+
+    const received: unknown[] = [];
+    setStateHandler = async (req) => {
+      received.push(req);
+    };
+
+    sock.emit('incident:setState', { incidentId, state: 'MITIGATING', actor: 'priya' });
+    await once(sock, 'incident:state:ack');
+
+    expect(received).toEqual([{ incidentId, state: 'MITIGATING', actor: 'priya' }]);
+    sock.close();
+  });
+
+  it('refuses a malformed request and never reaches the handler', async () => {
+    const sock = connect();
+    await connected(sock);
+
+    let called = false;
+    setStateHandler = async () => {
+      called = true;
+    };
+
+    sock.emit('incident:setState', { incidentId, state: 'ON_FIRE', actor: 'priya' });
+    const err = await once<{ error: string }>(sock, 'incident:error');
+
+    expect(err.error).toBe('invalid_set_state');
+    expect(called).toBe(false);
+    sock.close();
+  });
+
+  it('reports a handler failure instead of taking the socket down', async () => {
+    // A rejected state change is a message to one commander, not a reason to drop
+    // every other client in the room.
+    const sock = connect();
+    await connected(sock);
+
+    setStateHandler = async () => {
+      throw new Error('no such incident');
+    };
+
+    sock.emit('incident:setState', { incidentId, state: 'RESOLVED', actor: 'priya' });
+    const err = await once<{ error: string }>(sock, 'incident:error');
+
+    expect(err.error).toBe('set_state_failed');
+    expect(sock.connected).toBe(true);
+    sock.close();
+  });
+});
+
+describe('resync restores the room', () => {
+  it('sends state, entities and matches before the transcript, then done', async () => {
+    // Acceptance criterion 8: a reconnecting commander gets the whole room back, not
+    // a transcript with an empty context rail.
+    snapshotFor = async () => ({
+      state: {
+        type: 'incident:state' as const,
+        incidentId,
+        seq: '0-0',
+        state: 'MITIGATING' as const,
+        since: '2026-08-09T14:30:00.000Z',
+        actor: 'priya',
+      },
+      entities: [
+        {
+          type: 'entity:extracted' as const,
+          incidentId,
+          seq: '0-1',
+          entityId: 'ERROR_CODE:ERR_5011',
+          entityType: 'ERROR_CODE' as const,
+          value: 'ERR_5011',
+          confidence: 0.9,
+          mentions: [{ segmentId: 'r1', charStart: 0, charEnd: 8 }],
+        },
+      ],
+      matches: {
+        type: 'match:historical' as const,
+        incidentId,
+        seq: '0-2',
+        queryId: 'q-1',
+        matches: [],
+      },
+    });
+
+    const sock = connect();
+    await connected(sock);
+
+    const order: string[] = [];
+    for (const channel of [
+      'incident:state',
+      'entity:extracted',
+      'match:historical',
+      'transcript:segment',
+    ]) {
+      sock.on(channel, () => order.push(channel));
+    }
+
+    sock.emit('incident:resync', { incidentId, lastSeq: null });
+    await once(sock, 'incident:replay:done');
+
+    expect(order[0]).toBe('incident:state');
+    expect(order[1]).toBe('entity:extracted');
+    expect(order[2]).toBe('match:historical');
+    expect(order).toContain('transcript:segment');
+    sock.close();
+  });
+
+  it('replays the transcript even when the incident has no context yet', async () => {
+    snapshotFor = async () => ({ state: null, entities: [], matches: null });
+
+    const sock = connect();
+    await connected(sock);
+    const replayed: TranscriptSegmentEvent[] = [];
+    sock.on('transcript:segment', (e) => replayed.push(e));
+
+    sock.emit('incident:resync', { incidentId, lastSeq: null });
+    await once(sock, 'incident:replay:done');
+
+    expect(replayed.length).toBeGreaterThan(0);
+    sock.close();
+  });
 });

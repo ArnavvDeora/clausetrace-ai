@@ -1,0 +1,46 @@
+{
+  "title": "High Filtering On SMS Towards AT&T Network In United States",
+  "symptoms": "Customers saw a surge in SMS filtering when sending to the AT&T network in the United States, with messages from short codes and long codes intermittently delayed and toll‑free numbers experiencing the highest drop rates.",
+  "rootCause": "AT&T’s carrier network imposed unexpected filtering rules that caused elevated SMS rejection rates, especially for toll‑free numbers.",
+  "resolution": "Twilio engineers coordinated with the AT&T carrier partner to clear the filtering rules, after which SMS delivery returned to normal for all sender types.",
+  "timeline": [
+    {
+      "ts": "2021-10-27T05:47-07:00",
+      "text": "Investigating – high filtering on SMS to AT&T network observed, engineers began working with carrier partner."
+    },
+    {
+      "ts": "2021-10-27T06:46-07:00",
+      "text": "Update – filtering persisted, continued carrier engagement."
+    },
+    {
+      "ts": "2021-10-27T07:50-07:00",
+      "text": "Monitoring – early signs of recovery, still monitoring."
+    },
+    {
+      "ts": "2021-10-27T09:18-07:00",
+      "text": "Identified – filtering confirmed, short and long codes showing recovery, toll‑free still affected."
+    },
+    {
+      "ts": "2021-10-27T10:50-07:00",
+      "text": "Update – ongoing recovery, monitoring for full service."
+    },
+    {
+      "ts": "2021-10-27T12:31-07:00",
+      "text": "Monitoring – continued recovery across all senders."
+    },
+    {
+      "ts": "2021-10-27T14:24-07:00",
+      "text": "Resolved – high filtering eliminated, service fully restored."
+    }
+  ],
+  "affectedServices": [
+    "CARRIER NETWORK (SMS Long Code, North America)",
+    "CARRIER NETWORK (SMS Short Code, North America)",
+    "CARRIER NETWORK (SMS Toll-Free, North America)",
+    "PROGRAMMABLE MESSAGING (SMS)"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.twilio.com/incidents/wdrlk4qps0z1",
+  "entities": [],
+  "contentHash": "a879d53502c3f9b8"
+}

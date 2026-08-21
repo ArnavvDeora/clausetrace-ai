@@ -1,0 +1,32 @@
+{
+  "title": "Degraded query performance",
+  "symptoms": "Engineers observed the query engine under pressure, with noticeably longer query latencies and an increase in query failure rates across the UI, indicating degraded performance.",
+  "rootCause": "A specific, highly expensive query pattern was overwhelming the query engine, causing the overall slowdown and failures.",
+  "resolution": "A temporary workaround was deployed that limits the impact of the costly query pattern, restoring normal query latency and failure rates while a permanent fix is being developed.",
+  "timeline": [
+    {
+      "ts": "2022-08-03T09:48-07:00",
+      "text": "Investigating: query engine showed longer delays and higher failure rates, prompting an investigation into the cause."
+    },
+    {
+      "ts": "2022-08-03T10:07-07:00",
+      "text": "Identified: a particularly costly query pattern was found to be the main source of pressure on the engine."
+    },
+    {
+      "ts": "2022-08-03T11:13-07:00",
+      "text": "Monitoring: a workaround was applied to limit the pattern's impact, and query capacity appeared to return to normal."
+    },
+    {
+      "ts": "2022-08-03T11:51-07:00",
+      "text": "Resolved: the workaround proved stable, restoring expected query performance across affected services."
+    }
+  ],
+  "affectedServices": [
+    "ui.honeycomb.io - US1 Querying",
+    "ui.honeycomb.io - US1 Trigger & SLO Alerting"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.honeycomb.io/incidents/fzw6hqjx5t4f",
+  "entities": [],
+  "contentHash": "68df8da23c3c3898"
+}

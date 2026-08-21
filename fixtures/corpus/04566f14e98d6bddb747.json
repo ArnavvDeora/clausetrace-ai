@@ -1,0 +1,35 @@
+{
+  "title": "Trigger Errors",
+  "symptoms": "Engineers saw trigger evaluation delays and errors, with overall trigger performance degrading and alerts firing slower than normal.",
+  "rootCause": "Specific host machines were under‑performing, causing the trigger processing pipeline to slow down.",
+  "resolution": "The under‑performing hosts were replaced with healthy ones, which re‑stabilized trigger runs and restored performance to acceptable levels.",
+  "timeline": [
+    {
+      "ts": "2022-08-01 09:12 PDT",
+      "text": "Investigating possible delays in evaluating triggers."
+    },
+    {
+      "ts": "2022-08-01 09:40 PDT",
+      "text": "Identified and replaced hosts with bad performance."
+    },
+    {
+      "ts": "2022-08-01 11:00 PDT",
+      "text": "Issue persisted; deeper investigation into underlying factors began."
+    },
+    {
+      "ts": "2022-08-01 11:57 PDT",
+      "text": "Trigger runs re‑stabilized; performance within acceptable range while further factors are examined."
+    },
+    {
+      "ts": "2022-08-01 13:24 PDT",
+      "text": "System confirmed back under stable trigger performance."
+    }
+  ],
+  "affectedServices": [
+    "ui.honeycomb.io - US1 Trigger & SLO Alerting"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://status.honeycomb.io/incidents/jwhrxcs5zr06",
+  "entities": [],
+  "contentHash": "81997f8a3f4779f9"
+}
