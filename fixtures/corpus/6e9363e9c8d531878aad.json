@@ -1,0 +1,54 @@
+{
+  "title": "Summary of the Amazon EC2 Issues in the Asia Pacific (Tokyo) Region (AP-NORTHEAST-1)",
+  "symptoms": "A subset of servers in one AZ stopped powering on due to overheating, causing EC2 instance loss and degraded EBS volume performance. API calls that used idempotency tokens (RunInstances) and Auto Scaling launches saw elevated error rates, and snapshot creation also failed. Some customers observed higher-than‑expected Internal Server Errors from ALB‑WAF‑sticky‑session configurations. Other services that depend on the affected hosts (RDS, Redshift, ElastiCache, WorkSpaces) experienced secondary impact.",
+  "rootCause": "A bug in third‑party code of the data‑center cooling control system caused excessive communication during a host failover, rendering the control system unresponsive. Consequently, the cooling units in the affected area could not transition to safe maximum‑cooling mode, leading to an over‑temperature condition that shut down servers.",
+  "resolution": "Operators manually reset the unresponsive PLCs and forced the cooling equipment into maximum‑cooling mode, which lowered the ambient temperature and restored power to the hosts. The EC2 control‑plane subsystem was restored, and the faulty failover mode in the control system was disabled. Additional safeguards were added, including training for operators, a new “purge” mode that bypasses PLCs, and changes to the control logic to prevent recurrence.",
+  "timeline": [
+    {
+      "ts": "2019-08-23T12:36+09:00",
+      "text": "Overheating begins in one AZ, causing EC2 instance power loss and EBS performance degradation."
+    },
+    {
+      "ts": "2019-08-23T13:21+09:00",
+      "text": "Error rates rise for RunInstances API calls that use idempotency tokens and for Auto Scaling launches."
+    },
+    {
+      "ts": "2019-08-23T14:51+09:00",
+      "text": "Engineers resolve the idempotency‑token and Auto Scaling issue."
+    },
+    {
+      "ts": "2019-08-23T15:21+09:00",
+      "text": "Cooling equipment is manually forced back to normal operation; ambient temperature starts to drop."
+    },
+    {
+      "ts": "2019-08-23T16:05+09:00",
+      "text": "EC2 control‑plane subsystem restored; remaining API errors subside."
+    },
+    {
+      "ts": "2019-08-23T18:30+09:00",
+      "text": "Most EC2 instances and EBS volumes recovered; a few required hardware retirement."
+    },
+    {
+      "ts": "2019-08-25T00:00+09:00",
+      "text": "Post‑incident analysis identifies the control‑system software bug and implements mitigations."
+    },
+    {
+      "ts": "2019-08-28T00:00+09:00",
+      "text": "AWS communicates additional findings to affected customers and confirms no cross‑AZ impact."
+    }
+  ],
+  "affectedServices": [
+    "Amazon EC2",
+    "Amazon EBS",
+    "RunInstances API",
+    "Auto Scaling",
+    "EBS Snapshots",
+    "Amazon RDS",
+    "Amazon Redshift",
+    "Amazon ElastiCache",
+    "Amazon WorkSpaces"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://aws.amazon.com/message/56489/",
+  "contentHash": "62d44e59f7e432e0"
+}

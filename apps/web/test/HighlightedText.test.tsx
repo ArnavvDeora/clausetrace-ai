@@ -20,7 +20,7 @@ describe('splitByMentions', () => {
   it('splits around a single mention', () => {
     const parts = splitByMentions('saw ERR_5011 today', [mention(4, 12)]);
     expect(parts.map((p) => p.text)).toEqual(['saw ', 'ERR_5011', ' today']);
-    expect(parts[1].mention).not.toBeNull();
+    expect(parts[1]?.mention).not.toBeNull();
   });
 
   it('handles a mention at the very start', () => {

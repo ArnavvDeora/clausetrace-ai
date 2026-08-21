@@ -77,7 +77,6 @@ describe('useIncidentStore buffering', () => {
   });
 });
 
-import { applyEvent, emptyState } from '../src/store/incidentStore.js';
 
 const entity = (entityId: string, value: string, segmentId: string) => ({
   type: 'entity:extracted' as const,
@@ -94,7 +93,7 @@ describe('applyEvent — entities', () => {
   it('adds an extracted entity', () => {
     const state = applyEvent(emptyState(), entity('e-1', 'ERR_5011', 's-1'));
     expect(state.entities).toHaveLength(1);
-    expect(state.entities[0].value).toBe('ERR_5011');
+    expect(state.entities[0]?.value).toBe('ERR_5011');
   });
 
   it('upserts by entityId, so a replayed entity does not duplicate', () => {
@@ -141,7 +140,7 @@ describe('applyEvent — matches', () => {
     let state = applyEvent(emptyState(), matchEvent('q-1', 'd-1'));
     state = applyEvent(state, matchEvent('q-2', 'd-2'));
     expect(state.matches).toHaveLength(1);
-    expect(state.matches[0].docId).toBe('d-2');
+    expect(state.matches[0]?.docId).toBe('d-2');
   });
 
   it('accepts an empty result set as a real answer', () => {

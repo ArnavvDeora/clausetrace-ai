@@ -1,0 +1,30 @@
+{
+  "title": "Summary of AWS Direct Connect Event in the Tokyo (AP-NORTHEAST-1) Region",
+  "symptoms": "Customers experienced intermittent connectivity and higher packet loss on Direct Connect traffic to the Tokyo region, with network congestion and degraded throughput observed from 7:30 AM JST onward. Internal alarms reported elevated loss, while other services (AZ‑to‑AZ, internet, VPN, cross‑region traffic) remained normal.",
+  "rootCause": "A latent defect in the operating system of a set of network devices, triggered by the interaction of a recently introduced failover‑optimisation protocol and an uncommon traffic pattern, caused those devices to stop forwarding traffic correctly.",
+  "resolution": "Engineers disabled the new protocol in the affected Availability Zone and later across the region, removed the faulty devices from service, and restored them once the OS bug was mitigated, which returned Direct Connect to normal operation.",
+  "timeline": [
+    {
+      "ts": "2021-09-02T07:30:00+09:00",
+      "text": "Alarms detected elevated packet loss for Direct Connect traffic to Tokyo."
+    },
+    {
+      "ts": "2021-09-02T12:00:00+09:00",
+      "text": "Team suspected the new protocol interaction as the cause."
+    },
+    {
+      "ts": "2021-09-02T12:30:00+09:00",
+      "text": "Customers began reporting recovery as protocol was disabled in one AZ."
+    },
+    {
+      "ts": "2021-09-02T13:42:00+09:00",
+      "text": "All affected devices stabilized and service fully restored."
+    }
+  ],
+  "affectedServices": [
+    "AWS Direct Connect"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://aws.amazon.com/message/17908/",
+  "contentHash": "a478f9ad161cabd2"
+}

@@ -1,0 +1,35 @@
+{
+  "title": "Cloudflare outage on November 18, 2025",
+  "symptoms": "Engineers saw a sudden surge in HTTP 5xx responses across the CDN, error pages shown to end‑users, intermittent recovery followed by repeat failures, high latency, Workers KV gateway errors, Turnstile login widget not loading, Access authentication pages returning errors, and dashboard login failures. Internal routing software repeatedly crashed due to an oversized Bot‑Management feature file.",
+  "rootCause": "A permission change in a ClickHouse database caused the query that builds the Bot‑Management feature file to emit duplicate entries, doubling the file size. The oversized file exceeded the size limit of the routing component on every edge node, leading to crashes when the file was propagated network‑wide.",
+  "resolution": "The team halted generation of the bad feature file, replaced it with a known‑good version, forced a restart of the core proxy fleet, and cleared the remaining services that had entered error states. Traffic normalized after the rollback and restarts.",
+  "timeline": [
+    {
+      "ts": "2025-11-18T11:20Z",
+      "text": "Core network starts returning 5xx errors and error pages to users."
+    },
+    {
+      "ts": "2025-11-18T13:05Z",
+      "text": "Rollback of the malformed feature file is initiated."
+    },
+    {
+      "ts": "2025-11-18T14:30Z",
+      "text": "Majority of traffic restored after stopping propagation of the bad file and restarting core proxies."
+    },
+    {
+      "ts": "2025-11-18T17:06Z",
+      "text": "All systems reported normal operation and error rates returned to baseline."
+    }
+  ],
+  "affectedServices": [
+    "Core CDN and security services",
+    "Turnstile",
+    "Workers KV",
+    "Dashboard",
+    "Email Security",
+    "Access"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://blog.cloudflare.com/18-november-2025-outage/",
+  "contentHash": "6896265a804ebbaf"
+}

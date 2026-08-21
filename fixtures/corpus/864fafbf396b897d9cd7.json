@@ -1,0 +1,117 @@
+{
+  "title": "Outage Postmortem: March 31, 2015",
+  "symptoms": "Engineers saw a sudden slowdown across the network, Pingdom flagged Stack Overflow as down, HAProxy alerts showed session queues, and the load balancers hit their 40,000‑session cap causing request timeouts and traffic bouncing.",
+  "rootCause": "Activating the StackEgg feature for all logged‑in users added an extra AJAX call per page load. Combined with a 15‑second HTTP keep‑alive, this generated tens of thousands of additional concurrent connections that saturated the HAProxy session limit, overwhelming the primary load balancers.",
+  "resolution": "The team temporarily raised the HAProxy session limit, removed the unnecessary AJAX request by embedding the data in the page, reduced the keep‑alive timeout from 15 s to 5 s, and disabled StackEgg on the affected site while code changes were deployed. Subsequent configuration tweaks and code optimizations restored normal traffic levels.",
+  "timeline": [
+    {
+      "ts": "2015-03-31T10:23:14Z",
+      "text": "StackEgg feature turned on for all sites"
+    },
+    {
+      "ts": "2015-03-31T11:32:00Z",
+      "text": "Widespread site slowness reported"
+    },
+    {
+      "ts": "2015-03-31T11:55:00Z",
+      "text": "SREs notice load‑balancer traffic bouncing"
+    },
+    {
+      "ts": "2015-03-31T12:15:00Z",
+      "text": "StackEgg request count reaches ~7.75 M"
+    },
+    {
+      "ts": "2015-03-31T12:53:23Z",
+      "text": "Bosun alerts fire for frontend"
+    },
+    {
+      "ts": "2015-03-31T12:56:28Z",
+      "text": "HAProxy session limit increased"
+    },
+    {
+      "ts": "2015-03-31T13:19:50Z",
+      "text": "Code changes built to cut load"
+    },
+    {
+      "ts": "2015-03-31T13:41:15Z",
+      "text": "Pingdom reports Stack Overflow offline"
+    },
+    {
+      "ts": "2015-03-31T13:42:19Z",
+      "text": "StackEgg disabled on Stack Overflow externally"
+    },
+    {
+      "ts": "2015-03-31T13:44:30Z",
+      "text": "Employee‑only StackEgg rollout overloads web tier"
+    },
+    {
+      "ts": "2015-03-31T13:46:13Z",
+      "text": "StackEgg fully turned off in DB"
+    },
+    {
+      "ts": "2015-03-31T13:47:00Z",
+      "text": "Pingdom shows Stack Overflow back online"
+    },
+    {
+      "ts": "2015-03-31T14:07:31Z",
+      "text": "Additional code optimizations deployed"
+    },
+    {
+      "ts": "2015-03-31T14:30:25Z",
+      "text": "Old JS route blocked via HAProxy"
+    },
+    {
+      "ts": "2015-03-31T14:38:54Z",
+      "text": "StackEgg data route split to separate traffic"
+    },
+    {
+      "ts": "2015-03-31T14:50:32Z",
+      "text": "StackEgg rollout to Stack Overflow begins again"
+    },
+    {
+      "ts": "2015-03-31T14:56:29Z",
+      "text": "StackEgg re‑enabled network‑wide"
+    },
+    {
+      "ts": "2015-03-31T15:02:39Z",
+      "text": "All systems green, high but stable load"
+    },
+    {
+      "ts": "2015-04-01T10:19:00Z",
+      "text": "Concurrent sessions climb back to ~60k"
+    },
+    {
+      "ts": "2015-04-01T10:30:00Z",
+      "text": "Decision to lower keep‑alive to 5 s"
+    },
+    {
+      "ts": "2015-04-01T10:31:47Z",
+      "text": "Load balancers swapped in preparation"
+    },
+    {
+      "ts": "2015-04-01T10:37:22Z",
+      "text": "Keep‑alive timeout change applied via HAProxy reload"
+    },
+    {
+      "ts": "2015-04-01T10:38:31Z",
+      "text": "Sessions drop to ~28k"
+    },
+    {
+      "ts": "2015-04-01T11:23:13Z",
+      "text": "Sessions further down to 23,047"
+    },
+    {
+      "ts": "2015-04-01T15:37:38Z",
+      "text": "Sessions settle around 19,689"
+    }
+  ],
+  "affectedServices": [
+    "Stack Overflow",
+    "StackEgg",
+    "HAProxy load balancers",
+    "Web tier"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "http://web.archive.org/web/20150404235419/https://stackstatus.net/post/115305251014/outage-postmortem-march-31-2015",
+  "contentHash": "89c664aa77a27f5d"
+}
