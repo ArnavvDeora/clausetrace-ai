@@ -4,13 +4,14 @@ import { createServer } from './server.js';
 import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
 import { attachGateway, type Gateway } from './socket/gateway.js';
-import type { MatchHistoricalEvent, ServerEvent } from '@clausetrace/shared';
+import { statusForLevel, type MatchHistoricalEvent, type ServerEvent } from '@clausetrace/shared';
 import { loadEmbedder } from '@clausetrace/embed';
 import {
   GroqEntityExtractor,
   RegexEntityExtractor,
   chooseGenerator,
   loadKeyterms,
+  withFallback,
   type EntityExtractor,
 } from '@clausetrace/nlp';
 import { search } from './retrieval/search.js';
@@ -20,6 +21,7 @@ import { logRedactions } from './db/entities.js';
 import { setIncidentState } from './db/state.js';
 import { incidentSnapshot } from './db/snapshot.js';
 import { startConsumer, type ConsumerHandle } from './pipeline/consumer.js';
+import { startEnrichmentQueue } from './pipeline/queue.js';
 
 const port = Number(process.env.PORT ?? 8080);
 const pool = createPool();
@@ -33,10 +35,20 @@ const embedder = await loadEmbedder();
 // the latency budget (§2.4), and a degraded extractor that runs beats a better one
 // that cannot. The pipeline announces the degradation rather than hiding it.
 const nerKey = process.env.GROQ_API_KEY;
-const extractor: EntityExtractor =
-  process.env.NER_PROVIDER === 'groq' && nerKey !== undefined && nerKey !== ''
-    ? new GroqEntityExtractor({ apiKey: nerKey })
-    : new RegexEntityExtractor();
+const useGroq = process.env.NER_PROVIDER === 'groq' && nerKey !== undefined && nerKey !== '';
+
+/**
+ * Built per incident (§5.4 level 3): the handover to regex is permanent once it
+ * happens, and a provider outage during one incident should not condemn the next.
+ */
+function makeExtractor(onFallback: (err: unknown) => void): EntityExtractor {
+  if (!useGroq) return new RegexEntityExtractor();
+  return withFallback({
+    primary: new GroqEntityExtractor({ apiKey: nerKey! }),
+    fallback: new RegexEntityExtractor(),
+    onFallback,
+  });
+}
 
 const keyterms = await loadKeyterms();
 
@@ -66,6 +78,13 @@ let gateway: Gateway;
 function consume(incidentId: string): void {
   if (consumers.has(incidentId)) return;
 
+  // The handover raises the queue's floor, so the room is told that entities are
+  // regex-only for the rest of this incident rather than left to notice.
+  const extractor = makeExtractor((err: unknown) => {
+    console.error(JSON.stringify({ msg: 'ner fell back to regex', incidentId }), err);
+    queue.raiseFloor(3);
+  });
+
   const enricher = createEnricher({
     pool,
     incidentId,
@@ -73,6 +92,25 @@ function consume(incidentId: string): void {
     keyterms,
     search: (req) => search({ pool, embedder }, req),
     emit: broadcast,
+  });
+
+  // Enrichment runs off the read loop (§2.4): the consumer hands segments over and
+  // returns, and the queue decides from its own depth how much work each one gets.
+  const queue: ReturnType<typeof startEnrichmentQueue> = startEnrichmentQueue({
+    enrich: (segments, policy) => enricher.enrich(segments, policy),
+    // Regex is a real reduction in capability, not a healthy state, so the reported
+    // level never drops below it (§5.4 level 3).
+    floorLevel: extractor.degraded ? 3 : 0,
+    onLevel: (level) => {
+      broadcast({
+        type: 'pipeline:health',
+        incidentId,
+        seq: `${Date.now()}-0`,
+        stage: 'ner',
+        status: statusForLevel(level),
+        degradeLevel: level,
+      });
+    },
   });
 
   consumers.set(
@@ -85,7 +123,7 @@ function consume(incidentId: string): void {
       consumer: `api-${process.pid}`,
       onEvent: broadcast,
       prepare: (text) => enricher.prepare(text),
-      enrich: (event) => enricher.enrich(event),
+      enrich: (event) => queue.enqueue(event),
       onRedactions: (id, redactions) => logRedactions(pool, id, redactions),
     }),
   );

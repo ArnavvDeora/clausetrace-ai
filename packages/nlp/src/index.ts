@@ -9,6 +9,8 @@ export { RegexEntityExtractor } from './extractors/regex.js';
 export type { EntityExtractor, PipelineSegment } from './extractors/port.js';
 export { GroqEntityExtractor } from './extractors/groq.js';
 export type { GroqEntityExtractorOptions } from './extractors/groq.js';
+export { withFallback } from './extractors/fallback.js';
+export type { FallbackOptions } from './extractors/fallback.js';
 export { loadKeyterms } from './keyterms.js';
 export { TemplateGenerator } from './postmortem/template.js';
 export type { Postmortem, PostmortemInput, PostmortemGenerator } from './postmortem/types.js';

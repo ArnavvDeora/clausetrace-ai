@@ -18,6 +18,7 @@ import {
 } from '@clausetrace/nlp';
 import type { Match, SearchRequest } from '../retrieval/search.js';
 import { activeEntities, upsertEntities } from '../db/entities.js';
+import type { EnrichmentPolicy } from './queue.js';
 
 export interface PreparedSegment {
   text: string;
@@ -38,13 +39,20 @@ export interface EnricherDeps {
 
 export interface Enricher {
   prepare(text: string): PreparedSegment;
-  enrich(segment: TranscriptSegmentEvent, nowMs?: number): Promise<void>;
+  /**
+   * Takes a batch because the queue coalesces under load (§2.4). One segment is the
+   * batch of length one, so level 0 is not a special case in the code.
+   */
+  enrich(
+    segments: TranscriptSegmentEvent[],
+    policy?: EnrichmentPolicy,
+    nowMs?: number,
+  ): Promise<void>;
 }
 
 export function createEnricher(deps: EnricherDeps): Enricher {
   const recent: Array<{ text: string; tsMs: number }> = [];
   let counter = 0;
-  let healthAnnounced = false;
   let lastQueryAt: number | null = null;
   let lastTriggerAt: number | null = null;
 
@@ -67,36 +75,27 @@ export function createEnricher(deps: EnricherDeps): Enricher {
       return { text: repair(clean, deps.keyterms), redactions };
     },
 
-    async enrich(segment, nowMs = Date.now()) {
+    async enrich(segments, policy = { retrieval: true }, nowMs = Date.now()) {
       // Interim segments are display-only: never persisted, never extracted.
-      if (!segment.isFinal) return;
+      const final = segments.filter((s) => s.isFinal);
+      if (final.length === 0) return;
 
       try {
-        if (!healthAnnounced && deps.extractor.degraded) {
-          healthAnnounced = true;
-          deps.emit({
-            type: 'pipeline:health',
-            incidentId: deps.incidentId,
-            seq: nextSeq(),
-            stage: 'ner',
-            status: 'DEGRADED',
-            degradeLevel: 1,
-          });
-        }
+        for (const segment of final) {
+          recent.push({ text: segment.text, tsMs: Date.parse(segment.ts) });
 
-        recent.push({ text: segment.text, tsMs: Date.parse(segment.ts) });
-
-        // Advisory only (§5.3, Appendix A). The commander sets the state; this says
-        // what the room sounded like, with the phrase it heard, and nothing more.
-        const suggestion = suggestStateFromTranscript(segment.text);
-        if (suggestion) {
-          deps.emit({
-            type: 'state:suggested',
-            incidentId: deps.incidentId,
-            seq: nextSeq(),
-            suggestedState: suggestion.state,
-            rationale: suggestion.rationale,
-          });
+          // Advisory only (§5.3, Appendix A). The commander sets the state; this says
+          // what the room sounded like, with the phrase it heard, and nothing more.
+          const suggestion = suggestStateFromTranscript(segment.text);
+          if (suggestion) {
+            deps.emit({
+              type: 'state:suggested',
+              incidentId: deps.incidentId,
+              seq: nextSeq(),
+              suggestedState: suggestion.state,
+              rationale: suggestion.rationale,
+            });
+          }
         }
 
         const found = await timeStage(
@@ -106,7 +105,10 @@ export function createEnricher(deps: EnricherDeps): Enricher {
             degradeLevel: deps.extractor.degraded ? 1 : 0,
             log: deps.logStage,
           },
-          () => deps.extractor.extract([{ segmentId: segment.segmentId, text: segment.text }]),
+          () =>
+            deps.extractor.extract(
+              final.map((s) => ({ segmentId: s.segmentId, text: s.text })),
+            ),
         );
         const changed = await upsertEntities(deps.pool, deps.incidentId, found);
 
@@ -130,6 +132,9 @@ export function createEnricher(deps: EnricherDeps): Enricher {
             lastTriggerAt === null ? Number.MAX_SAFE_INTEGER : nowMs - lastTriggerAt,
         });
         if (!trigger) return;
+        // Level 2: entities are already out; the historical query waits for the room
+        // to stop talking rather than adding a round trip to a queue that is behind.
+        if (!policy.retrieval) return;
 
         lastTriggerAt = nowMs;
         const active = await activeEntities(deps.pool, deps.incidentId);

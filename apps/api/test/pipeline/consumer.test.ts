@@ -168,4 +168,38 @@ describe('startConsumer — redaction and enrichment', () => {
     handle.stop();
     await handle.done;
   }, 20000);
+
+  it('broadcasts the next segment while enrichment is still running', async () => {
+    // The bug this guards: enrichment awaited inline meant one slow extraction held
+    // up every following segment's transcript. Without this test the fix could
+    // regress in a refactor with nothing to catch it.
+    const broadcast: string[] = [];
+    const group = 'enrich-nonblocking';
+    await ensureGroup(redis, incidentId, group);
+
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+
+    const handle = startConsumer({
+      redis: createRedis(),
+      pool,
+      incidentId,
+      group,
+      consumer: 'c1',
+      onEvent: (event) => broadcast.push(event.segmentId),
+      enrich: () => held,
+    });
+
+    await publishSegment(redis, seg('block-1', true));
+    await publishSegment(redis, seg('block-2', true));
+    await waitFor(() => broadcast.length === 2);
+
+    expect(broadcast).toEqual(['block-1', 'block-2']);
+
+    release();
+    handle.stop();
+    await handle.done;
+  }, 20000);
 });

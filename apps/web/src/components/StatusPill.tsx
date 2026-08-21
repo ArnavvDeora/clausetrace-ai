@@ -26,7 +26,12 @@ export function StatusPill({
         ? 'Degraded'
         : 'Live';
 
-  const title = label === 'Degraded' && health !== null ? `${health.stage}: ${health.status}` : label;
+  // Level 1 is a busy queue that will clear; level 3 is the fallback extractor for
+  // the rest of the incident. One pill, two situations worth telling apart.
+  const title =
+    label === 'Degraded' && health !== null
+      ? `${health.stage}: ${health.status} (level ${health.degradeLevel})`
+      : label;
 
   return (
     <span
