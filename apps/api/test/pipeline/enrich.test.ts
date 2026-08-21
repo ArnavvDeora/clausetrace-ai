@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import type { Pool } from 'pg';
-import type { ServerEvent, TranscriptSegmentEvent } from '@clausetrace/shared';
+import type { ServerEvent, StageLine, TranscriptSegmentEvent } from '@clausetrace/shared';
 import { RegexEntityExtractor } from '@clausetrace/nlp';
 import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
@@ -12,6 +12,7 @@ let pool: Pool;
 let orgId: string;
 let incidentId: string;
 let emitted: ServerEvent[];
+let stages: StageLine[];
 
 const TEXT = 'payment-svc is throwing ERR_5011';
 
@@ -55,6 +56,7 @@ function enricher(matches: Array<{ docId: string }> = []) {
         signals: { entity: 0.5, lexical: null, semantic: null },
       })),
     emit: (event) => emitted.push(event),
+    logStage: (line) => stages.push(line),
   });
 }
 
@@ -69,6 +71,7 @@ afterAll(async () => {
 beforeEach(async () => {
   incidentId = await createIncident(pool, { orgId, title: 'Enrich', severity: 'SEV-1' });
   emitted = [];
+  stages = [];
 });
 
 describe('prepare', () => {
@@ -139,6 +142,23 @@ describe('enrich', () => {
     await e.enrich(segment({ seq: '2-0' }), 3_500);
 
     expect(emitted.filter((x) => x.type === 'match:historical')).toHaveLength(1);
+  });
+
+  it('times the stages the latency budget names', async () => {
+    // The stage lines are the only evidence that the budget holds; without them
+    // the report has nothing to aggregate.
+    await persistSegment();
+    await enricher([{ docId: 'd-1' }]).enrich(segment());
+
+    expect(stages.map((s) => s.stage)).toEqual(['ner', 'retrieval']);
+    expect(stages.every((s) => s.incidentId === incidentId)).toBe(true);
+  });
+
+  it('marks the ner stage degraded when the fallback extractor is in use', async () => {
+    await persistSegment();
+    await enricher().enrich(segment());
+
+    expect(stages.find((s) => s.stage === 'ner')?.degradeLevel).toBe(1);
   });
 
   it('survives a retrieval failure without losing the entities', async () => {
