@@ -11,3 +11,4 @@ export type { AnnotatedSpan, BenchmarkSegment, BenchmarkQuery } from './dataset.
 export { scoreEntities, iou } from './entities.js';
 export type { Score } from './entities.js';
 export { recallAtK, reciprocalRank, summariseRetrieval } from './retrieval.js';
+export { cohensKappa, labelPairs, agreementOverOverlap } from './agreement.js';
