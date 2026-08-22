@@ -30,27 +30,6 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://dougseven.com/2014/04/17/knightmare-a-devops-cautionary-tale/",
-  "entities": [
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "high-speed"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "broker-dealers"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "kill-switch"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "pre-market"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "half-dozen"
-    }
-  ],
+  "entities": [],
   "contentHash": "3e487bb57fabc719"
 }

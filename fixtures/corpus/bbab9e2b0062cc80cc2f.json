@@ -36,5 +36,15 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "http://web.archive.org/web/20160610080136/https://www.scribd.com/doc/309574927/ShapeShift-Post-Mortem-Public",
-  "contentHash": "7526e1209eab92ae"
+  "contentHash": "7526e1209eab92ae",
+  "entities": [
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "var/log/auth.log"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "etc/init/udevd-bridge.conf"
+    }
+  ]
 }

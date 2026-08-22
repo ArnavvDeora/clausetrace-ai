@@ -27,5 +27,11 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://aws.amazon.com/message/74876-2/",
-  "contentHash": "19950b62dfad79f9"
+  "contentHash": "19950b62dfad79f9",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "in-service"
+    }
+  ]
 }

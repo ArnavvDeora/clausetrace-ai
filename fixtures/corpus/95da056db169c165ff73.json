@@ -28,5 +28,11 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://signalvnoise.com/posts/3728-basecamp-was-under-network-attack-this-morning",
-  "contentHash": "e3a7ed606f908b08"
+  "contentHash": "e3a7ed606f908b08",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "denial-of-service"
+    }
+  ]
 }

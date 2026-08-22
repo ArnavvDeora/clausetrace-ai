@@ -34,51 +34,6 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://blog.pythonanywhere.com/189/",
-  "entities": [
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "always-on"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "network-attached"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "high-availability"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "real-time"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "one-in-a-thousand-years"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "kernel-level"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "hardware-related"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "re-provision"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "higher-level"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "file-to-backup"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "as-needed"
-    }
-  ],
+  "entities": [],
   "contentHash": "77f9974aef634925"
 }

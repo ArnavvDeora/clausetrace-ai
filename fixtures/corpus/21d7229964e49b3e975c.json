@@ -40,5 +40,15 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://incident.io/blog/database-performance",
-  "contentHash": "da4e4ad872039b3b"
+  "contentHash": "da4e4ad872039b3b",
+  "entities": [
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "tmp/sql.go"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "opt/homebrew/Cellar/go/1.19/libexec/src/database/sql/sql.go"
+    }
+  ]
 }

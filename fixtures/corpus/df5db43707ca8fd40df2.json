@@ -53,5 +53,23 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://status.circleci.com/incidents/dcqb3fykhgvg",
-  "contentHash": "9be9c6adf3b70241"
+  "contentHash": "9be9c6adf3b70241",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "service-to-service"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "kube-proxy"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "core-dns"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "node-local-dns-cache"
+    }
+  ]
 }

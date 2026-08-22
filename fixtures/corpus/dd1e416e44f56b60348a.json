@@ -39,5 +39,11 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://mail.tarsnap.com/tarsnap-announce/msg00035.html",
-  "contentHash": "02d80f21e081d83a"
+  "contentHash": "02d80f21e081d83a",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "tarsnap-users"
+    }
+  ]
 }

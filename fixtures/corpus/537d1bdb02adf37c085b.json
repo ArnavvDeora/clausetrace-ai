@@ -40,5 +40,11 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://aws.amazon.com/message/061323/",
-  "contentHash": "e8c2ad17707172ba"
+  "contentHash": "e8c2ad17707172ba",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "per-account"
+    }
+  ]
 }

@@ -36,5 +36,15 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://github.blog/news-insights/the-library/github-availability-this-week/",
-  "contentHash": "7d01f061bec6b19f"
+  "contentHash": "7d01f061bec6b19f",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "single-node"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "two-node"
+    }
+  ]
 }

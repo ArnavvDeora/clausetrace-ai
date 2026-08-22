@@ -43,39 +43,6 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://eslint.org/blog/2018/07/postmortem-for-malicious-package-publishes",
-  "entities": [
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "eslint-scope"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "eslint-config-eslint"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "two-factor"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "babel-eslint"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "auto-merge"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "package-lock"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "auto-install"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "third-party"
-    }
-  ],
+  "entities": [],
   "contentHash": "da29146b0979d405"
 }

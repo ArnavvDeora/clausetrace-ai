@@ -31,19 +31,6 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "http://web.archive.org/web/20170130231315/https://stackstatus.net/post/156407746074/outage-postmortem-january-24-2017",
-  "entities": [
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "read-only"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "application-level"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "read-write"
-    }
-  ],
+  "entities": [],
   "contentHash": "8c8585993cda56b5"
 }

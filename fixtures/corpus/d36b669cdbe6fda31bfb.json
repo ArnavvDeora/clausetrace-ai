@@ -36,5 +36,11 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://github.blog/news-insights/the-library/downtime-last-saturday/",
-  "contentHash": "f3a20996cfa8e6be"
+  "contentHash": "f3a20996cfa8e6be",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "in-service"
+    }
+  ]
 }

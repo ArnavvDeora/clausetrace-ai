@@ -41,5 +41,11 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://slack.engineering/slacks-outage-on-january-4th-2021/",
-  "contentHash": "f1dd08b3e7cd18f6"
+  "contentHash": "f1dd08b3e7cd18f6",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "provision-service"
+    }
+  ]
 }

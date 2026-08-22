@@ -52,5 +52,11 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://mailchimp.com/what-we-learned-from-the-recent-mandrill-outage/",
-  "contentHash": "e5ae6cca8e1cae20"
+  "contentHash": "e5ae6cca8e1cae20",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "second-order"
+    }
+  ]
 }
