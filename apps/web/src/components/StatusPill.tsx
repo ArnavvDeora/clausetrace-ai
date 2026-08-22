@@ -36,6 +36,8 @@ export function StatusPill({
   return (
     <span
       data-testid="status-pill"
+      // Losing the connection is worth hearing without having to go looking for it.
+      role="status"
       title={title}
       className={`rounded-full px-2 py-0.5 text-xs font-medium ${STYLES[label]}`}
     >

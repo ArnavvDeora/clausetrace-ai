@@ -29,7 +29,10 @@ export function TranscriptPanel(): JSX.Element {
       status={status}
       emptyMessage="No transcript yet — waiting for audio."
     >
-      <div className="flex flex-col gap-2 p-3">
+      {/* A transcript is a list that grows at the end, which is exactly what role=log
+          means. Polite, because assertive would talk over the engineer mid-sentence
+          every few seconds for the length of the incident. */}
+      <div role="log" aria-live="polite" className="flex flex-col gap-2 p-3">
         {hidden > 0 && !showAll && (
           <button
             type="button"

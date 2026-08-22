@@ -64,12 +64,19 @@ export function PostmortemDialog({
     ref.current?.showModal();
   }, []);
 
+  // Closed through the element, not by unmounting it. A <dialog> restores focus to
+  // whatever opened it, but only when the browser runs its close steps — unmounting
+  // skips them and leaves a keyboard user on <body>, tabbing from the top of the page.
+  const dismiss = (): void => ref.current?.close();
+
   return (
     <dialog
       ref={ref}
       aria-modal="true"
       aria-label="Post-mortem"
-      onCancel={onClose}
+      // Fires for the button and for Escape alike, so the parent unmounts only after
+      // the browser has finished closing.
+      onClose={onClose}
       className="w-[min(46rem,92vw)] rounded border border-slate-700 bg-slate-900 p-0 text-slate-200 backdrop:bg-black/60"
     >
       <header className="flex items-center gap-3 border-b border-slate-800 px-4 py-2">
@@ -91,7 +98,7 @@ export function PostmortemDialog({
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={dismiss}
             className="rounded border border-slate-700 px-2 py-0.5 text-xs hover:bg-slate-800"
           >
             Close

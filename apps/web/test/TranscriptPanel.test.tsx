@@ -222,3 +222,21 @@ describe('TranscriptPanel — under focus', () => {
     expect(focused.map((el) => el.textContent)).toEqual(['ERR_5011']);
   });
 });
+
+describe('TranscriptPanel — announced to a screen reader', () => {
+  it('is a log, which is what a list that grows at the end is', () => {
+    // Without a live region a screen-reader user learns nothing new arrived. role=log
+    // is the one that means "additions at the end", which is exactly a transcript.
+    useIncidentStore.setState({ segments: [ev('s1', '1-0', 'checkout is down', true)] });
+    render(<TranscriptPanel />);
+    expect(screen.getByRole('log')).toBeInTheDocument();
+  });
+
+  it('announces politely, so a new segment never interrupts', () => {
+    // assertive would talk over the engineer mid-sentence, every few seconds, for the
+    // length of the incident.
+    useIncidentStore.setState({ segments: [ev('s1', '1-0', 'checkout is down', true)] });
+    render(<TranscriptPanel />);
+    expect(screen.getByRole('log')).toHaveAttribute('aria-live', 'polite');
+  });
+});
