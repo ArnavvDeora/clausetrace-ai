@@ -47,23 +47,26 @@ the provider is unavailable*. 195 documents, none malformed, and a substantial m
 written by the template because the provider genuinely was not reachable — the fallback
 is not contingency code, it has run repeatedly under the free-tier quota.
 
-## Corpus — measured, and one thing is wrong
+## Corpus — measured, and a fix validated
 
 | | |
 |---|---|
-| Documents indexed | 112 of 182 identified |
-| Chunks embedded | 428 |
-| Extracted identifiers | **18** |
+| Documents indexed | 134 of 182 identified |
+| Chunks embedded | 428+ |
+| Extracted identifiers | 55 |
 
-**Eighteen identifiers across 112 documents is the problem, not a statistic.** The
-entity arm of retrieval matches on identifiers, and with a corpus that has almost none
-it contributes nothing — which is exactly what the ablation shows (`entity only`
-scoring 0.000). The cause is known: mined summaries paraphrase away the error codes and
-service names the original articles contain. The miner was corrected to extract from
-the full article rather than the summary, but the documents mined before that fix have
-not been re-mined.
+The identifier count was **18 across 108 documents** — 0.17 per document — which is why
+the entity arm of retrieval contributes nothing. Mined summaries paraphrase away the
+error codes and service names the original articles contain, and the entity arm matches
+on exactly those.
 
-Re-mining is quota-bound: the free tier stops after roughly 40 documents a day.
+The miner was corrected to extract identifiers from the full article rather than the
+summary. **The 22 documents mined after that fix carry 37 identifiers between them —
+1.7 per document, ten times the earlier rate.** The fix works; the earlier 108
+documents simply predate it.
+
+`pnpm mine --force` re-mines them, and is quota-bound: the free tier stops after
+roughly 40 documents a day, so the corpus catches up over about three days.
 
 ## Retrieval ablation (§7.3, criterion 4) — measured
 
@@ -94,9 +97,14 @@ vector alone, and why the arm timings sum to more than the total.
 their own. Nothing here is pathological — it is a laptop, a cold-ish cache and no
 tuning — but the budget was written before anyone measured, and this is the measurement.
 
-**The entity arm contributes nothing**, for the corpus reason above rather than a design
-one. A third of the retrieval design scores zero, and the honest reading is that the
-hybrid is currently a two-signal system.
+**The entity arm still contributes nothing**, and the reason is now precise rather than
+general. The corpus fix above raised identifier yield tenfold, but every one of these 23
+queries derives from dialogue about a document mined *before* the fix — so the documents
+they point at still have no identifiers to match. The arm cannot be evaluated until
+`pnpm mine --force` has re-mined the documents these queries target.
+
+Until then a third of the retrieval design scores zero, and the honest reading is that
+what is measured above is a two-signal system.
 
 **How these queries were built matters.** Each is a run of drafted dialogue about one
 corpus incident, with that incident as the single relevant document — **known-item
