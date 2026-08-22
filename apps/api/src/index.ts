@@ -1,10 +1,12 @@
 import { createServer as createHttpServer } from 'node:http';
-import { createRedis, publishClosure, publishControl } from '@clausetrace/bus';
+import { consumeAsrHealth, createRedis, publishClosure, publishControl } from '@clausetrace/bus';
 import { createServer } from './server.js';
 import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
 import { attachGateway, type Gateway } from './socket/gateway.js';
 import { statusForLevel, type MatchHistoricalEvent, type ServerEvent } from '@clausetrace/shared';
+import { verifyJwt } from './auth/jwt.js';
+import { getIncident } from './db/incidents.js';
 import { loadEmbedder } from '@clausetrace/embed';
 import { chooseGenerator, loadKeyterms } from '@clausetrace/nlp';
 import { search } from './retrieval/search.js';
@@ -16,6 +18,7 @@ import { incidentSnapshot } from './db/snapshot.js';
 import { startConsumer, type ConsumerHandle } from './pipeline/consumer.js';
 import { startEnrichmentQueue } from './pipeline/queue.js';
 import { chooseExtractor, extractorEndpoint } from './pipeline/extractor-factory.js';
+import { asrHealthEvent } from './pipeline/asr-health.js';
 
 const port = Number(process.env.PORT ?? 8080);
 const pool = createPool();
@@ -142,9 +145,29 @@ const httpServer = createHttpServer(
     },
   }),
 );
+const authSecret = process.env.AUTH_JWT_SECRET;
+console.log(
+  JSON.stringify({
+    msg: 'auth configured',
+    mode: authSecret === undefined || authSecret === '' ? 'open (development)' : 'jwt',
+  }),
+);
+
 gateway = attachGateway(httpServer, {
   pool,
   onSubscribe: consume,
+  // The socket checks the same claim the http endpoints do. Without a secret every
+  // client is permitted, which is the development posture and is announced above.
+  authorise: async (incidentId, token) => {
+    if (authSecret === undefined || authSecret === '') return true;
+    if (token === null) return false;
+
+    const result = verifyJwt(token, authSecret);
+    if (!result.ok) return false;
+
+    const incident = await getIncident(pool, incidentId);
+    return incident !== null && incident.orgId === result.claims.org;
+  },
   // Broadcast rather than reply: the commander who clicked applies the change through
   // the same reducer as everyone else, so there is exactly one path that moves state
   // on a client and it is the authoritative one.
@@ -174,6 +197,18 @@ startClosureConsumer({
   search: (req) => search({ pool, embedder }, req),
   emit: broadcast,
 });
+
+// §5.4 level 4. The worker knows the audio stopped; this is what turns that into
+// something the room can see, instead of a transcript that quietly ends.
+void (async () => {
+  const redis = createRedis();
+  for await (const entry of consumeAsrHealth(redis, 'api-asr-health', `api-${process.pid}`, 5000)) {
+    broadcast(asrHealthEvent(entry.report, entry.seq));
+    console.log(JSON.stringify({ msg: 'asr health', ...entry.report }));
+  }
+})().catch((err: unknown) =>
+  console.error(JSON.stringify({ msg: 'asr health consumer failed' }), err),
+);
 
 httpServer.listen(port, () => {
   console.log(JSON.stringify({ msg: 'api listening', port }));

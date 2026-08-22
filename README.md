@@ -119,6 +119,32 @@ The committed fixture is **silence**, so it returns zero segments and exits 1 �
 
 For Discord, additionally set `DISCORD_BOT_TOKEN` and `DISCORD_GUILD_ID`, invite the bot with the **Connect** and **Speak** voice permissions plus **Send Messages**, then run the worker with `AUDIO_SOURCE=discord ASR_PROVIDER=deepgram`.
 
+## Auth and tenancy
+
+Set `AUTH_JWT_SECRET` and every request needs an HS256 token carrying an `org` claim;
+leave it unset and the api serves everything, which is what the demo and the tests
+use. It says which mode it is in at startup:
+
+```json
+{"msg":"auth configured","mode":"open (development)"}
+```
+
+Auth that cannot be turned off makes the demo path a second system nobody exercises,
+so the difference is announced rather than hidden.
+
+Another tenant's incident answers **404, not 403** — a 403 confirms it exists, and a
+tenant that can tell "not yours" from "not there" can enumerate the other tenant's
+incident ids. The socket checks the same claim as the HTTP endpoints; an api that
+scopes one door and not the other is not scoped.
+
+Row-level security policies are defined on every org-scoped table and
+[`withOrgClaim`](apps/api/src/db/tenancy.ts) sets the claim they read. They are not yet
+the enforcing barrier — the api connects as the tables' owner, and an owner bypasses a
+policy unless `force row level security` is set. [The test](apps/api/test/db/rls.test.ts)
+demonstrates the policy expression isolates rows under an ordinary role; making it the
+barrier is one `alter table` per table plus a restricted role, once every query path
+goes through `withOrgClaim`.
+
 ## Running with nothing leaving the machine
 
 §6 of the design claims that with the local providers set, no incident content leaves

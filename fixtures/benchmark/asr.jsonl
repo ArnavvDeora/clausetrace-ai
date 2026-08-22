@@ -1,0 +1,2 @@
+{"id":"draft-07a58818-01","clip":"fixtures/asr-clips/draft-07a58818-01.wav","reference":"Okay, we’re seeing ListInstances and GetOperation hitting HTTP 429 across the board.","speaker":"Priya","synthetic":true}
+{"id":"draft-2740f80e-02","clip":"fixtures/asr-clips/draft-2740f80e-02.wav","reference":"Yeah, and the HTTP 500 spikes were coming from the Messages service...","speaker":"Dev","synthetic":true}
