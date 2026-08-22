@@ -1,0 +1,46 @@
+{
+  "title": "Turbocharging Solr Index Replication with BitTorrent",
+  "symptoms": "After nightly index optimization the Solr HTTP replication became extremely slow, delivering only 2‑8 MB/s per replica. Replicating a 4 GB index to 11 replicas took over an hour, and a full 28 GB index could take more than 4 hours. The primary server’s NIC was saturated and replication time grew linearly with the number of replicas. An attempted multicast‑rsync test flooded the core switches, causing a site‑wide outage for several minutes.",
+  "rootCause": "Solr’s built‑in HTTP replication copies the entire index to each replica individually, so the primary must send the same data over the network once per replica, limited by NIC bandwidth. The multicast rsync approach overloaded switch CPU, confirming that a point‑to‑point model could not scale.",
+  "resolution": "Implemented a BitTorrent‑based replication layer using a patched ttorrent library (added multi‑file torrent support and >2 GB file handling). Each replica now participates as a peer, allowing pieces of the index to be shared concurrently. This replaced HTTP replication, reduced the largest index transfer from ~60 minutes to ~6 minutes, and eliminated linear scaling and NIC saturation.",
+  "timeline": [
+    {
+      "ts": "2009-01-01",
+      "text": "Etsy adopted Solr with primary‑replica configuration."
+    },
+    {
+      "ts": "2011-??-??",
+      "text": "Nightly index optimization grew index size to >28 GB; HTTP replication slowed to 2‑8 MB/s per replica."
+    },
+    {
+      "ts": "2011-??-?? 15:25",
+      "text": "Engineers tested multicast‑rsync in production; chat logs show start of test."
+    },
+    {
+      "ts": "2011-??-?? 15:31",
+      "text": "Multicast‑rsync saturated core‑switch CPU, causing site outage."
+    },
+    {
+      "ts": "2011-??-??",
+      "text": "Ops team evaluated BitTorrent, built herd on top of BitTornado, achieved 15‑minute transfer for largest index."
+    },
+    {
+      "ts": "2011-??-??",
+      "text": "After ~8 hours of tuning and ttorrent modifications, BitTorrent replication deployed, cutting replication time to ~6 minutes."
+    }
+  ],
+  "affectedServices": [
+    "Solr",
+    "Search",
+    "BitTorrent replication"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20211201033341/https://codeascraft.com/2012/01/23/solr-bittorrent-index-replication/",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "primary-replica"
+    }
+  ],
+  "contentHash": "f392b50c412f347a"
+}

@@ -1,0 +1,51 @@
+{
+  "title": "High queue times on OSX builds (.com and .org)",
+  "symptoms": "Engineers observed a spike in build re‑queue rates on the OS X platform, a growing backlog of pending builds, and repeated power‑on failures for new VMs. The vSphere cluster reported inability to satisfy resource reservations, and the vsphere‑janitor service stopped deleting VMs, leading to over 6000 leaked VMs. Metrics continued to show a normal VM count, so alerts did not fire.",
+  "rootCause": "A password rotation for the vSphere API account on July 31 did not propagate to the vsphere‑janitor configuration, causing authentication failures. Because vsphere‑janitor could not authenticate, it ceased cleaning up finished VMs, allowing thousands to accumulate. Additionally, a bug in vsphere‑janitor kept reporting the last known VM total instead of zero, preventing alerts from triggering.",
+  "resolution": "The vsphere‑janitor configuration was updated with the new password and the service restarted, after which it began cleaning the backlog. An aggressive cleanup run at 22:10 UTC deleted all 6,326 leaked VMs. Builds were paused and later resumed at reduced capacity while working with MacStadium to resolve remaining power‑on errors, eventually restoring normal OS X build throughput.",
+  "timeline": [
+    {
+      "ts": "2015-08-04T17:45Z",
+      "text": "Public status incident opened after noticing high re‑queue rates on OS X builds."
+    },
+    {
+      "ts": "2015-08-04T18:46Z",
+      "text": "All OS X builds paused to stop further VM creation while investigating vsphere‑janitor failure."
+    },
+    {
+      "ts": "2015-07-31",
+      "text": "Password for vSphere API account rotated; vsphere‑janitor config not updated."
+    },
+    {
+      "ts": "2015-08-04T22:10Z",
+      "text": "Second pause of builds and launch of aggressive cleanup that removed 6,326 leaked VMs."
+    },
+    {
+      "ts": "2015-08-04T22:56Z",
+      "text": "Builds resumed but new VMs again failed to power on due to resource reservation errors."
+    },
+    {
+      "ts": "2015-08-04T23:28Z",
+      "text": "Engaged MacStadium support to diagnose boot failures."
+    },
+    {
+      "ts": "2015-08-05T00:13Z",
+      "text": "Both .com and .org queues re‑enabled at reduced capacity."
+    },
+    {
+      "ts": "2015-08-05T02:53Z",
+      "text": "Backlog continued to be processed at reduced rate; infrastructure remained stable."
+    }
+  ],
+  "affectedServices": [
+    "vsphere-janitor",
+    "OS X build platform",
+    "travis-ci.com",
+    ".com queue",
+    ".org queue"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.traviscistatus.com/incidents/khzk8bg4p9sy",
+  "entities": [],
+  "contentHash": "1dcc73181d66fe89"
+}

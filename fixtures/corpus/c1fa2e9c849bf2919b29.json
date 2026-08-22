@@ -1,0 +1,40 @@
+{
+  "title": "Technical Details on the Recent Firefox Add-on Outage – Mozilla Hacks - the Web developer blog",
+  "symptoms": "Add‑ons stopped loading and were disabled in Firefox, with users seeing signature verification failures; the problem appeared at different times for different users because Firefox checks add‑on signatures roughly every 24 hours, so some users experienced the break immediately after midnight UTC while others saw it later.",
+  "rootCause": "The intermediate certificate used to sign the majority of Firefox add‑ons expired just after 01:00 UTC on May 4, causing the signature chain for those add‑ons to be considered invalid.",
+  "resolution": "A new, valid intermediate certificate was generated and pushed to Firefox remotely; the signing service was re‑enabled, the temporary hotfix that suppressed signature re‑validation was removed, and normal add‑on signing resumed.",
+  "timeline": [
+    {
+      "ts": "2023-05-03T18:00:00-07:00",
+      "text": "Mozilla staff first noticed abnormal add‑on failures and assembled a response team."
+    },
+    {
+      "ts": "2023-05-04T01:00:00Z",
+      "text": "The intermediate signing certificate expired, making all add‑ons signed with it unverifiable."
+    },
+    {
+      "ts": "2023-05-04T02:30:00Z",
+      "text": "Signed new hotfix to suppress add‑on signature re‑validation and disabled new add‑on signing."
+    },
+    {
+      "ts": "2023-05-04T10:00:00Z",
+      "text": "Generated a replacement intermediate certificate and prepared remote deployment."
+    },
+    {
+      "ts": "2023-05-04T12:45:00Z",
+      "text": "Deployed the new certificate to Firefox clients; signing service was restored."
+    },
+    {
+      "ts": "2023-05-04T14:00:00Z",
+      "text": "Removed the hotfix that suppressed signature checks; add‑ons began loading normally for most users."
+    }
+  ],
+  "affectedServices": [
+    "Add‑on Signing Service",
+    "Firefox"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20250408175304/https://hacks.mozilla.org/2019/05/technical-details-on-the-recent-firefox-add-on-outage/",
+  "entities": [],
+  "contentHash": "1506cd0344352a20"
+}

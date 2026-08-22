@@ -1,0 +1,38 @@
+{
+  "title": "Container-based Linux Precise infrastructure emergency maintenance",
+  "symptoms": "Jobs were being marked as failed even though they were still running, builds continued on the new worker v2.6.2 after a rollback was initiated, and logs showed image‑pull errors because the worker v2.5.0 tag was missing on Docker Hub.",
+  "rootCause": "The rollback to worker v2.5.0 failed because the v2.5.0 image had never been published to Docker Hub—only to quay.io—and the publishing step was separate from the code change that switched image sources. The missing tag caused image‑pull failures, and no alert was configured for those errors, delaying detection. A recent change that forced bash to run with a login shell also altered exit‑code handling, contributing to jobs being incorrectly marked as failed.",
+  "resolution": "Engineers created the missing v2.5.0 tag on Docker Hub, forced all EC2 instances to pull the correct image, and performed an emergency maintenance window that replaced the running workers with v2.5.0. Additional alerting for image‑pull failures was added, and the rollback completed at 00:31 UTC on Feb 5.",
+  "timeline": [
+    {
+      "ts": "2023-02-02T00:00:00Z",
+      "text": "Started rolling out worker v2.6.2 to EC2 instances for sudo:false container builds."
+    },
+    {
+      "ts": "2023-02-03T00:00:00Z",
+      "text": "Detected jobs being incorrectly marked as failed and began rollback to worker v2.5.0."
+    },
+    {
+      "ts": "2023-02-04T00:00:00Z",
+      "text": "Found that new instances were still running v2.6.2 because the v2.5.0 image tag was missing on Docker Hub."
+    },
+    {
+      "ts": "2023-02-04T12:00:00Z",
+      "text": "Created missing v2.5.0 tag on Docker Hub and resumed rollback."
+    },
+    {
+      "ts": "2023-02-05T00:31:00Z",
+      "text": "Emergency maintenance completed; all EC2 instances running worker v2.5.0; incident resolved."
+    }
+  ],
+  "affectedServices": [
+    "worker",
+    "Docker daemon",
+    "EC2 container fleet",
+    "container‑based builds"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.traviscistatus.com/incidents/sxrh0l46czqn",
+  "entities": [],
+  "contentHash": "8774eb8427c470a1"
+}

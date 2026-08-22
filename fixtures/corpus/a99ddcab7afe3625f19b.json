@@ -1,0 +1,41 @@
+{
+  "title": "March 20 ChatGPT outage: Here’s what happened",
+  "symptoms": "ChatGPT went offline; users could view other users' chat titles and the first message of a newly created conversation; limited payment details (first/last name, email, address, credit‑card type, last four digits, expiration date) were visible across active accounts; some subscription confirmation emails were delivered to the wrong recipient; the chat‑history feature was unavailable for several hours",
+  "rootCause": "A bug in an open‑source library used by the ChatGPT backend caused session data to be shared between users, resulting in cross‑user exposure of chat metadata and partial payment information",
+  "resolution": "The faulty library was patched, after which the ChatGPT service and its chat‑history component were brought back online and email routing was corrected",
+  "timeline": [
+    {
+      "ts": "2024-03-20T01:00:00-07:00",
+      "text": "Data leakage began for active users due to the library bug"
+    },
+    {
+      "ts": "2024-03-20T02:30:00-07:00",
+      "text": "ChatGPT service was taken offline to stop further exposure"
+    },
+    {
+      "ts": "2024-03-20T04:00:00-07:00",
+      "text": "Engineering team traced the issue to the open‑source library"
+    },
+    {
+      "ts": "2024-03-20T06:00:00-07:00",
+      "text": "Patch released fixing the library bug"
+    },
+    {
+      "ts": "2024-03-20T07:30:00-07:00",
+      "text": "ChatGPT service restored"
+    },
+    {
+      "ts": "2024-03-20T09:00:00-07:00",
+      "text": "Chat‑history feature restored"
+    }
+  ],
+  "affectedServices": [
+    "ChatGPT",
+    "ChatGPT subscription management",
+    "Email delivery system"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20240426015133/https://openai.com/blog/march-20-chatgpt-outage",
+  "entities": [],
+  "contentHash": "74a033fdbe6ebf0c"
+}

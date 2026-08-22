@@ -1,0 +1,41 @@
+{
+  "title": "Postmortem of Service Outage at 3.4M CCU",
+  "symptoms": "Engineers saw matchmaking‑related database writes stall for tens of seconds, causing MCP request latency to jump from sub‑10 ms to many seconds. Thread pools in the MCP sidecar became exhausted, leading to connection‑pool starvation and blocked MCP threads. On Sunday the Account Service could not authenticate users because Nginx workers were all tied up waiting on failing Memcached calls, resulting in timeouts, missed health‑checks and a complete loss of traffic to the Java backend.",
+  "rootCause": "MCP: a combination of excessive write queuing on the matchmaking shard and a recent packaging change that reduced the number of service threads below the safe threshold, causing DB connection‑pool starvation. Account Service: Memcached became unstable under peak load, causing Nginx to block on 100 ms Memcached timeouts and exhaust all worker threads, preventing other requests from reaching the JVM.",
+  "resolution": "MCP: performed manual primary failovers to restore database responsiveness, rolled back the thread‑pool change to the previous safe value and later increased the thread pool size to handle peak load. Account Service: stabilized Memcached (network and connection tuning), adjusted Nginx timeout and worker settings, and redeployed the service so that health‑check traffic could flow again, restoring full authentication functionality.",
+  "timeline": [
+    {
+      "ts": "2018-02-04 18:30 UTC",
+      "text": "Memcached began failing under load, Nginx workers blocked on 100 ms timeouts, health checks missed, load balancer removed nodes, causing full Account Service outage."
+    },
+    {
+      "ts": "2018-02-04 20:20 UTC",
+      "text": "Issue resolved after Memcached stabilization and Nginx configuration adjustments; service returned to normal."
+    }
+  ],
+  "affectedServices": [
+    "MCP",
+    "Account Service"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20220430011642/https://www.epicgames.com/fortnite/en-US/news/postmortem-of-service-outage-at-3-4m-ccu",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "web-service"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "end-user"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "web-services"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "load-balancer"
+    }
+  ],
+  "contentHash": "1d7862a87d5dfd21"
+}

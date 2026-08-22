@@ -1,0 +1,36 @@
+{
+  "title": "Postmortem: Trading and hanging orders on 12th April 2018",
+  "symptoms": "Around 12:12 pm on 12 April the primary leased line for one CTCL failed and its backup line began flapping repeatedly for about an hour. Orders routed through that CTCL stayed in open‑pending, validation‑pending or modify‑pending states, and bracket/cover (BO/CO) positions could not be closed, leaving hanging positions. Clients observed orders not reaching the exchange and positions stuck.",
+  "rootCause": "The primary leased line on a CTCL went down and the backup leased line from the NSE‑approved vendor became unstable, causing the CTCL to lose reliable connectivity. The system allows only a single backup per CTCL, so the flapping backup left the CTCL unable to route orders.",
+  "resolution": "The problematic CTCL was taken offline, which caused pending orders to be lapsed and reconciled with the exchange. A software release planned for later in the month will add a direct exit option for BO/CO positions from the admin view. No immediate remedy exists for the leased‑line reliability; the incident was outside of our control.",
+  "timeline": [
+    {
+      "ts": "2018-04-12T12:12:00Z",
+      "text": "Primary leased line on one CTCL went down."
+    },
+    {
+      "ts": "2018-04-12T12:13:00Z",
+      "text": "Backup leased line activated but started flapping."
+    },
+    {
+      "ts": "2018-04-12T12:30:00Z",
+      "text": "Orders through the affected CTCL remained in pending states."
+    },
+    {
+      "ts": "2018-04-12T13:12:00Z",
+      "text": "CTCL was shut down; pending orders were lapsed and reconciled with the exchange."
+    },
+    {
+      "ts": "2018-04-13T13:48:00Z",
+      "text": "Post‑mortem posted."
+    }
+  ],
+  "affectedServices": [
+    "Trading platform",
+    "CTCL connectivity"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://zerodha.com/marketintel/bulletin/105569/postmortem-trading-and-hanging-orders-on-12th-april-2018",
+  "entities": [],
+  "contentHash": "497175a00bc8a07d"
+}

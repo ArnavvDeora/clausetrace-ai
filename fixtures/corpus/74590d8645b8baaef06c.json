@@ -1,0 +1,49 @@
+{
+  "title": "2020-09-25 Incident: Infrastructure connectivity issue impacting multiple systems | Datadog",
+  "symptoms": "From 14:27 UTC on Sep 24 the US region showed widespread degradation: the web tier and its API endpoints became intermittent or unavailable, logs, network‑performance monitoring, alerts, infrastructure monitoring and APM showed similar symptoms. Engineers saw repeated DNS lookup failures, services unable to register or deregister, and startup crashes due to missing runtime configuration. The UI was hard to reach and many downstream services reported “service not found” errors.",
+  "rootCause": "A recent configuration change made the large intake cluster rely on the local DNS resolver instead of a static hosts file. The resolver forwards queries to the internal service‑discovery cluster, and it does not cache NXDOMAIN responses. When the small latency‑measuring cluster was recycled, its disappearance caused a flood of uncached DNS queries for a non‑existent service. The resulting thundering‑herd overwhelmed the highly‑available service‑discovery cluster, causing it to lose quorum and stop answering registration, deregistration and configuration queries.",
+  "resolution": "Operators restored quorum by restarting and scaling the service‑discovery nodes, reverted the intake cluster to use the static DNS file, and allowed services to fall back to locally cached configuration files. Once the discovery cluster stabilized, dependent services were restarted and the web tier, logs, network monitoring, alerts, infrastructure monitoring and APM returned to normal.",
+  "timeline": [
+    {
+      "ts": "2020-09-24T14:27:00Z",
+      "text": "Incident began; service‑discovery quorum lost, causing widespread failures."
+    },
+    {
+      "ts": "2020-09-24T20:18:00Z",
+      "text": "Web tier and API endpoints recovered."
+    },
+    {
+      "ts": "2020-09-24T20:22:00Z",
+      "text": "Logs service recovered."
+    },
+    {
+      "ts": "2020-09-24T21:40:00Z",
+      "text": "Network performance monitoring recovered."
+    },
+    {
+      "ts": "2020-09-25T01:00:00Z",
+      "text": "Alerts service recovered."
+    },
+    {
+      "ts": "2020-09-25T01:25:00Z",
+      "text": "Infrastructure monitoring recovered."
+    },
+    {
+      "ts": "2020-09-25T03:00:00Z",
+      "text": "APM service recovered; incident fully resolved."
+    }
+  ],
+  "affectedServices": [
+    "web tier",
+    "API endpoints",
+    "logs",
+    "network performance monitoring",
+    "alerts",
+    "infrastructure monitoring",
+    "APM"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.datadoghq.com/blog/2020-09-25-infrastructure-connectivity-issue/",
+  "entities": [],
+  "contentHash": "bed4e50cce6ed3ad"
+}

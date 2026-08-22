@@ -1,0 +1,31 @@
+{
+  "title": "Postmortem on the read‑only outage of Basecamp on November 9th, 2018",
+  "symptoms": "The application entered read‑only mode at 7:21 am CST; users could view existing messages, todos and files but any write operation—creating messages, updating todos, applauding comments—failed, effectively freezing all activity.",
+  "rootCause": "The primary key of the heavily used events table hit the 32‑bit integer ceiling of 2,147,483,647. The table had not been migrated to the Rails 5.1 default bigint type (max 9,223,372,036,854,775,807), so new events could no longer be inserted, blocking all write paths.",
+  "resolution": "The events table was altered to use a bigint column (applying the Rails 5.1 default), expanding its capacity and allowing new rows to be written, which restored full functionality.",
+  "timeline": [
+    {
+      "ts": "2018-11-09T07:21:00-06:00",
+      "text": "Read‑only mode triggered as writes to events table failed"
+    },
+    {
+      "ts": "2018-11-09T09:00:00-06:00",
+      "text": "Engineering identified integer overflow in events table"
+    },
+    {
+      "ts": "2018-11-09T11:30:00-06:00",
+      "text": "Migration to bigint on events table executed"
+    },
+    {
+      "ts": "2018-11-09T12:11:00-06:00",
+      "text": "Write capability restored; service returned to normal"
+    }
+  ],
+  "affectedServices": [
+    "Basecamp 3"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20220529044310/https://m.signalvnoise.com/postmortem-on-the-read-only-outage-of-basecamp-on-november-9th-2018/",
+  "entities": [],
+  "contentHash": "8e52fe5ffaccfee9"
+}

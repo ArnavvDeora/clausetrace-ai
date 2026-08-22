@@ -1,0 +1,29 @@
+{
+  "title": "Retrospective and Technical Details on the recent Firefox Outage – Mozilla Hacks - the Web developer blog",
+  "symptoms": "Firefox became unresponsive for about two hours, with users seeing hangs, network requests never completing, a surge in crash reports (≈300K pending), and inability to load any web content.",
+  "rootCause": "GCP load balancers switched to HTTP/3 by default, causing Firefox to use HTTP/3 for internal services. The Telemetry Rust component adds a Content‑Length header via the viaduct library, which lower‑cases header names. Necko’s HTTP/3 code checks the header case‑sensitively, so the lower‑cased header is not found, causing the request to be marked complete without sending the body. This puts the socket thread into an infinite loop, blocking all network activity.",
+  "resolution": "Explicitly disabled HTTP/3 on the GCP load balancers for the affected services, which immediately restored functionality. A subsequent code change fixed the case‑sensitivity handling between viaduct and Necko.",
+  "timeline": [
+    {
+      "ts": "2022-01-13T07:28:00Z",
+      "text": "GCP load balancers changed to Automatic (default) making HTTP/3 the default."
+    },
+    {
+      "ts": "2022-01-13T07:45:00Z",
+      "text": "Spike in crash reports observed and users reported browser hangs."
+    },
+    {
+      "ts": "2022-01-13T09:12:00Z",
+      "text": "HTTP/3 disabled on GCP load balancers, unblocking users."
+    }
+  ],
+  "affectedServices": [
+    "Telemetry",
+    "Necko",
+    "viaduct"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20250314111052/https://hacks.mozilla.org/2022/02/retrospective-and-technical-details-on-the-recent-firefox-outage/",
+  "entities": [],
+  "contentHash": "db1b75e08947bbfa"
+}

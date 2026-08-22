@@ -1,0 +1,27 @@
+{
+  "title": "Google Meet Livestream Degraded Quality Incident (Oct 2021)",
+  "symptoms": "Up to 15% of livestream viewers saw higher rebuffer rates, increased latency, and occasional frame or audio loss, with rebuffering exceeding 5% of total viewing time for affected streams.",
+  "rootCause": "A sudden surge in workload overloaded the backend message‑delivery component that processes Google Meet livestream data, hitting its configuration threshold after a recent change to how livestream media is published to viewers.",
+  "resolution": "Engineers increased and re‑configured the resources allocated to the backend message‑delivery system, updated alert logic to catch rebuffer spikes earlier, and enhanced monitoring to track livestream quality in real time.",
+  "timeline": [
+    {
+      "ts": "2021-10-25T11:00:00Z",
+      "text": "Incident start; viewers began reporting higher rebuffer rates and latency."
+    },
+    {
+      "ts": "2021-10-26T17:00:00Z",
+      "text": "Incident end; service restored for all users."
+    },
+    {
+      "ts": "2021-10-27T18:00:00Z",
+      "text": "Final confirmation that resource reallocation and monitoring updates resolved the issue."
+    }
+  ],
+  "affectedServices": [
+    "Google Meet - Livestreams"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.google.com/appsstatus/dashboard/incidents/k71P8nHp32hgcMSsC3mR",
+  "entities": [],
+  "contentHash": "dc4df8b11dc4b02a"
+}

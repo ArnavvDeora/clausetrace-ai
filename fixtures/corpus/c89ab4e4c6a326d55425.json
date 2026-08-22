@@ -1,0 +1,41 @@
+{
+  "title": "2013–09–17 Outage Postmortem",
+  "symptoms": "All impbus servers worldwide crashed, halting ad request handling, auctions and ad serving; direct traffic from ad tags stopped, causing pages to show no ads; inter‑exchange supply traffic also dropped.",
+  "rootCause": "A dormant double‑free bug in the impbus memory reclamation logic was triggered by a rare delete operation in a data update from the internal database. The update passed the Validation Engines because the bug only manifested after a time delay, so the change was deemed safe and distributed to every impbus instance. A second contributing factor was that the deployment system was not sized for a simultaneous rollout to all six data centers, causing the global deploy to fail and forcing a slower rolling deployment.",
+  "resolution": "Engineers restored service in AMS1 using a fresh snapshot of the internal database that did not contain the offending data, generated similar snapshots for the remaining five data centers, applied a code fix that eliminates the double free, and redeployed the corrected impbus via a rolling deployment. By 20:00 UTC full direct traffic and subsequently all supply traffic were back online.",
+  "timeline": [
+    {
+      "ts": "2013-09-17T17:54Z",
+      "text": "Data update from internal database caused all impbus servers worldwide to crash."
+    },
+    {
+      "ts": "2013-09-17T17:57Z",
+      "text": "Two engineering teams assembled to restart servers and investigate."
+    },
+    {
+      "ts": "2013-09-17T18:30Z",
+      "text": "Team restored ~50% of direct traffic in AMS1 using a validated snapshot."
+    },
+    {
+      "ts": "2013-09-17T18:47Z",
+      "text": "Root cause identified (double‑free bug) and fix created and tested."
+    },
+    {
+      "ts": "2013-09-17T19:11Z",
+      "text": "Global deployment of the fixed impbus failed due to deployment system limits; switched to rolling deploy."
+    },
+    {
+      "ts": "2013-09-17T20:00Z",
+      "text": "Deployment completed; 100% of direct traffic restored worldwide, followed by full supply traffic."
+    }
+  ],
+  "affectedServices": [
+    "impbus",
+    "ad serving platform",
+    "AMS1"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20250505112812/https://medium.com/xandr-tech/2013-09-17-outage-postmortem-586b19ae4307",
+  "entities": [],
+  "contentHash": "926568bb25f87e4e"
+}

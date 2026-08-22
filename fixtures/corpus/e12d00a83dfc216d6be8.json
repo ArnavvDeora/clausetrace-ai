@@ -1,0 +1,37 @@
+{
+  "title": "Add-Ons Outage Post‑Mortem Result – Mozilla Hacks - the Web developer blog",
+  "symptoms": "During the incident Firefox stopped accepting add‑ons; users saw signature verification failures and add‑ons were disabled or could not be installed, generating error messages about unsigned or invalid add‑ons.",
+  "rootCause": "The signing certificate used for add‑on signatures expired. The team that generated the signatures mistakenly believed Firefox ignored certificate expiration after a previous incident where end‑entity certificate checking was disabled, leading to a misunderstanding about intermediate certificate validation. No QA test covered future‑date or expiration behavior, so the problem went undetected.",
+  "resolution": "A new signing certificate was rolled out through the Studies system (part of Normandy), which pushed the update to clients every six hours. This required temporary telemetry enablement, which was later cleaned up. Subsequent rapid releases (eight add‑on versions and six dot releases) addressed defects in the initial fix, and work began on a faster, telemetry‑independent update path for future emergencies.",
+  "timeline": [
+    {
+      "ts": "2023-06-15T00:00:00Z",
+      "text": "Signing certificate expired, causing add‑on signature verification failures."
+    },
+    {
+      "ts": "2023-06-15T02:30:00Z",
+      "text": "Outage observed by engineers and reported by users as add‑ons not loading."
+    },
+    {
+      "ts": "2023-06-15T04:00:00Z",
+      "text": "Fix prepared and deployed via the Studies system to deliver the new certificate."
+    },
+    {
+      "ts": "2023-06-15T06:00:00Z",
+      "text": "Telemetry over‑collection identified and cleaned up after the fix."
+    },
+    {
+      "ts": "2023-06-16T00:00:00Z",
+      "text": "Additional add‑on and dot releases issued to patch residual defects."
+    }
+  ],
+  "affectedServices": [
+    "Add‑ons server",
+    "Normandy (Studies)",
+    "Balrog"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20250303152906/https://hacks.mozilla.org/2019/07/add-ons-outage-post-mortem-result/",
+  "entities": [],
+  "contentHash": "f1d8eacab29af291"
+}

@@ -1,0 +1,37 @@
+{
+  "title": "GitHub organization compromise – Gentoo (2018-06-28)",
+  "symptoms": "Engineers saw all Gentoo developers lose access to the GitHub organization and its repositories, pull‑request CI stopped running, only the master branch could be built, existing pull requests were closed and lost their link to original commits, and several repositories showed new commits containing \"rm -rf\" strings. Clones made during the window contained malicious content, and normal git operations (push/pull) were blocked by GitHub while the org was frozen.",
+  "rootCause": "An attacker obtained the password of a GitHub organization administrator. The password was guessable because the same credential pattern had been exposed on another site, allowing the attacker to reuse it for the GitHub admin account.",
+  "resolution": "Gentoo worked with GitHub support to freeze the organization, removed the compromised admin’s access, and regained control of the account. The malicious commits were overwritten with force‑pushes that restored the original history, and normal repository access and CI pipelines were re‑enabled.",
+  "timeline": [
+    {
+      "ts": "2018-06-28 20:30",
+      "text": "Compromised admin password used to strip all organization members of access."
+    },
+    {
+      "ts": "2018-06-28 20:38",
+      "text": "Malicious commits containing \"rm -rf\" pushed to gentoo/gentoo repository."
+    },
+    {
+      "ts": "2018-06-28 21:00",
+      "text": "Pull‑request continuous integration stopped; only master branch remained testable."
+    },
+    {
+      "ts": "2018-06-28 22:00",
+      "text": "Gentoo escalated to GitHub support; GitHub froze the organization."
+    },
+    {
+      "ts": "2018-06-29 07:00",
+      "text": "Access restored, compromised account disabled, bad commits reverted via force‑push, services returned to normal."
+    }
+  ],
+  "affectedServices": [
+    "GitHub",
+    "Pull request CI",
+    "Gentoo Proxy Maintainers Project"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://wiki.gentoo.org/wiki/Github/2018-06-28",
+  "entities": [],
+  "contentHash": "a473b2f9cfc5ab1d"
+}

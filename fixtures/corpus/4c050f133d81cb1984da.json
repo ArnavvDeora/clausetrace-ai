@@ -1,0 +1,31 @@
+{
+  "title": "Extended Outage",
+  "symptoms": "Users could not save new articles; the service appeared unavailable for article creation after 12:30 PM PT on February 8.",
+  "rootCause": "The hosted database reached a system limit, which blocked any new write operations.",
+  "resolution": "Data was exported from the saturated database and imported into a newly provisioned database, restoring write capability.",
+  "timeline": [
+    {
+      "ts": "2017-02-08T12:30:00-07:00",
+      "text": "Outage began, new articles could not be saved."
+    },
+    {
+      "ts": "2017-02-08T13:00:00-07:00",
+      "text": "Engineers contacted cloud provider and identified database limit."
+    },
+    {
+      "ts": "2017-02-08T15:00:00-07:00",
+      "text": "Decision made to export data and create a new database."
+    },
+    {
+      "ts": "2017-02-09T00:00:00-07:00",
+      "text": "Data import completed and service expected to be fully recovered."
+    }
+  ],
+  "affectedServices": [
+    "Instapaper"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20240911020547/https://blog.instapaper.com/post/157027537441",
+  "entities": [],
+  "contentHash": "d7b21c23c3f17e3f"
+}

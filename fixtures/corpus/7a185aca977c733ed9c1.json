@@ -1,0 +1,36 @@
+{
+  "title": "How We Found Azure’s Unannounced Breaking Change - Metrist",
+  "symptoms": "Starting at 2023-09-14 18:42 UTC the Metrist CosmosDB monitor began returning errors when creating containers in the East US region. The errors were intermittent at first (about 75 % of test runs failed) and then became constant, eventually reaching 100 % failure across East US and later Central US. The logged error message was “One of the specified inputs is invalid”. The monitor’s heuristics marked the service as partially down and then fully down as the failure rate climbed.",
+  "rootCause": "Azure introduced an unannounced breaking change to the CosmosDB SQL API: the PartitionKey field, previously optional, became mandatory for container creation. The SDK continued to omit the field, so Azure rejected the request with an invalid‑input error.",
+  "resolution": "The monitor code was updated to explicitly set the required partition key, e.g. adding .WithPartitionKey(\"/id\") to the CreateContainer flow (and analogous fixes to InsertItem and DeleteItem checks). Once the PartitionKey was supplied, container creation succeeded and the monitor returned to normal operation.",
+  "timeline": [
+    {
+      "ts": "2023-09-14T18:42:00Z",
+      "text": "First CreateContainer error logged, triggering investigation."
+    },
+    {
+      "ts": "2023-09-14T19:12:00Z",
+      "text": "Metrist declared the East US CosmosDB service partially down as failure rate exceeded threshold."
+    },
+    {
+      "ts": "2023-09-15T00:00:00Z",
+      "text": "Failure rate remained around 90 % for daily tests in East US."
+    },
+    {
+      "ts": "2023-09-19T19:13:00Z",
+      "text": "First error observed in Central US region; failures spread to 100 % by 2023-09-20."
+    },
+    {
+      "ts": "2023-09-21T00:00:00Z",
+      "text": "All test runs in East US were failing; code change adding .WithPartitionKey(\"/id\") deployed and service restored."
+    }
+  ],
+  "affectedServices": [
+    "Azure CosmosDB",
+    "Metrist CosmosDB service monitor"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20230927050430/https://metrist.io/blog/how-we-found-azures-unannounced-breaking-change/",
+  "entities": [],
+  "contentHash": "b671f3e8136e4337"
+}

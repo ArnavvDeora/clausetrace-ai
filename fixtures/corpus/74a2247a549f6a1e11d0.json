@@ -1,0 +1,16 @@
+{
+  "title": "Supermarket Intermittent Unresponsiveness Postmortem",
+  "symptoms": "Around two hours after launch the site showed high latency and intermittent unresponsiveness, causing cookbook downloads to stall, Berkshelf v3.x could not reach api.berkshelf.com, browsing cookbooks failed, uploads/downloads were broken or very slow, and the Supermarket API became inaccessible. The issue affected supermarket.getchef.com, community.opscode.com, cookbooks.opscode.com and api.berkshelf.com.",
+  "rootCause": "The Rails app was running on three undersized m3.medium instances behind an ELB with health‑check timeouts set too low. CPU saturation on the single‑core instances caused health checks to fail, removing nodes from the pool; the remaining nodes then received excess traffic, timed out, and were also removed, creating a cascade that left the service unable to handle load.",
+  "resolution": "We provisioned additional servers and switched to five m3.xlarge instances, increased the number of unicorn workers, and corrected the ELB health‑check timeout settings, which restored capacity and stopped the node‑removal cascade.",
+  "affectedServices": [
+    "supermarket.getchef.com",
+    "community.opscode.com",
+    "cookbooks.opscode.com",
+    "api.berkshelf.com"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.chef.io/blog/2014/07/10/supermarket-intermittent-unresponsiveness-postmortem/",
+  "entities": [],
+  "contentHash": "054e06ba27fac192"
+}

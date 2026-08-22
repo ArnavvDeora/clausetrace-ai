@@ -1,0 +1,72 @@
+{
+  "title": "Billing Incident Post-Mortem: Breakdown, Analysis and Root Cause",
+  "symptoms": "During the outage the account balance never reflected incoming credit‑card payments, auto‑recharge attempts fired repeatedly, some accounts were suspended, usage reports lagged behind actual consumption and prices were not applied to calls and messages. Monitoring flagged anomalous credit‑card charges and a spike in failed Redis operations.",
+  "rootCause": "A network partition at 1:35 AM PDT caused every billing redis‑slave to lose contact with the redis‑master and simultaneously request a full sync. The master was overwhelmed, timed out, and was later restarted with an incorrect configuration. That config forced the master to look for a non‑existent AOF file, drop all in‑memory balance data, and start as a read‑only slave of itself, leaving the billing layer unable to update balances while still attempting auto‑recharges.",
+  "resolution": "Engineers shut down the billing system to stop further charges, restored correct account balances from the separate relational datastore, corrected the Redis configuration, restarted the master in proper master mode, and brought the billing service back online. They then processed refunds for the duplicate charges and issued a 10 % credit to affected customers.",
+  "timeline": [
+    {
+      "ts": "July 18, 2013 1:35 AM PDT / 8:35 UTC",
+      "text": "Network loss caused all billing redis‑slaves to disconnect and request full synchronization with the redis‑master."
+    },
+    {
+      "ts": "July 18, 2013 2:39 AM PDT / 9:39 UTC",
+      "text": "Services depending on redis‑master began failing due to master overload."
+    },
+    {
+      "ts": "July 18, 2013 2:42 AM PDT / 9:42 UTC",
+      "text": "On‑call engineers restarted redis‑master to relieve load."
+    },
+    {
+      "ts": "July 18, 2013 3:28 AM PDT / 10:28 UTC",
+      "text": "Monitoring detected anomalous credit‑card charges and account suspensions affecting ~1.1 % of customers."
+    },
+    {
+      "ts": "July 18, 2013 4:10 AM PDT / 11:10 UTC",
+      "text": "Billing system taken offline to prevent further erroneous charges."
+    },
+    {
+      "ts": "July 18, 2013 6:24 AM PDT / 13:24 UTC",
+      "text": "Suspended accounts re‑activated; billing system still offline while investigation continued."
+    },
+    {
+      "ts": "July 18, 2013 11:58 AM PDT / 18:58 UTC",
+      "text": "Billing system restored and brought back online after balances were rebuilt from relational store."
+    },
+    {
+      "ts": "July 18, 2013 12:36 PM PDT / 19:36 UTC",
+      "text": "Monitoring saw a repeat of the anomaly; billing system taken offline again and accounts re‑activated."
+    },
+    {
+      "ts": "July 18, 2013 2:57 PM PDT / 21:57 UTC",
+      "text": "Started processing refunds for duplicate credit‑card charges."
+    },
+    {
+      "ts": "July 19, 2013 3:00 PM PDT / 22:00 UTC",
+      "text": "Completed all refunds."
+    },
+    {
+      "ts": "July 19, 2013 3:30 PM PDT / 22:30 UTC",
+      "text": "Issued a 10 % credit to all impacted accounts."
+    },
+    {
+      "ts": "July 20, 2013 7:10 PM PDT / 2:30 UTC",
+      "text": "Billing system re‑enabled gradually for customer groups."
+    },
+    {
+      "ts": "July 20, 2013 8:14 PM PDT / 3:14 UTC",
+      "text": "Billing system fully active for all customers."
+    },
+    {
+      "ts": "July 20, 2013 9:15 PM PDT / 4:15 UTC",
+      "text": "All‑clear declared; systems restored."
+    }
+  ],
+  "affectedServices": [
+    "billing",
+    "usage reports"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.twilio.com/blog/2013/07/billing-incident-post-mortem-breakdown-analysis-and-root-cause.html",
+  "entities": [],
+  "contentHash": "8f4577562c811cc8"
+}

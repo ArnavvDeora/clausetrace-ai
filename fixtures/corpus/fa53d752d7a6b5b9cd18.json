@@ -1,0 +1,38 @@
+{
+  "title": "Incident Review: Shepherd Cache Delays",
+  "symptoms": "Shepherd hosts repeatedly hit OOM and restarted, producing a “shark fin” request latency pattern; the Refinery cluster began crashing in cascade; ingest pipeline stalled for over eight hours, with connection pool exhaustion and Kafka back‑pressure; overall ingestion of customer data was intermittently unavailable.",
+  "rootCause": "A table‑wide lock in Shepherd’s in‑memory schema cache caused severe contention when missing schema entries were backfilled, leading to request pile‑up, memory exhaustion and OOM crashes that propagated to the Refinery cluster. A chart change bypassed the pinned build manifest, re‑introducing the faulty cache behavior.",
+  "resolution": "Engineers added a cache pre‑fill step to warm the schema cache before traffic, reduced lock contention on the cache hot path, and deployed the updated code. Refinery was stabilized by adding extra hosts to its pool. Builds were pinned to prevent further deployments from triggering the issue.",
+  "timeline": [
+    {
+      "ts": "2022-09-08T00:00:00Z",
+      "text": "Shepherd hosts began OOM restarts and the shark‑fin latency pattern appeared."
+    },
+    {
+      "ts": "2022-09-08T00:15:00Z",
+      "text": "Refinery cluster started crashing as Shepherd memory pressure increased."
+    },
+    {
+      "ts": "2022-09-08T01:00:00Z",
+      "text": "Aggressive sampling was applied to Refinery but OOM persisted."
+    },
+    {
+      "ts": "2022-09-08T02:30:00Z",
+      "text": "Cache pre‑fill fix deployed, immediately stabilizing Shepherd, ingest, connection pools and Kafka."
+    },
+    {
+      "ts": "2022-09-08T03:00:00Z",
+      "text": "Additional Refinery hosts added to handle load; system remained stable."
+    }
+  ],
+  "affectedServices": [
+    "Shepherd",
+    "Refinery",
+    "Ingest",
+    "Kafka"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.honeycomb.io/blog/incident-review-shepherd-cache-delays/",
+  "entities": [],
+  "contentHash": "35166918aa7eb3e5"
+}

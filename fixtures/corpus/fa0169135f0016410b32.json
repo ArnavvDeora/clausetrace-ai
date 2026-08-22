@@ -1,0 +1,62 @@
+{
+  "title": "Partial Cloudflare outage on October 25, 2022",
+  "symptoms": "Customers observed intermittent HTTP 530 errors for requests routed through Tiered Cache, Cloudflare Images, or Bandwidth Alliance; assets served from a data‑center’s local cache were unaffected, but at peak roughly 5% of all HTTP requests failed.",
+  "rootCause": "A recent code change added distributed tracing to the Tiered Cache entrypoint using opentracing; the wrapper cleared control headers on every request, breaking the cross‑location cache handling logic and causing the CDN component to return HTTP 530 responses.",
+  "resolution": "The problematic CDN release was rolled back—first in the Atlanta data center to verify the fix, then an accelerated global rollback of all upper‑tier data centers—completed by 18:04 UTC, which stopped the 530 errors.",
+  "timeline": [
+    {
+      "ts": "2022-10-25 08:40 UTC",
+      "text": "Release of the CDN component began rolling out to a small subset of data centers."
+    },
+    {
+      "ts": "2022-10-25 10:35 UTC",
+      "text": "Customer alert triggered indicating an increase in 500‑level errors."
+    },
+    {
+      "ts": "2022-10-25 11:20 UTC",
+      "text": "Investigation pinpointed a single small data center as the source; it was removed from production."
+    },
+    {
+      "ts": "2022-10-25 12:30 UTC",
+      "text": "Issue spread as more data centers received the code change."
+    },
+    {
+      "ts": "2022-10-25 14:22 UTC",
+      "text": "530 errors rose as the release reached larger data centers."
+    },
+    {
+      "ts": "2022-10-25 14:39 UTC",
+      "text": "Multiple teams joined the investigation as customer reports increased."
+    },
+    {
+      "ts": "2022-10-25 17:03 UTC",
+      "text": "CDN release rolled back in Atlanta; root cause confirmed."
+    },
+    {
+      "ts": "2022-10-25 17:28 UTC",
+      "text": "Peak impact: ~5% of all HTTP requests returned status code 530."
+    },
+    {
+      "ts": "2022-10-25 17:38 UTC",
+      "text": "Accelerated rollback continued across large upper‑tier data centers."
+    },
+    {
+      "ts": "2022-10-25 18:04 UTC",
+      "text": "Rollback completed in all upper‑tier data centers; errors subsided."
+    },
+    {
+      "ts": "2022-10-25 18:30 UTC",
+      "text": "Final rollback completed across the remaining infrastructure."
+    }
+  ],
+  "affectedServices": [
+    "Tiered Cache",
+    "Cloudflare Images",
+    "Bandwidth Alliance",
+    "CDN"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20221112015610/https://blog.cloudflare.com/partial-cloudflare-outage-on-october-25-2022/",
+  "entities": [],
+  "contentHash": "1fd9919057824f8e"
+}

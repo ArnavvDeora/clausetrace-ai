@@ -1,0 +1,44 @@
+{
+  "title": "Postmortem for July 27 outage of the Manta service",
+  "symptoms": "Around 10:30 UTC the Manta API began returning high latency and 500‑level errors for roughly 20‑27 % of PUT, GET and DELETE requests. API calls hung while PostgreSQL queries to the metadata shard blocked, and only an autovacuum process remained active.",
+  "rootCause": "An autovacuum job started at 10:30:09 to prevent transaction wraparound on the metadata table. The vacuum scanned the entire table and its indexes, but due to ZFS not prefetching unseen files and PostgreSQL’s cost‑based vacuum delay, the process spent most of its time sleeping, holding locks that blocked all other queries.",
+  "resolution": "Engineers manually prefetched the needed files to speed up the scan and patched the running vacuum process to skip the built‑in sleep delay. After the autovacuum completed and updated the last_autovacuum_time, the blocked queries finished and the Manta service returned to normal.",
+  "timeline": [
+    {
+      "ts": "2022-07-27T10:30:00Z",
+      "text": "Manta service began serving a high error rate; queries to one PostgreSQL shard started hanging."
+    },
+    {
+      "ts": "2022-07-27T10:30:09Z",
+      "text": "Autovacuum operation kicked off on the metadata table."
+    },
+    {
+      "ts": "2022-07-27T14:11:00Z",
+      "text": "PostgreSQL instance was restarted in an attempt to clear the lock."
+    },
+    {
+      "ts": "2022-07-27T14:20:00Z",
+      "text": "Service briefly recovered but a new autovacuum started and again blocked queries."
+    },
+    {
+      "ts": "2022-07-27T16:00:00Z",
+      "text": "Engineers manually prefetched data and patched the vacuum process to eliminate the sleep delay."
+    },
+    {
+      "ts": "2022-07-27T20:45:00Z",
+      "text": "Error rate returned to zero; Manta service fully restored."
+    }
+  ],
+  "affectedServices": [
+    "Manta"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20220528044329/https://www.joyent.com/blog/manta-postmortem-7-27-2015",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "three-node"
+    }
+  ],
+  "contentHash": "f8568abe03ca87be"
+}

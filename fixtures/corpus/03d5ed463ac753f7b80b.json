@@ -1,0 +1,28 @@
+{
+  "title": "Post-mortem of technical issue – August 29, 2019",
+  "symptoms": "Between 10:00 AM and 10:40 AM the OMS stopped accepting new orders; orders placed before 10:00 AM that were executed during the window showed unexpected extra margin blocks, and the order placement flow was unavailable.",
+  "rootCause": "A single 10 lakh‑quantity order for a sub‑₹1 stock on BSE was split into over 100 k individual trades, a scenario the order management system from Thomson Reuters (now Refinitiv) had never encountered, which overloaded the OMS.",
+  "resolution": "A hard limit of 20,000 units per equity order was introduced and basket‑order functionality is being added to Kite; Refinitiv is also developing an OMS fix to handle extreme trade‑splitting cases.",
+  "timeline": [
+    {
+      "ts": "2019-08-29T09:40:00Z",
+      "text": "Large 10 lakh order placed on BSE for a penny stock."
+    },
+    {
+      "ts": "2019-08-29T10:00:00Z",
+      "text": "OMS began to overload; new order entry halted."
+    },
+    {
+      "ts": "2019-08-29T10:40:00Z",
+      "text": "OMS recovered, order entry resumed; margin reconciliation performed for affected orders."
+    }
+  ],
+  "affectedServices": [
+    "order management system (OMS)",
+    "Kite"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://zerodha.com/marketintel/bulletin/229363/post-mortem-of-technical-issue-august-29-2019",
+  "entities": [],
+  "contentHash": "c9f6ef4aff20abeb"
+}

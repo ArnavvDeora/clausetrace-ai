@@ -1,0 +1,63 @@
+{
+  "title": "Incident Review: What Comes Up Must First Go Down",
+  "symptoms": "All user‑facing components were unavailable; Shepherd ingest SLO began to burn; database call logs showed a sudden stop of write timestamps; the Retriever cache stopped updating; MySQL exhausted connections and entered a deadlock; services returned 5xx errors and the query engine appeared unresponsive",
+  "rootCause": "A bug in the feature‑flag handling prevented hosts that were told to stop writes from retrying even after the flag was flipped back, so after a routine Retriever cluster switch the query engine stopped writing timestamp records, breaking the ingest cache; the cache outage caused a massive read surge that pushed the primary MySQL instance into a rare internal deadlock, exhausting connections and crashing the system",
+  "resolution": "Engineers enabled a circuit‑breaker to return 5xx for Shepherd traffic, failed over the primary MySQL instance to a replica to restore database availability, manually refreshed the 'last written' timestamps to repopulate the schema cache, restarted all Retriever hosts, then removed the circuit‑breaker and restored full ingest and query traffic",
+  "timeline": [
+    {
+      "ts": "2023-07-24T??:??:??Z",
+      "text": "Routine switch between two Retriever clusters performed to avoid a subtle bug"
+    },
+    {
+      "ts": "2023-07-25T13:40:00Z",
+      "text": "Outage begins; no data could be processed or accessed"
+    },
+    {
+      "ts": "2023-07-25T13:45:00Z",
+      "text": "Engineers notice missing database write calls and a drop in cache updates"
+    },
+    {
+      "ts": "2023-07-25T13:50:00Z",
+      "text": "Feature flag toggled to restore writes, but the problem persists"
+    },
+    {
+      "ts": "2023-07-25T14:00:00Z",
+      "text": "Discovered that hosts stopped by the flag never retry writes even after the flag is reset"
+    },
+    {
+      "ts": "2023-07-25T14:10:00Z",
+      "text": "Attempted to restart the query engine cluster; database becomes unresponsive due to deadlock"
+    },
+    {
+      "ts": "2023-07-25T14:20:00Z",
+      "text": "Circuit‑breaker deployed, Shepherd traffic returns 5xx to protect the database"
+    },
+    {
+      "ts": "2023-07-25T14:30:00Z",
+      "text": "Failed over MySQL to a replica, bringing the database back online"
+    },
+    {
+      "ts": "2023-07-25T14:35:00Z",
+      "text": "Manually updated 'last written' timestamps to warm the schema cache"
+    },
+    {
+      "ts": "2023-07-25T14:40:00Z",
+      "text": "Restarted all Retriever hosts to resume normal writes"
+    },
+    {
+      "ts": "2023-07-25T14:48:00Z",
+      "text": "Full service restored; outage ends"
+    }
+  ],
+  "affectedServices": [
+    "Shepherd",
+    "Retriever",
+    "MySQL RDS",
+    "schema cache",
+    "UI"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.honeycomb.io/blog/incident-review-what-comes-up-must-first-go-down/",
+  "entities": [],
+  "contentHash": "a57cd078e8c5cd95"
+}
