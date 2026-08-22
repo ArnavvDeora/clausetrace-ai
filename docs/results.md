@@ -51,11 +51,11 @@ is not contingency code, it has run repeatedly under the free-tier quota.
 
 | | |
 |---|---|
-| Documents indexed | 134 (130 mined of 182 identified, plus self-generated) |
+| Documents indexed | 177 mined of 182 identified (5 are dead links or unparseable) |
 | Chunks embedded | 428+ |
-| Identifiers | 77 across mined documents, 0.57 each |
+| Identifiers | 135 across mined documents, 0.76 each |
 
-Only 32 of 130 mined documents contain a single regex-matchable identifier. See the
+Only 47 of 177 mined documents contain a single regex-matchable identifier. See the
 ablation section below: this is a property of published post-mortems rather than a
 defect in the miner, and it is why the entity arm scores zero.
 
@@ -64,46 +64,75 @@ LLM and no quota** — identifiers were always produced by the regex extractor, 
 only thing a full re-mine spends tokens on is regenerating summaries that are already
 good.
 
-## Retrieval ablation (§7.3, criterion 4) — measured, and it does not support the design
+## Retrieval ablation (§7.3, criterion 4) — measured, and still underpowered
 
-`pnpm eval:retrieval`, 23 dev-split queries, 134-document corpus. Deterministic:
-repeated runs give identical rankings.
+`pnpm eval:retrieval`, 23 dev-split queries, **177-document corpus**:
 
 | Configuration | R@1 | R@3 | R@5 | MRR | p95 | arm p95 (e/l/s) |
 |---|---|---|---|---|---|---|
-| vector only | 0.913 | 1.000 | 1.000 | 0.949 | 213 ms | 4 / 4 / 166 |
-| lexical only | 0.957 | 1.000 | 1.000 | 0.978 | 331 ms | 1 / 321 / 0 |
+| vector only | 0.957 | 1.000 | 1.000 | 0.971 | 235 ms | 3 / 3 / 189 |
+| lexical only | 0.957 | 1.000 | 1.000 | 0.978 | 356 ms | 1 / 353 / 0 |
 | entity only | 0.000 | 0.000 | 0.000 | 0.000 | 1 ms | 0 / 0 / 0 |
-| full hybrid | 0.957 | 1.000 | 1.000 | 0.978 | 230 ms | 2 / 227 / 165 |
+| full hybrid | **1.000** | 1.000 | 1.000 | **1.000** | 520 ms | 13 / 470 / 475 |
 
-**The hybrid does not beat the best single arm.** It matches lexical exactly, on every
-metric. The three-signal design is the central architectural claim of this project, and
-this benchmark does not support it.
+### The result is not stable, and that is the finding
 
-### A correction
+The same ablation, run three times at three corpus sizes:
 
-An earlier version of this document reported that the fusion ranked the correct
-document first for all 23 queries where each single arm managed 22, and called that
-"§4's argument for RRF, measured". That was measured on a 130-document corpus. Four
-documents later the difference vanished.
+| Corpus | vector MRR | lexical MRR | hybrid MRR |
+|---|---|---|---|
+| 130 documents | 0.971 | 0.978 | **1.000** |
+| 134 documents | 0.949 | 0.978 | 0.978 (tie) |
+| 177 documents | 0.971 | 0.978 | **1.000** |
 
-A difference of one query out of 23 is not a finding, and treating it as one was an
-error of reading rather than of arithmetic. **At n = 23 these arms cannot be
-distinguished**, and the correct statement is that the ablation is currently
-underpowered — not that the fusion helps.
+The hybrid is never worse than the best single arm and is better in two of three runs —
+but "better" is **one query out of 23** each time, and it disappeared entirely when the
+corpus grew by four documents. At this sample size the ablation cannot demonstrate that
+the three-signal design earns its complexity. That is the honest statement, and it is
+not the one the architecture section of the spec assumes.
 
-What would change that: more queries (§7.3 asks for ~60), several relevant documents
-per query instead of one, and a corpus large enough that the right answer is not
-findable by three of four configurations at k = 5.
+An earlier version of this document read the 130-document run as *"§4's argument for
+RRF, measured"*. It was not; it was one query.
+
+What would settle it: §7.3's ~60 queries rather than 23, several relevant documents per
+query rather than one, and a corpus where the answer is not findable by three of four
+configurations at k = 5.
+
+### Latency: the lexical arm is the cost, and it scales with speech
+
+At 177 documents the lexical arm reached **1048 ms p95** before it was bounded. The
+database is not the problem — the same query plan runs in 0.5 ms — the cost is
+`ts_rank_cd`, which must score every matching chunk and cannot be indexed. An
+unbounded OR query over a 47-term situation asks it to rank most of the corpus.
+
+Measured on the dev split, capping the query:
+
+| Cap | lexical MRR | hybrid MRR |
+|---|---|---|
+| 20 terms | 0.678 | 0.949 |
+| 30 terms | 0.828 | 0.978 |
+| 45 terms | 0.978 | 1.000 |
+| uncapped (~47) | 0.978 | 1.000 |
+
+**Capping is not a free latency fix.** Every setting low enough to save meaningful time
+costs recall, so the cap ships at 45 — where it barely binds — as a bound on the tail
+rather than as a tuning knob. `situationText` is windowed to sixty seconds, and a room
+talking quickly can put far more than 47 distinct terms in that window; the cap stops
+that case and does not pretend to fix the p95 above.
+
+One thing the cap did show clearly: at 30 terms the lexical arm loses 15 points of MRR
+and **the hybrid loses two**. The arms are complementary under degradation, which is a
+better argument for fusion than the one-query difference above — though it is still a
+single benchmark at n = 23.
 
 ### The entity arm is inert, and more mining will not fix it
 
 | Source | Documents | Identifiers | Per document |
 |---|---|---|---|
-| Mined public post-mortems | 134 | 77 | **0.57** |
+| Mined public post-mortems | 177 | 135 | **0.76** |
 | Self-generated incident post-mortems | 1 | 4 | **4.00** |
 
-Only 32 of 130 mined documents contain a single regex-matchable technical identifier.
+Only 47 of 177 mined documents contain a single regex-matchable technical identifier.
 This was diagnosed earlier as documents mined before an extractor fix, and that was
 wrong: re-extracting identifiers from every article — no LLM, no quota, just the regex
 over the full text — moved the total from 149 to 101, because a *tightened* extractor

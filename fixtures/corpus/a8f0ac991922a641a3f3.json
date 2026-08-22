@@ -1,0 +1,36 @@
+{
+  "title": "Destiny 2 Outage and Rollback",
+  "symptoms": "A small fraction of players reported losing in‑game currency and materials after the 2.7.1.1 hotfix. Engineers saw WorldServers crashing on start‑up, some servers running the old character‑data corruption code, and the overall service taken offline at 10:30 AM PST while investigations ran.",
+  "rootCause": "The incident stemmed from two linked problems: a code change that disabled quest‑timestamp resetting broke the inventory clean‑up logic, causing the system to compute incorrect caps for stacked items and drop excess currency/materials; and a deployment/configuration error where WorldServers that crashed during the 2.7.1.1 rollout skipped the server‑setting override that had previously patched the bug, leaving a subset of servers running the buggy version.",
+  "resolution": "Bungie rolled back all affected player accounts to their state as of 8:30 AM PST (pre‑2.7.1.1), redeployed the correct server configuration to ensure every WorldServer applied the inventory fix, restarted the crashed WorldServers, and later shipped a proper code fix that restores the timestamp handling without breaking the clean‑up process. Additional verification steps were added to prevent version‑mismatch on server start‑up.",
+  "timeline": [
+    {
+      "ts": "2023-02-11T08:30:00-08:00",
+      "text": "Accounts rolled back to pre‑2.7.1.1 state."
+    },
+    {
+      "ts": "2023-02-11T10:30:00-08:00",
+      "text": "Game taken offline for emergency investigation."
+    },
+    {
+      "ts": "2023-02-11T11:00:00-08:00",
+      "text": "Identified that crashed WorldServers had missed the previous character‑data fix."
+    },
+    {
+      "ts": "2023-02-11T12:00:00-08:00",
+      "text": "Deployed corrected server settings and restarted all WorldServers to apply the fix."
+    },
+    {
+      "ts": "2023-02-11T14:00:00-08:00",
+      "text": "Verified inventory bug resolution and restored normal service."
+    }
+  ],
+  "affectedServices": [
+    "WorldServers",
+    "Inventory Management"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20230504222953/https://www.bungie.net/en/News/Article/48723",
+  "entities": [],
+  "contentHash": "dca3f6bc8851bcad"
+}

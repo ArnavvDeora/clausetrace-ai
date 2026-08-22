@@ -1,0 +1,64 @@
+{
+  "title": "AWS Service Health Dashboard - Amazon S3 Availability Event: July 20, 2008",
+  "symptoms": "From 8:40 am PDT error rates rose across all S3 datacenters, most requests failed, alarms triggered, and servers were observed spending almost all time in gossiping with many gossip failures, preventing request processing.",
+  "rootCause": "A handful of internal state messages suffered a single‑bit corruption; because the gossip protocol lacked MD5 checksum verification for these messages, the corrupted state propagated, breaking server‑to‑server communication.",
+  "resolution": "Engineers halted all S3 server‑to‑server traffic, shut down request‑processing components, cleared the corrupted state, then re‑enabled communication and restarted processing components, restoring service. Subsequent fixes added checksums to state messages, reduced gossip traffic, and improved monitoring.",
+  "timeline": [
+    {
+      "ts": "8:40am PDT",
+      "text": "Error rates began climbing in all S3 datacenters, alarms fired."
+    },
+    {
+      "ts": "8:50am PDT",
+      "text": "Error rates were high and few requests succeeded."
+    },
+    {
+      "ts": "8:55am PDT",
+      "text": "Multiple engineers started investigating."
+    },
+    {
+      "ts": "9:41am PDT",
+      "text": "Identified that servers were unable to communicate due to excessive gossip activity and failures."
+    },
+    {
+      "ts": "10:32am PDT",
+      "text": "Decided to stop all server‑to‑server communication, shut down request processing, and clear system state."
+    },
+    {
+      "ts": "11:05am PDT",
+      "text": "Communication halted, components shut down, state cleared."
+    },
+    {
+      "ts": "2:20pm PDT",
+      "text": "Internal communication restored and request processing components reactivated in US and EU."
+    },
+    {
+      "ts": "2:57pm PDT",
+      "text": "EU region began successfully handling requests."
+    },
+    {
+      "ts": "3:10pm PDT",
+      "text": "EU request and error rates returned to normal."
+    },
+    {
+      "ts": "4:02pm PDT",
+      "text": "US region started handling requests again."
+    },
+    {
+      "ts": "4:58pm PDT",
+      "text": "US request and error rates normalized."
+    }
+  ],
+  "affectedServices": [
+    "Amazon S3"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20220403060108/https://status.aws.amazon.com/s3-20080720.html",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "server-to-server"
+    }
+  ],
+  "contentHash": "b1be1d8263a0ef59"
+}

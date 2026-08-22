@@ -47,17 +47,68 @@ const CANDIDATES_PER_ARM = 50;
 const OPERATORS = new Set(['or', 'and', 'not']);
 
 /**
+ * Postgres strips these itself, but not before they have taken slots under the cap
+ * below — so they go early, where they cost nothing.
+ */
+const STOPWORDS = new Set([
+  'the', 'and', 'for', 'are', 'was', 'were', 'that', 'this', 'with', 'from', 'have',
+  'has', 'had', 'but', 'you', 'all', 'can', 'our', 'out', 'get', 'got', 'its', 'it',
+  'is', 'in', 'on', 'at', 'to', 'of', 'we', 'be', 'so', 'up', 'as', 'if', 'no',
+  'just', 'like', 'okay', 'yeah', 'now', 'then', 'they', 'them', 'what', 'when',
+]);
+
+/**
+ * A bound on the tail, not a tuning knob. Measured on the dev split, capping costs
+ * accuracy at every setting low enough to save time: at 30 terms the lexical arm's
+ * MRR falls from 0.978 to 0.828, at 20 to 0.678. At 45 it is indistinguishable from
+ * uncapped, because these queries carry about 47 terms — so the default barely binds
+ * and buys almost nothing.
+ *
+ * It is here for the case the benchmark does not contain: `situationText` is windowed
+ * to the last sixty seconds of a call, and a room talking quickly through a bad
+ * minute can put far more than 47 distinct terms in that window. `ts_rank_cd` has to score
+ * every matching chunk and ranking is not indexable, so the cost of an unbounded
+ * query grows with how much was said. This stops that, and does not pretend to be the
+ * fix for the p95 already measured.
+ */
+export const MAX_QUERY_TERMS = Number(process.env.RETRIEVAL_MAX_QUERY_TERMS ?? 45);
+
+/** Punctuation or digits inside a token is what an identifier looks like here. */
+const looksLikeIdentifier = (term: string): boolean => /[0-9._/-]/.test(term);
+
+/**
  * Retrieval wants documents sharing *some* of the situation, and websearch_to_tsquery
  * ANDs bare terms — so passing a sentence through unchanged demands that a document
  * contain every word of it, and appending an error code then narrows it to nothing.
  * Joining with `or` makes ts_rank_cd do the discriminating, which is its job.
+ *
+ * Capped, and the choice of which terms survive is not arbitrary: identifiers first,
+ * because they are what discriminates in this domain, then the most recent words,
+ * because situation text is built newest-last and a room's last sentence is about the
+ * failure it is currently looking at.
  */
 export function toOrQuery(text: string): string {
   const terms = text
     .toLowerCase()
     .split(/[^\w./-]+/)
-    .filter((t) => t.length > 1 && !OPERATORS.has(t));
-  return [...new Set(terms)].join(' or ');
+    .filter((t) => t.length > 1 && !OPERATORS.has(t) && !STOPWORDS.has(t));
+
+  const unique = [...new Set(terms)];
+  if (unique.length <= MAX_QUERY_TERMS) return unique.join(' or ');
+
+  const kept = new Set(
+    unique
+      .map((term, index) => ({ term, index }))
+      .sort((a, b) => {
+        const byKind = Number(looksLikeIdentifier(b.term)) - Number(looksLikeIdentifier(a.term));
+        return byKind !== 0 ? byKind : b.index - a.index;
+      })
+      .slice(0, MAX_QUERY_TERMS)
+      .map((t) => t.term),
+  );
+
+  // Emitted in the order they were said, which keeps the query readable in a log.
+  return unique.filter((term) => kept.has(term)).join(' or ');
 }
 
 export async function search(deps: SearchDeps, req: SearchRequest): Promise<Match[]> {

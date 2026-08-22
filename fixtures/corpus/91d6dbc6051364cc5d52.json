@@ -1,0 +1,46 @@
+{
+  "title": "Intel FDIV Bug",
+  "symptoms": "Engineers observed occasional incorrect results from the FDIV instruction; for example the Windows calculator computation (4195835 * 3145727) / 3145727 yielded 4,195,579 instead of the expected 4,195,835, indicating a small but noticeable floating‑point division error.",
+  "rootCause": "The error stemmed from a faulty script that populated the Programmable Lookup Array (PLA) with the radix‑4 SRT division lookup table, causing some entries to be omitted. In addition, Intel's verification only exercised half of the PLA, assuming the other half was a mirror, so the missing entries were never exercised during testing.",
+  "resolution": "Intel fixed the loading script, regenerated the complete lookup table, and released a revised Pentium stepping with the corrected PLA. The updated silicon eliminated the FDIV miscalculations and later chips no longer exhibited the bug.",
+  "timeline": [
+    {
+      "ts": "1994-06-01",
+      "text": "Intel discovered the FDIV discrepancy during internal testing after production had started."
+    },
+    {
+      "ts": "1994-06-15",
+      "text": "Dr. Thomas R. Nicely independently identified the same division error and reported it to Intel."
+    },
+    {
+      "ts": "1994-10-01",
+      "text": "Intel confirmed the flaw to Dr. Nicely but stopped providing further details."
+    },
+    {
+      "ts": "1994-10-15",
+      "text": "Dr. Nicely publicized the bug via email, triggering media coverage."
+    },
+    {
+      "ts": "1994-11-01",
+      "text": "Intel began shipping a revised Pentium design with a corrected lookup table."
+    },
+    {
+      "ts": "1994-11-15",
+      "text": "Intel announced a replacement program for affected chips."
+    }
+  ],
+  "affectedServices": [
+    "Intel Pentium CPU",
+    "Floating Point Unit (FPU)",
+    "Microsoft Windows Calculator"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20241105190743/http://42gems.com/blog/?p=735",
+  "entities": [
+    {
+      "type": "ERROR_CODE",
+      "canonicalValue": "E-MAIL"
+    }
+  ],
+  "contentHash": "201548244112e37a"
+}

@@ -1,0 +1,55 @@
+{
+  "title": "Slashdot leap-second crash (2008‑2009)",
+  "symptoms": "When the leap second occurred the kernel would deadlock and the system became completely unresponsive. The crash could be reproduced on a busy system (e.g., running a massive file‑read) and produced a stack trace showing ntp_leap_second, wake_up_klogd, and scheduler functions trying to acquire xtime_lock. Under idle conditions the problem rarely manifested.",
+  "rootCause": "The leap‑second handler in kernel/time/ntp.c called printk while still holding xtime_lock. The printk woke klogd, which caused the scheduler to query the current time, attempting to reacquire xtime_lock and creating a self‑deadlock.",
+  "resolution": "The fix was to stop printing from inside ntp_leap_second while xtime_lock is held. Patches removed the printk call or deferred the log until after the lock was released, eliminating the deadlock and allowing the system to survive the leap second event.",
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20220427012208/https://lkml.org/lkml/2009/1/2/373",
+  "entities": [
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "include/asm/processor.h"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "kernel/hrtimer.c"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "kernel/sched.c"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "kernel/sched_fair.c"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "kernel/wait.c"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "kernel/printk.c"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "kernel/time/ntp.c"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "kernel/softirq.c"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "include/asm/current_64.h"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "arch/x86/kernel/irq_64.c"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "arch/x86/kernel/apic_64.c"
+    }
+  ],
+  "contentHash": "26ad12c418d125ed"
+}

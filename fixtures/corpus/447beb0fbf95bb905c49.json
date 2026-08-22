@@ -1,0 +1,61 @@
+{
+  "title": "Okta’s Investigation of the January 2022 Compromise",
+  "symptoms": "Security alerts indicated a new password factor was added to a Sitel support engineer’s Okta account from an unfamiliar location, and the MFA challenge was not completed, blocking login. The account’s active sessions were later terminated and the account was suspended.",
+  "rootCause": "An attacker gained remote desktop (RDP) access to the Sitel engineer’s workstation, which was already logged into Okta. Through that compromised machine they captured screenshots and interacted with Okta‑linked tools, but they never breached the Okta service itself.",
+  "resolution": "Okta’s Service Desk terminated all sessions for the affected account, suspended and reset the account, and collaborated with Sitel and a forensic firm to verify that no unauthorized access to Okta tenant data occurred. Customers were notified, provided with activity reports, and internal response processes were refined.",
+  "timeline": [
+    {
+      "ts": "2022-01-20T23:18Z",
+      "text": "Okta Security received an alert that a new factor was added to a Sitel employee’s Okta account from a new location; the MFA challenge was not accepted."
+    },
+    {
+      "ts": "2022-01-20T23:46Z",
+      "text": "Alert escalated to a security incident."
+    },
+    {
+      "ts": "2022-01-21T00:18Z",
+      "text": "Okta Service Desk added to the incident to assist with containing the user’s account."
+    },
+    {
+      "ts": "2022-01-21T00:28Z",
+      "text": "Service Desk terminated the user’s Okta sessions and suspended the account pending investigation."
+    },
+    {
+      "ts": "2022-01-21T18:00Z",
+      "text": "Okta Security shared indicators of compromise with Sitel; Sitel engaged a leading forensic firm."
+    },
+    {
+      "ts": "2022-01-21T00:00Z",
+      "text": "Forensic investigation conducted from Jan 21 through Mar 10, with a report dated Mar 10."
+    },
+    {
+      "ts": "2022-03-17T00:00Z",
+      "text": "Okta received a summary report about the incident from Sitel."
+    },
+    {
+      "ts": "2022-03-22T03:30Z",
+      "text": "Screenshots from the compromised engineer’s machine were posted online by LAPSUS$."
+    },
+    {
+      "ts": "2022-03-22T05:00Z",
+      "text": "Okta Security determined the screenshots were related to the January Sitel incident."
+    },
+    {
+      "ts": "2022-03-22T12:27Z",
+      "text": "Okta received the complete investigation report from Sitel."
+    }
+  ],
+  "affectedServices": [
+    "SuperUser",
+    "Okta Service Desk",
+    "Jira",
+    "Slack",
+    "Splunk",
+    "RingCentral",
+    "Salesforce"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.okta.com/blog/2022/03/oktas-investigation-of-the-january-2022-compromise/",
+  "entities": [],
+  "contentHash": "725aa44e127451de"
+}

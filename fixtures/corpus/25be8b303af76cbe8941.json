@@ -1,0 +1,67 @@
+{
+  "title": "2023-03-08 Incident: Infrastructure connectivity issue affecting multiple regions",
+  "symptoms": "Engineers saw the Datadog UI and APIs become unreachable, monitors stopped firing, and data ingestion halted across US1, EU1, US3, US4, and US5 regions.",
+  "rootCause": "An automatic security update to systemd (systemd v249) on Ubuntu 22.04 VMs triggered a restart of systemd-networkd, which deleted the routes created by the Cilium CNI plugin. This dropped tens of thousands of nodes from the network. The update was delivered via a legacy security‑update channel that runs between 06:00‑07:00 UTC, causing the same failure in five regions at the same time.",
+  "resolution": "We disabled the legacy security‑update channel, reconfigured systemd-networkd to preserve routing tables on restart, and scaled compute capacity in each region. After restoring real‑time telemetry processing, we backfilled historical data, bringing all services back online.",
+  "timeline": [
+    {
+      "ts": "2023-03-08T06:00:00Z",
+      "text": "Security update to systemd applied automatically on Ubuntu 22.04 VMs."
+    },
+    {
+      "ts": "2023-03-08T06:03:00Z",
+      "text": "Outage began; users lost access to UI, APIs, and monitors."
+    },
+    {
+      "ts": "2023-03-08T06:03:00Z",
+      "text": "Internal monitoring raised an alert three minutes after the update."
+    },
+    {
+      "ts": "2023-03-08T06:21:00Z",
+      "text": "Incident declared high‑severity internally."
+    },
+    {
+      "ts": "2023-03-08T06:31:00Z",
+      "text": "First public status page update posted."
+    },
+    {
+      "ts": "2023-03-08T07:23:00Z",
+      "text": "Status page noted impact on data ingestion and monitors."
+    },
+    {
+      "ts": "2023-03-08T09:13:00Z",
+      "text": "Web access restored in affected regions."
+    },
+    {
+      "ts": "2023-03-08T16:44:00Z",
+      "text": "First major service declared operational."
+    },
+    {
+      "ts": "2023-03-09T08:58:00Z",
+      "text": "All services reported operational across all regions."
+    },
+    {
+      "ts": "2023-03-10T06:25:00Z",
+      "text": "Incident fully resolved after back‑filling historical data."
+    }
+  ],
+  "affectedServices": [
+    "web UI",
+    "API",
+    "monitors",
+    "data ingestion"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.datadoghq.com/blog/2023-03-08-multiregion-infrastructure-connectivity-issue/",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "cluster-by-cluster"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "node-by-node"
+    }
+  ],
+  "contentHash": "5588ea5cd96afbbf"
+}

@@ -1,0 +1,54 @@
+{
+  "title": "Post-Incident Review on the Atlassian April 2022 outage",
+  "symptoms": "Customers suddenly lost access to their Jira Service Management and Jira Software cloud sites; 775 customers saw their entire sites disappear, resulting in login failures, missing dashboards, and an inability to file support tickets.",
+  "rootCause": "A communication breakdown caused the deletion request to include full cloud site IDs instead of only the Insight‑Asset‑Management app IDs, and the internal deletion API accepted the ID without confirming whether it referred to a site or an app, so the script unintentionally deleted whole customer sites.",
+  "resolution": "The engineering team restored the deleted sites from backups, recreated missing configuration, validated data integrity, and returned the sites to owners, completing restoration by April 18 2022. Subsequent fixes added strict validation of identifiers in the deletion script, introduced explicit warnings in the API for site vs. app deletions, and improved the hand‑off process between request and execution teams.",
+  "timeline": [
+    {
+      "ts": "2022-04-05T07:38:00Z",
+      "text": "Script executed and began deleting sites"
+    },
+    {
+      "ts": "2022-04-05T08:01:00Z",
+      "text": "Deletion of 883 sites (775 customers) completed"
+    },
+    {
+      "ts": "2022-04-05T08:17:00Z",
+      "text": "Incident confirmed and major incident process triggered"
+    },
+    {
+      "ts": "2022-04-08T00:00:00Z",
+      "text": "First batch of affected sites restored"
+    },
+    {
+      "ts": "2022-04-18T00:00:00Z",
+      "text": "All affected sites restored, validated, and returned to customers"
+    }
+  ],
+  "affectedServices": [
+    "Jira Service Management",
+    "Jira Software",
+    "Insight – Asset Management"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.atlassian.com/engineering/post-incident-review-april-2022-outage",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "platform-as-a-service"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "micro-services"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "micro-service"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "end-users"
+    }
+  ],
+  "contentHash": "66d24d701ef86b6f"
+}

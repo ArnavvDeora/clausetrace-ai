@@ -1,0 +1,53 @@
+{
+  "title": "Basecamp 3 read‑only outage on Nov 8, 2022",
+  "symptoms": "The service entered read‑only mode, preventing creation or editing of items and returning errors on post attempts; users relied on browser autosave for drafts, and later a caching server became saturated causing a brief additional downtime.",
+  "rootCause": "An ID tracking table used an integer column that hit its maximum value (2147483647). The column had never been migrated to a big integer (max 9223372036854775807) despite Rails changing its default two years earlier, leading to the outage.",
+  "resolution": "Engineers ran a migration to alter the column type from integer to big integer, verified data consistency across eight databases in two datacenters, and after confirming integrity brought Basecamp back online. When the cache overloaded, they failed over to backup caching servers.",
+  "timeline": [
+    {
+      "ts": "7:21am CST",
+      "text": "Alert triggered: ID numbers exhausted on a tracking table because column was integer."
+    },
+    {
+      "ts": "7:29am CST",
+      "text": "Team diagnosed the issue and prepared a migration to change the column to big integer, testing on staging."
+    },
+    {
+      "ts": "7:52am CST",
+      "text": "Migration applied to production; large table expected to take about 1h40m."
+    },
+    {
+      "ts": "10:56am CST",
+      "text": "Database upgrade finished; began verification and configuration updates."
+    },
+    {
+      "ts": "11:33am CST",
+      "text": "Verification still ongoing; databases migrated but data checks not complete."
+    },
+    {
+      "ts": "11:52am CST",
+      "text": "Verification taking longer; eight databases across two datacenters need full sync."
+    },
+    {
+      "ts": "12:22pm CST",
+      "text": "All data verified as intact; Basecamp 3 returned to read‑write mode."
+    },
+    {
+      "ts": "12:33pm CST",
+      "text": "Intense load caused primary caching server to become overwhelmed, causing a brief outage."
+    },
+    {
+      "ts": "12:41pm CST",
+      "text": "Switched to backup caching servers; service restored."
+    }
+  ],
+  "affectedServices": [
+    "Basecamp 3",
+    "caching server",
+    "databases"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20220530044506/https://m.signalvnoise.com/update-on-basecamp-3-being-stuck-in-read-only-as-of-nov-8-922am-cst/",
+  "entities": [],
+  "contentHash": "52308a56745f4488"
+}

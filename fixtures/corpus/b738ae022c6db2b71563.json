@@ -1,0 +1,35 @@
+{
+  "title": "BrowserStack Security Incident Report — November 2014 (Resolved)",
+  "symptoms": "Unauthorized email was sent to a small fraction of users, service was temporarily taken offline, monitoring alerts indicated a locked database table, and an unknown IP address appeared in logs.",
+  "rootCause": "A legacy prototype server that had not been patched since before 2012 was vulnerable to the Shellshock bug. The machine stored the AWS API access key and secret, allowing the attacker to create an IAM user, launch an EC2 instance, mount a backup disk, extract the production database password, whitelist his IP, and copy user data before being blocked.",
+  "resolution": "The service was shut down while the compromised server was decommissioned, the exposed AWS keys were revoked and regenerated, IAM credentials were rotated, the database password was changed, the Shellshock vulnerability was patched on all servers, and users were prompted to reset their BrowserStack passwords.",
+  "timeline": [
+    {
+      "ts": "2014-11-09T23:30Z",
+      "text": "Attacker exploited Shellshock on an old prototype machine and obtained AWS credentials."
+    },
+    {
+      "ts": "2014-11-09T23:45Z",
+      "text": "Attacker launched an EC2 instance, mounted a backup disk, and copied part of the user table, triggering a DB lock alert."
+    },
+    {
+      "ts": "2014-11-09T23:50Z",
+      "text": "Monitoring detected the unknown IP; the IP was blocked and the unauthorized email campaign was halted."
+    },
+    {
+      "ts": "2014-11-10T02:00Z",
+      "text": "BrowserStack took the service offline, revoked compromised keys, patched servers, and restored normal operation after several hours."
+    }
+  ],
+  "affectedServices": [
+    "BrowserStack application servers",
+    "Amazon EC2",
+    "Amazon IAM",
+    "Amazon SES",
+    "production database"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.browserstack.com/attack-and-downtime-on-9-November",
+  "entities": [],
+  "contentHash": "2e567f0ae10fe001"
+}

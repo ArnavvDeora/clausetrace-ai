@@ -1,0 +1,53 @@
+{
+  "title": "Cloudflare outage on June 21, 2022",
+  "symptoms": "Customers could not reach sites using Cloudflare; roughly 50% of global HTTP requests failed; BGP prefixes for 19 data‑center locations were withdrawn, making those PoPs unreachable; engineers reported difficulty accessing the affected locations for remediation",
+  "rootCause": "A re‑ordering of terms in a BGP policy change that added informational communities to site‑local prefixes caused the advertisement of a critical subset of prefixes to be withdrawn for all Multi‑Colo PoP (MCP) locations",
+  "resolution": "Engineers reverted the problematic BGP policy on the spine routers, restoring the original prefix‑advertisement configuration; backup procedures were used to regain control of the sites and the final revert completed by 07:42 UTC",
+  "timeline": [
+    {
+      "ts": "03:56 UTC",
+      "text": "Deployed the policy change to the first location (non‑MCP); no impact observed"
+    },
+    {
+      "ts": "06:17 UTC",
+      "text": "Deployed the change to busiest locations that were still using the older architecture"
+    },
+    {
+      "ts": "06:27 UTC",
+      "text": "Change reached MCP‑enabled locations; BGP prefixes were withdrawn and the 19 data centers went offline"
+    },
+    {
+      "ts": "06:32 UTC",
+      "text": "Internal incident declared"
+    },
+    {
+      "ts": "06:51 UTC",
+      "text": "First router change made to test the hypothesis"
+    },
+    {
+      "ts": "06:58 UTC",
+      "text": "Root cause identified as policy term re‑ordering; rollback work started"
+    },
+    {
+      "ts": "07:42 UTC",
+      "text": "All revert actions completed; all data centers back online"
+    },
+    {
+      "ts": "09:00 UTC",
+      "text": "Incident closed"
+    }
+  ],
+  "affectedServices": [
+    "Cloudflare CDN",
+    "HTTP request handling"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20220621124002/https://blog.cloudflare.com/cloudflare-outage-on-june-21-2022/",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "load-balancer"
+    }
+  ],
+  "contentHash": "19bbd5e8e9261e55"
+}

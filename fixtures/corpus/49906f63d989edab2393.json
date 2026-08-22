@@ -1,0 +1,41 @@
+{
+  "title": "Major outage on travis-ci.com",
+  "symptoms": "During the incident the API stayed up but returned almost no data, users saw blank profiles, new user records were created with reused primary keys, some users were logged in as the wrong accounts, and scheduled cron jobs stopped running.",
+  "rootCause": "A test suite executed a truncate command on the production PostgreSQL database because the shell’s DATABASEURL environment variable still pointed to the production primary. The Database Cleaner gem issued the truncate during the test run, wiping all tables.",
+  "resolution": "All applications were taken offline, the production database was restored from backup, and all compromised authentication tokens were revoked. The cron scheduler was restarted, truncate privileges were removed from the databases, internal scripts were patched to detect a DATABASEURL setting, a shell prompt warning was added, and a safeguard was submitted to the Database Cleaner gem.",
+  "timeline": [
+    {
+      "ts": "2018-03-13T12:04:00Z",
+      "text": "Truncate query issued against production database but blocked by the system."
+    },
+    {
+      "ts": "2018-03-13T12:14:00Z",
+      "text": "Truncate query executed, wiping all tables."
+    },
+    {
+      "ts": "2018-03-13T12:14:00Z",
+      "text": "API remained operational with an almost empty database for about 30 minutes."
+    },
+    {
+      "ts": "2018-03-13T12:44:00Z",
+      "text": "All applications were taken offline."
+    },
+    {
+      "ts": "2018-03-13T??:??:??Z",
+      "text": "Production database restored from backup."
+    },
+    {
+      "ts": "2018-03-14T14:22:00Z",
+      "text": "All affected authentication tokens revoked."
+    }
+  ],
+  "affectedServices": [
+    "travis-ci.com API",
+    "travis-ci.com web UI",
+    "cron scheduler"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.traviscistatus.com/incidents/z2b3lz2kwcfp",
+  "entities": [],
+  "contentHash": "7beb89a516caa88b"
+}

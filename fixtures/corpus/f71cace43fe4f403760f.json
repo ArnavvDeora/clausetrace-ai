@@ -1,0 +1,46 @@
+{
+  "title": "BBC Online outage on Saturday 19th July 2014",
+  "symptoms": "Users experienced loss of BBC iPlayer, BBC iPlayer Radio and other audio/video playback on bbc.co.uk, and the BBC homepage switched to a simplified emergency page. Many devices could not retrieve content and received error messages while the system attempted to re‑validate cached metadata.",
+  "rootCause": "A sudden surge in load at 9:30 am on 19 July overloaded the metadata database serving 58 application servers and 10 database servers, causing metadata request failures. At the same time a caching pool in front of most BBC Online products failed, cutting off access to the homepage and iPlayer services.",
+  "resolution": "Engineers first restored the failed caching pool and kept the emergency homepage active until the cache stabilized. They then performed extensive remedial work on the metadata service—including isolating the load source, rebooting components and applying fixes—through Saturday afternoon into the evening. The system was run in a degraded mode for the rest of the weekend and a full restoration was scheduled for Monday morning.",
+  "timeline": [
+    {
+      "ts": "2014-07-19T09:30:00Z",
+      "text": "Database load spikes, metadata requests start failing."
+    },
+    {
+      "ts": "2014-07-19T09:35:00Z",
+      "text": "Caching pool fails, BBC homepage and iPlayer become inaccessible; emergency page displayed."
+    },
+    {
+      "ts": "2014-07-19T10:00:00Z",
+      "text": "Team works to bring caching layer back online."
+    },
+    {
+      "ts": "2014-07-19T13:00:00Z",
+      "text": "Begin significant remedial work on metadata service; iPlayer largely unusable."
+    },
+    {
+      "ts": "2014-07-19T19:00:00Z",
+      "text": "Remedial work completed; services run in degraded mode, some iPlayer devices still down."
+    },
+    {
+      "ts": "2014-07-20T02:00:00Z",
+      "text": "Emergency homepage kept up while cache stabilizes."
+    },
+    {
+      "ts": "2014-07-21T08:00:00Z",
+      "text": "Full restoration of iPlayer and related services performed on Monday morning."
+    }
+  ],
+  "affectedServices": [
+    "BBC iPlayer",
+    "BBC iPlayer Radio",
+    "BBC homepage",
+    "Other BBC Online sites using programme metadata"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.bbc.co.uk/blogs/internet/entries/a37b0470-47d4-3991-82bb-a7d5b8803771",
+  "entities": [],
+  "contentHash": "3769428c495292ed"
+}

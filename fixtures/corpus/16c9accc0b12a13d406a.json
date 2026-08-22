@@ -1,0 +1,38 @@
+{
+  "title": "Postmortem for outage of us-east-1",
+  "symptoms": "At 20:13 UTC on 27 May 2014 the API tier and all customer VMs went down as every server in the us-east-1 zone rebooted. Engineers saw a massive spike in PXE/TFTP requests, many instances failing to obtain a DHCP lease, and the API remaining unavailable for over an hour. Most VMs returned within 20‑30 minutes, but a subset stayed offline for up to 149 minutes.",
+  "rootCause": "An operator mistyped the remote‑update command while upgrading new capacity, causing the tool to issue a reboot to every server in the us-east-1 availability zone. The tool lacked sufficient input validation, so the command was accepted without confirmation. The simultaneous reboot flooded the DHCP/TFTP boot service, and a known driver bug on legacy NICs caused occasional DHCP lease failures.",
+  "resolution": "The immediate fix was to lift throttling on the TFTP service to let nodes boot faster and to manually reboot the few machines that missed their DHCP lease. Control‑plane stateful components were recovered manually, bringing the API back online. Long‑term actions include tightening validation in the remote‑update tooling, adding safeguards against full‑zone reboots, and improving control‑plane recovery procedures.",
+  "timeline": [
+    {
+      "ts": "2014-05-27T20:13Z",
+      "text": "Operator command executed; all servers in us-east-1 began rebooting"
+    },
+    {
+      "ts": "2014-05-27T20:30Z",
+      "text": "PXE/TFTP request volume peaked, many VMs still offline"
+    },
+    {
+      "ts": "2014-05-27T21:30Z",
+      "text": "API service restored after manual recovery of stateful components"
+    },
+    {
+      "ts": "2014-05-27T22:00Z",
+      "text": "Remaining VMs with DHCP lease issue rebooted and returned"
+    },
+    {
+      "ts": "2014-05-27T23:00Z",
+      "text": "Post‑incident review and tooling fixes started"
+    }
+  ],
+  "affectedServices": [
+    "API",
+    "customer instances",
+    "control plane",
+    "DHCP/TFTP boot infrastructure"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20220406095752/https://www.joyent.com/blog/postmortem-for-outage-of-us-east-1-may-27-2014",
+  "entities": [],
+  "contentHash": "de87abdd16724a5a"
+}

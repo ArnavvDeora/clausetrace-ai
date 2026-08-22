@@ -1,0 +1,41 @@
+{
+  "title": "Incident Resolution: Do You Remember, the Twenty Fires of September?",
+  "symptoms": "Engineers saw Kafka auto‑balancer stalls causing partition imbalances, frequent manual restarts, EXT4 file‑system corruptions and crashes on retriever instances, missing Lambda deployment artifacts, ingestion pipeline back‑pressure that slowed data flow and crashed production Kafka metrics reporters, S3 access‑log spikes from large customer queries, Beagle processing lag and occasional crashes, data visibility delays of up to five minutes, and retriever scaling failures due to a mis‑named Kafka topic in the runbook.",
+  "rootCause": "A confluence of rapid data‑ingest growth and several underlying bugs: the Kafka cluster’s auto‑balancer got stuck; the Linux kernel version used had an EXT4 bug that corrupted storage on retrievers; Terraform unintentionally removed a Lambda artifact; the dogfood ingestion pipeline was under‑provisioned for sudden query spikes; AWS throttled Kafka broker network bandwidth, exposing a limitation in the Sarama consumer library where a single connection per leader caused buffer contention; and an incorrect topic name (\"honeycomb-prod.retriever_mutation\" instead of \"honeycomb-prod.retriever‑mutation\") in the scaling runbook triggered Beagle crashes.",
+  "resolution": "Teams manually reset the Kafka balancer, upgraded the Linux kernel to a version without the EXT4 issue, restored the missing Lambda artifact, expanded the dogfood ingestion capacity and added buffering, vertically scaled the Kafka brokers and migrated hot partitions to larger instances, tuned Sarama buffer settings to alleviate single‑connection bottlenecks, and corrected the runbook to reference the proper topic name, then re‑executed the retriever scale‑up successfully. Subsequent scaling of retrievers and Beagle proceeded without further incidents.",
+  "timeline": [
+    {
+      "ts": "2023-09-16",
+      "text": "Large customer query burst generated petabytes of S3 logs, overloading dogfood ingestion pipeline and causing Kafka metrics reporter crashes."
+    },
+    {
+      "ts": "2023-09-20",
+      "text": "Beagle processing delays observed; investigation revealed Sarama single‑connection contention on leader brokers."
+    },
+    {
+      "ts": "2023-09-24",
+      "text": "Kafka brokers hit AWS network throttling limits; vertical scaling and partition migration performed."
+    },
+    {
+      "ts": "2023-09-28",
+      "text": "Retriever scale‑up failed due to runbook typo using \"honeycomb-prod.retriever_mutation\"; corrected to \"honeycomb-prod.retriever‑mutation\" and retry succeeded."
+    }
+  ],
+  "affectedServices": [
+    "Kafka",
+    "Retriever",
+    "Beagle",
+    "Lambda",
+    "RDS",
+    "EKS"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.honeycomb.io/blog/incident-resolution-september-retrospective/",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "auto-balancer"
+    }
+  ],
+  "contentHash": "3f47d6419ad129f6"
+}

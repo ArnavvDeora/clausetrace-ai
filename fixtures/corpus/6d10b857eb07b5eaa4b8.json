@@ -1,0 +1,48 @@
+{
+  "title": "June 8 2021 Global Outage",
+  "symptoms": "Engineers observed a worldwide disruption with roughly 85% of the network returning errors after a customer applied a configuration change; alerts from Fastly monitoring triggered and most services were unavailable.",
+  "rootCause": "A software bug introduced in the May 12 deployment could be triggered by a specific customer configuration; the valid configuration change on June 8 activated the bug, causing the outage.",
+  "resolution": "The problematic configuration was disabled, allowing services to start recovering, and a permanent fix for the bug was built and rolled out beginning at 17:25, eventually restoring full network operation.",
+  "timeline": [
+    {
+      "ts": "09:47",
+      "text": "Initial onset of global disruption"
+    },
+    {
+      "ts": "09:48",
+      "text": "Global disruption identified by Fastly monitoring"
+    },
+    {
+      "ts": "09:58",
+      "text": "Status post published"
+    },
+    {
+      "ts": "10:27",
+      "text": "Fastly Engineering identified the customer configuration"
+    },
+    {
+      "ts": "10:36",
+      "text": "Impacted services began to recover"
+    },
+    {
+      "ts": "11:00",
+      "text": "Majority of services recovered"
+    },
+    {
+      "ts": "12:35",
+      "text": "Incident mitigated"
+    },
+    {
+      "ts": "12:44",
+      "text": "Status post resolved"
+    },
+    {
+      "ts": "17:25",
+      "text": "Bug fix deployment began"
+    }
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.fastly.com/blog/summary-of-june-8-outage",
+  "entities": [],
+  "contentHash": "6bf7a2b0bc6f02b7"
+}

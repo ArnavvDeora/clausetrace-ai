@@ -1,0 +1,79 @@
+{
+  "title": "Elastic Cloud Incident Report: February 4, 2019",
+  "symptoms": "Customers in AWS us-east-1 saw degraded or unavailable Elasticsearch clusters and Kibana dashboards, a surge of HTTP 5xx responses on the load balancer, high latency and frequent connection failures to ZooKeeper, loss of quorum in the ZooKeeper ensemble, and the Elastic Cloud Console timing out for all users. The proxy layer also became overloaded with reconnection traffic, extending the outage for some users until late afternoon.",
+  "rootCause": "During a routine ZooKeeper patch, entering the network namespace of the TLS‑proxy container triggered a runc kernel OOPS that caused CPU soft‑locks on two ZooKeeper hosts. The soft‑locks prevented the ensemble from maintaining quorum, leading to cascading failures in the coordination layer and its observer replica.",
+  "resolution": "Engineers rebooted the affected ZooKeeper hosts to clear the runc bug, rolled back the problematic ensemble members, performed sweeping restarts of internal services, reduced client load to re‑establish a stable quorum, and later scaled the proxy fleet once the ZooKeeper ensemble and observers were stable. The system was fully restored after the buggy hosts were replaced and the patch was re‑applied with the runc issue mitigated.",
+  "timeline": [
+    {
+      "ts": "2019-02-04 02:25-02:45",
+      "text": "Patched and replaced first two ZooKeeper ensemble members."
+    },
+    {
+      "ts": "2019-02-04 02:45",
+      "text": "Ensemble experienced high CPU, I/O, and memory load with many client connection failures."
+    },
+    {
+      "ts": "2019-02-04 02:50",
+      "text": "Leader election triggered; leader overwhelmed and shut down, causing loss of quorum and HTTP 5xx spikes."
+    },
+    {
+      "ts": "2019-02-04 02:55",
+      "text": "ZooKeeper latency rose, leading to more client reconnections and observer instability."
+    },
+    {
+      "ts": "2019-02-04 03:22",
+      "text": "Sweeping restart of internal services to alleviate connection problems."
+    },
+    {
+      "ts": "2019-02-04 04:07",
+      "text": "Roll‑forward began for the remaining ensemble member."
+    },
+    {
+      "ts": "2019-02-04 04:39",
+      "text": "Isolated ensemble by cutting client connections to stabilize hosts."
+    },
+    {
+      "ts": "2019-02-04 04:46",
+      "text": "Rollback of the remaining member started after host instability."
+    },
+    {
+      "ts": "2019-02-04 05:48",
+      "text": "runc bug caused CPU soft‑locks; hosts required reboot."
+    },
+    {
+      "ts": "2019-02-04 06:45",
+      "text": "Root cause identified: runc kernel OOPS in TLS‑proxy container namespace."
+    },
+    {
+      "ts": "2019-02-04 07:10",
+      "text": "Stable quorum re‑established after reducing client load and debugging actions."
+    },
+    {
+      "ts": "2019-02-04 07:17",
+      "text": "Customer control plane brought back online; traffic re‑introduced."
+    },
+    {
+      "ts": "2019-02-04 07:30",
+      "text": "Proxy layer overloaded by reconnection surge; observer layer instability persisted."
+    },
+    {
+      "ts": "2019-02-04 09:19",
+      "text": "Proxy fleet scaled up after ZooKeeper ensemble and observers stabilized."
+    }
+  ],
+  "affectedServices": [
+    "ZooKeeper",
+    "Proxy",
+    "Elastic Cloud Console",
+    "Allocator"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.elastic.co/blog/elastic-cloud-incident-report-feburary-4-2019",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "three-node"
+    }
+  ],
+  "contentHash": "6957c77fb48418eb"
+}

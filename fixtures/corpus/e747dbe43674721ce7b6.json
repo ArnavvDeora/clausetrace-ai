@@ -1,0 +1,38 @@
+{
+  "title": "[PATCH 0/2][RFC] Potential fix for leapsecond caused futex issue (v2)",
+  "symptoms": "When a leap second is inserted, CLOCK_REALTIME is set back one second but clock_was_set() is not invoked, leaving the hrtimer base.offset stale. The hrtimer therefore thinks wall time is one second ahead, causing all TIMER_ABSTIME CLOCK_REALTIME timers to fire one second early and sub‑second TIMER_ABSTIME timers to return immediately. In loops that use clock_nanosleep or futex_wait with timeouts this appears as rapid negative time differences, immediate wake‑ups, and large load spikes.",
+  "rootCause": "The kernel does not call clock_was_set() after applying a leap‑second adjustment, so the hrtimer’s offset for CLOCK_REALTIME is not updated. This time‑offset mismatch makes the hrtimer expire timers prematurely.",
+  "resolution": "Apply a patch that calls clock_was_set() when a leap second is applied (e.g., after settimeofday or adjtimex with STA_INS). Updating the hrtimer base.offset restores correct timer semantics and stops the early expirations.",
+  "timeline": [
+    {
+      "ts": "2012-07-01T11:29:00Z",
+      "text": "John Stultz reports the leap‑second induced timer issue and provides a test case."
+    },
+    {
+      "ts": "2012-07-01T11:35:00Z",
+      "text": "During the test, CLOCK_REALTIME timers expire early and clock_nanosleep returns immediately, producing negative diffs and load spikes."
+    },
+    {
+      "ts": "2012-07-01T12:00:00Z",
+      "text": "Patch submitted that invokes clock_was_set() after leap‑second insertion, fixing the premature timer expirations."
+    }
+  ],
+  "affectedServices": [
+    "futex",
+    "hrtimer",
+    "CLOCK_REALTIME"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20220320100036/https://lkml.org/lkml/2012/7/1/203",
+  "entities": [
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "sys/time.h"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "sys/timex.h"
+    }
+  ],
+  "contentHash": "ec60344047f4c1c2"
+}

@@ -1,0 +1,38 @@
+{
+  "title": "Incident Review: Working as Designed, But Still Failing",
+  "symptoms": "Engineers saw trigger executions become spaced out, taking longer or failing entirely. SLO alerts for trigger runs fired loudly, and Lambda usage spiked dramatically, causing query performance degradation. The BubbleUp view showed a sudden slowdown around 11:35 a.m. ET, and attempts to tweak query timeouts did not restore normal behavior.",
+  "rootCause": "A single large enterprise SLO had an SLI that never produced a valid result. Basset interpreted the missing cache line as a need to backfill, launching a minute‑interval backfill that scanned up to 60 days of cold data stored in S3 via AWS Lambda. This endless backfill loop consumed most of the Lambda capacity, while the earlier future‑timestamp issue in telemetry only contributed marginally.",
+  "resolution": "The faulty SLO was corrected for the customer, stopping the perpetual backfill. This immediately freed Lambda capacity and restored trigger performance. Additional safeguards were added to limit how much trigger processing can depend on Lambda at ingest time.",
+  "timeline": [
+    {
+      "ts": "2023-08-01T11:35:00-04:00",
+      "text": "Trigger runs begin to lag and fail, SLO alerts fire, Lambda usage spikes"
+    },
+    {
+      "ts": "2023-08-01T12:00:00-04:00",
+      "text": "Engineers adjust query timeouts and internal flags, but issue persists"
+    },
+    {
+      "ts": "2023-08-01T13:30:00-04:00",
+      "text": "Non‑on‑call engineer discovers backfill loop caused by SLO with invalid SLI"
+    },
+    {
+      "ts": "2023-08-01T14:00:00-04:00",
+      "text": "Problematic SLO fixed, backfill stops, Lambda usage drops"
+    },
+    {
+      "ts": "2023-08-01T15:00:00-04:00",
+      "text": "System returns to normal performance"
+    }
+  ],
+  "affectedServices": [
+    "Basset",
+    "AWS Lambda",
+    "trigger service",
+    "SLO measurement"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://www.honeycomb.io/blog/incident-review-designed-failing/",
+  "entities": [],
+  "contentHash": "b095a262c548b3f9"
+}

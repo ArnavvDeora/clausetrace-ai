@@ -1,0 +1,29 @@
+{
+  "title": "Instapaper Outage Cause & Recovery",
+  "symptoms": "During the incident engineers saw insert operations to the bookmarks table fail with a MySQL error, the API returned errors when saving new articles, and the Instapaper service became unavailable for users.",
+  "rootCause": "The primary MySQL RDS instance was created before April 2014 and used an ext3 filesystem that caps individual files at 2 TB. The bookmarks table grew beyond this limit, causing MySQL to reject further writes.",
+  "resolution": "The team performed a full logical dump of the 2.5 TB database onto a 5.5 TB RAID‑0 volume on an i2.8xlarge instance, then restored the dump into a new RDS instance that uses ext4 (no 2 TB limit). A limited‑access instance was brought online after about 31 hours, and the full service was restored on February 14.",
+  "timeline": [
+    {
+      "ts": "2023-02-09T12:30:00-08:00",
+      "text": "Bookmarks table exceeded 2 TB limit and inserts began failing."
+    },
+    {
+      "ts": "2023-02-10T19:30:00-08:00",
+      "text": "Limited‑access instance launched after ~31 hours of downtime."
+    },
+    {
+      "ts": "2023-02-14T00:00:00-08:00",
+      "text": "Full service restored after database dump and restore completed."
+    }
+  ],
+  "affectedServices": [
+    "Instapaper",
+    "bookmarks API",
+    "archive access"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20211124170124/https://medium.com/making-instapaper/instapaper-outage-cause-recovery-3c32a7e9cc5f",
+  "entities": [],
+  "contentHash": "85a43207019443bd"
+}

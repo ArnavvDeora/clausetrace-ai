@@ -1,0 +1,20 @@
+{
+  "title": "Parity Multisig Wallet Exploit (Parity 1.5)",
+  "symptoms": "During the incident three ICO multisig wallets (Edgeless Casino, Swarm City, æternity) suddenly lost 153,037 ETH. Engineers observed ownership of the wallets being transferred to an unknown address, followed by large withdraw transactions that emptied the contracts. Calls to the library’s changeOwner function appeared in the transaction logs, and the fallback function was being triggered with unexpected data.",
+  "rootCause": "The WalletLibrary contract exposed a public changeOwner function without an internal modifier. Because the Wallet contract delegated all logic to this library via delegatecall, any caller could invoke changeOwner through the wallet, overwrite the owner field in the wallet’s storage, and then withdraw all funds. The split‑library design combined with Solidity’s default‑public visibility created the attack surface.",
+  "resolution": "The Parity team issued a self‑destruct (kill) transaction against the vulnerable WalletLibrary contract, effectively disabling further delegatecalls. They then released a patched library that adds proper access control (internal modifiers) and migrated the affected wallets to use the new library, preventing further unauthorized ownership changes.",
+  "affectedServices": [
+    "Parity 1.5 client",
+    "WalletLibrary",
+    "Wallet"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20221226010429/https://hackingdistributed.com/2017/07/22/deep-dive-parity-bug/",
+  "entities": [
+    {
+      "type": "ERROR_CODE",
+      "canonicalValue": "E-MAIL"
+    }
+  ],
+  "contentHash": "83af8fdc84b74054"
+}

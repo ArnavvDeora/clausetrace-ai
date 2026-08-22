@@ -1,0 +1,61 @@
+{
+  "title": "How and why the leap second affected Cloudflare DNS",
+  "symptoms": "Intermittent DNS resolution failures for domains using CNAME records, causing a small fraction of DNS queries (~0.2%) and a tiny portion of HTTP requests (<1%) to return errors.",
+  "rootCause": "During the leap second, Go's time.Now() moved backwards, producing a negative RTT when subtracting the start timestamp. The code assumed time differences are never negative, so the negative RTT was smoothed into the upstream performance table and later fed to rand.Int63n, which panics on a negative argument, crashing RRDNS.",
+  "resolution": "The patch adds a guard that discards negative RTT values and resets the upstream performance state when the clock rewinds, preventing negative numbers from reaching the weighted selector. All RRDNS servers were restarted, and the fix was rolled out to all data centers.",
+  "timeline": [
+    {
+      "ts": "2017-01-01 00:00 UTC",
+      "text": "Impact starts"
+    },
+    {
+      "ts": "2017-01-01 00:10 UTC",
+      "text": "Escalated to engineers"
+    },
+    {
+      "ts": "2017-01-01 00:34 UTC",
+      "text": "Issue confirmed"
+    },
+    {
+      "ts": "2017-01-01 00:55 UTC",
+      "text": "Mitigation deployed to one canary node and confirmed"
+    },
+    {
+      "ts": "2017-01-01 01:03 UTC",
+      "text": "Mitigation deployed to canary data center and confirmed"
+    },
+    {
+      "ts": "2017-01-01 01:23 UTC",
+      "text": "Fix deployed in most impacted data center"
+    },
+    {
+      "ts": "2017-01-01 01:45 UTC",
+      "text": "Fix being deployed to major data centers"
+    },
+    {
+      "ts": "2017-01-01 01:48 UTC",
+      "text": "Fix being deployed everywhere"
+    },
+    {
+      "ts": "2017-01-01 02:50 UTC",
+      "text": "Fix rolled out to most of the affected data centers"
+    },
+    {
+      "ts": "2017-01-01 06:45 UTC",
+      "text": "Impact ends"
+    }
+  ],
+  "affectedServices": [
+    "RRDNS",
+    "Cloudflare DNS"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20211104160742/https://blog.cloudflare.com/how-and-why-the-leap-second-affected-cloudflare-dns/",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "origin-server"
+    }
+  ],
+  "contentHash": "dbf0bd9e0b2d882d"
+}

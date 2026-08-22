@@ -1,0 +1,41 @@
+{
+  "title": "The Day of the RDS Multi-AZ Failover - Razorpay Tech",
+  "symptoms": "High 5xx error rate, API unable to connect to its RDS MySQL instance, duplicate-key errors on all five read replicas, spike in master CPU usage, and a 5-second gap of missing transactional records.",
+  "rootCause": "An AWS‑initiated Multi-AZ failover replaced the primary instance, which broke replication on the read replicas and triggered a full snapshot from the new primary; the prolonged snapshot and replication interruption caused a brief loss of binary‑log data, leading to missing records.",
+  "resolution": "We waited for the full snapshot to complete, rebuilt the five replicas, redirected traffic back to them, and manually replayed the missing transactions from the binary logs to restore the lost data.",
+  "timeline": [
+    {
+      "ts": "2019-12-06T18:00:00Z",
+      "text": "Monitoring alert fires for a surge in 5xx errors as API loses connection to RDS."
+    },
+    {
+      "ts": "2019-12-06T18:01:50Z",
+      "text": "Primary RDS instance completes Multi-AZ failover (≈110 s) and becomes reachable again."
+    },
+    {
+      "ts": "2019-12-06T18:02:30Z",
+      "text": "All read replicas report duplicate-key errors and replication stops."
+    },
+    {
+      "ts": "2019-12-06T18:10:00Z",
+      "text": "Snapshot of the new primary starts; AWS support confirms it is a full snapshot due to failover."
+    },
+    {
+      "ts": "2019-12-06T23:00:00Z",
+      "text": "Full snapshot finishes after ~6 hours; replicas are recreated and traffic is shifted back."
+    },
+    {
+      "ts": "2019-12-07T09:00:00Z",
+      "text": "Binary‑log analysis reveals a 5‑second data loss; missing transactions are replayed and data corrected."
+    }
+  ],
+  "affectedServices": [
+    "API",
+    "RDS (MySQL)",
+    "Read Replicas"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20250207075402/https://razorpay.com/blog/day-of-rds-multi-az-failover/",
+  "entities": [],
+  "contentHash": "3f12ced5e7b95751"
+}

@@ -1,0 +1,36 @@
+{
+  "title": "The day we deleted our VM images",
+  "symptoms": "Build jobs on the GCE platform started failing, the CI system became unavailable for about 90 minutes, error messages indicated missing VM images, docker‑compose was not found inside the VMs, and support tickets spiked.",
+  "rootCause": "The automated cleanup service that removes unused VM images was re‑enabled with a hard‑coded limit of 100 image names. Because the query returned only the newest 100 images, the older stable images were not present in the list, so the service assumed they were obsolete and deleted them from Google Compute Engine, permanently removing the images used for builds.",
+  "resolution": "Travis CI switched to the newer development images, restoring the ability to run builds after roughly 90 minutes. Afterwards the team built a reproducible image provisioning pipeline, added frequent image updates, introduced multiple safety checks to block deletion of production images, automated testing of VM images, and disabled the automatic cleanup until a safer process is in place.",
+  "timeline": [
+    {
+      "ts": "2023-08-09T00:00:00Z",
+      "text": "Cleanup service re‑enabled after troubleshooting a race condition."
+    },
+    {
+      "ts": "2023-08-09T00:05:00Z",
+      "text": "Service queried 100 newest image names, omitted stable images."
+    },
+    {
+      "ts": "2023-08-09T00:10:00Z",
+      "text": "Stable VM images were deleted from GCE, causing builds to fail."
+    },
+    {
+      "ts": "2023-08-09T01:40:00Z",
+      "text": "Switched to development images, builds resumed."
+    },
+    {
+      "ts": "2023-08-09T02:30:00Z",
+      "text": "Backlog cleared and service returned to normal."
+    }
+  ],
+  "affectedServices": [
+    "Travis CI build platform",
+    "Google Compute Engine VM image service"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20221220114914/https://blog.travis-ci.com/2016-09-30-the-day-we-deleted-our-vm-images/",
+  "entities": [],
+  "contentHash": "85c7ab1c6387e894"
+}
