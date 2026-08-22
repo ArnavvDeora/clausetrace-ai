@@ -34,5 +34,11 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://github.blog/2022-03-23-an-update-on-recent-service-disruptions/",
-  "contentHash": "dd349e7a38332851"
+  "contentHash": "dd349e7a38332851",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "primary-replica"
+    }
+  ]
 }

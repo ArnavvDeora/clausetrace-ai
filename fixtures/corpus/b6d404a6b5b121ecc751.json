@@ -33,51 +33,6 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://aws.amazon.com/message/67457/",
-  "entities": [
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "single-digit"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "in-flight"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "read-only"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "hand-managed"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "end-point"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "end-points"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "web-browsers"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "non-browser"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "power-affected"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "time-sensitive"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "re-weighting"
-    }
-  ],
+  "entities": [],
   "contentHash": "00e4acbe44e77da1"
 }

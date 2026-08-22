@@ -32,22 +32,30 @@ let unchanged = 0;
 
 for (const doc of docs) {
   const { id, changed } = await upsertKnowledgeDoc(pool, doc);
-  if (!changed) {
-    unchanged += 1;
-    continue;
-  }
 
-  const chunks = [];
-  for (const chunk of chunkTexts(doc)) {
-    chunks.push({ ...chunk, embedding: await embedder.embed(chunk.text) });
-  }
-  await replaceChunks(pool, id, chunks);
+  // Identifiers come from the *article*, which is not part of the content hash — so
+  // an unchanged summary can still carry a changed identifier set, and skipping this
+  // meant a corrected extractor could never reach the database. Cheap: a delete and
+  // an insert of a handful of rows.
   await replaceDocEntities(
     pool,
     id,
     [doc.title, doc.symptoms, doc.rootCause, doc.resolution].join(' '),
     doc.entities ?? [],
   );
+
+  if (!changed) {
+    unchanged += 1;
+    continue;
+  }
+
+  // Embedding is the expensive half and does depend on the hashed text, so it stays
+  // behind the check.
+  const chunks = [];
+  for (const chunk of chunkTexts(doc)) {
+    chunks.push({ ...chunk, embedding: await embedder.embed(chunk.text) });
+  }
+  await replaceChunks(pool, id, chunks);
   embedded += 1;
 }
 

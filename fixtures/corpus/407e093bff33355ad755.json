@@ -5,5 +5,11 @@
   "resolution": "Engineers halted new build submissions, disabled automatic re‑enqueueing, and terminated many builder instances to reduce load. They identified and stopped the worst offending queries, purged the stuck build queue, and promoted a secondary database (though the primary still needed scaling). Finally they upgraded the database hardware and applied live patches to improve query plans, restoring normal dequeue rates and service availability.",
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://circleci.statuspage.io/incidents/hr0mm9xmm3x6",
-  "contentHash": "e6b9827bb9120cbb"
+  "contentHash": "e6b9827bb9120cbb",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "in-app"
+    }
+  ]
 }

@@ -30,19 +30,25 @@ Each person, once:
 Whoever finishes first commits the new `fixtures/corpus/*.json` files. Already-mined
 URLs are skipped, so overlapping runs waste a little quota but break nothing.
 
-**Then the re-mine, which matters more than the remaining 52 documents.** The 108
-documents mined before the extraction fix carry 0.17 identifiers each; the ones after
-carry 1.7. Until they are re-mined, the entity arm of retrieval scores zero and a third
-of the retrieval design is unmeasurable:
+**You do not need a re-mine for the identifiers.** That was the earlier advice and it
+was wrong. Identifiers are produced by the regex extractor from the article, not by the
+model — the only thing `pnpm mine --force` spends quota on is regenerating summaries
+that are already fine. This costs nothing and takes two minutes:
 
 ```bash
-pnpm mine --force        # re-mines everything, quota-bound, resumable
-pnpm seed:corpus         # index whatever arrived
-pnpm eval:retrieval      # the entity row should stop being 0.000
+pnpm backfill:identifiers --all   # re-reads every article, no LLM
+pnpm seed:corpus
+pnpm eval:retrieval
 ```
 
-**Done when:** `ls fixtures/corpus/*.json | wc -l` is 182, and `pnpm eval:retrieval`
-shows a non-zero `entity only` row.
+It has already been run. The result is in [results.md](results.md) and it is not the
+one anybody expected: only 32 of 130 mined post-mortems contain a single matchable
+identifier, because published post-mortems are written for outsiders and say "elevated
+error rates in our storage layer" rather than "ERR_5011 in payment-svc". More mining
+will not change that.
+
+**Done when:** `ls fixtures/corpus/*.json | wc -l` is 182. Do not expect the
+`entity only` row to move; see above for why, and what would actually test that arm.
 
 ### 0b. Start annotating
 

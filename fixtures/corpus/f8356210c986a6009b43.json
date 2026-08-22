@@ -39,5 +39,15 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://slack.engineering/slacks-incident-on-2-22-22/",
-  "contentHash": "2f58dc8a050fcf7e"
+  "contentHash": "2f58dc8a050fcf7e",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "sharded-by-user"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "membership-sharded-by-user"
+    }
+  ]
 }

@@ -32,15 +32,6 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://signalvnoise.com/posts/3729-basecamp-network-attack-postmortem",
-  "entities": [
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "best-selling"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "race-car"
-    }
-  ],
+  "entities": [],
   "contentHash": "a0507ae7a37aee50"
 }

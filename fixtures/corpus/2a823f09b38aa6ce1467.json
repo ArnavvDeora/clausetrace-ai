@@ -44,5 +44,11 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://aws.amazon.com/message/65648/",
-  "contentHash": "303596b772be0c54"
+  "contentHash": "303596b772be0c54",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "node-to-node"
+    }
+  ]
 }

@@ -37,5 +37,11 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://building.buildkite.com/outage-post-mortem-for-august-23rd-82b619a3679b",
-  "contentHash": "762184af977dc7f9"
+  "contentHash": "762184af977dc7f9",
+  "entities": [
+    {
+      "type": "ERROR_CODE",
+      "canonicalValue": "HTTP-500"
+    }
+  ]
 }

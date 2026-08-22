@@ -80,5 +80,11 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://circleci.com/blog/jan-4-2023-incident-report/",
-  "contentHash": "b71ef93a4812110a"
+  "contentHash": "b71ef93a4812110a",
+  "entities": [
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "private/tmp/.svx856.log"
+    }
+  ]
 }

@@ -53,31 +53,6 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://blog.cloudflare.com/cloudflare-incident-on-january-24th-2023/",
-  "entities": [
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "a1234-4acc-a623-7e775e579c87"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "hashed-value"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "a123-4747-818a-cd7c20c83d15"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "re-registration"
-    },
-    {
-      "type": "SERVICE_NAME",
-      "canonicalValue": "re-auth"
-    },
-    {
-      "type": "FILE_PATH",
-      "canonicalValue": "requests/second.What"
-    }
-  ],
+  "entities": [],
   "contentHash": "fe8f17fa830fef5f"
 }

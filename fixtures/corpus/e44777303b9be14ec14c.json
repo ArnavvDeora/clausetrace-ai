@@ -35,5 +35,11 @@
   ],
   "source": "MINED_PUBLIC",
   "sourceUrl": "https://lists.ubuntu.com/archives/xubuntu-users/2025-November/012210.html",
-  "contentHash": "615d337ae32b778b"
+  "contentHash": "615d337ae32b778b",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "xubuntu-users"
+    }
+  ]
 }

@@ -16,6 +16,7 @@
     "models": "node scripts/fetch-model.mjs",
     "sources": "node scripts/collect-sources.mjs",
     "mine": "node --env-file-if-exists=.env scripts/mine-corpus.mjs",
+    "backfill:identifiers": "node scripts/backfill-identifiers.mjs",
     "seed:corpus": "node --env-file-if-exists=.env scripts/seed-corpus.mjs",
     "draft": "node --env-file-if-exists=.env scripts/draft-segments.mjs",
     "annotate": "node scripts/annotate.mjs",
