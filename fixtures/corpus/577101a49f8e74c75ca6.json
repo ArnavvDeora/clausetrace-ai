@@ -1,0 +1,49 @@
+{
+  "title": "Outage Post-Mortem – April 13, 2013 | PagerDuty",
+  "symptoms": "Engineers saw rising latency and error rates on notification dispatch, 500 responses from API endpoints, loss of quorum in the notification dispatch system, and a complete halt of notification delivery between 8:35 am and 8:53 am Pacific time while the events API still accepted events.",
+  "rootCause": "A degradation at the Northern California peering point that connects two AWS regions caused both AWS‑hosted datacenters to lose network connectivity simultaneously. A misconfiguration in the coordinator service then prevented the system from re‑establishing quorum quickly.",
+  "resolution": "When the peering point recovered, network latency dropped, allowing the notification dispatch system to regain quorum and process the backlog. The coordinator misconfiguration was corrected and the failed coordinator processes were manually restarted; subsequent improvements added automated process watchers, richer logging, and connectivity dashboards to speed future recovery.",
+  "timeline": [
+    {
+      "ts": "7:57 am PT",
+      "text": "AWS reported connectivity issues starting at the Northern California peering point."
+    },
+    {
+      "ts": "8:11 am PT",
+      "text": "On‑call engineer paged about a failing node in the notification dispatch system."
+    },
+    {
+      "ts": "8:13 am PT",
+      "text": "Attempted to revive the failed node without success."
+    },
+    {
+      "ts": "8:18 am PT",
+      "text": "Monitoring detected multi‑provider failure; notifications still flowing but with higher latency and errors."
+    },
+    {
+      "ts": "8:31 am PT",
+      "text": "Sev‑2 declared; additional engineers paged."
+    },
+    {
+      "ts": "8:35 am PT",
+      "text": "Quorum lost due to high latency; Sev‑1 declared and notification dispatch stopped."
+    },
+    {
+      "ts": "8:53 am PT",
+      "text": "Quorum re‑established; queued notifications began processing."
+    },
+    {
+      "ts": "9:23 am PT",
+      "text": "AWS confirmed the peering point issue had ended."
+    }
+  ],
+  "affectedServices": [
+    "notification dispatch system",
+    "events API",
+    "coordinator service"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20211019062735/https://www.pagerduty.com/blog/outage-post-mortem-april-13-2013/",
+  "entities": [],
+  "contentHash": "295144d6e375a7c0"
+}

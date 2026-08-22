@@ -59,11 +59,25 @@ describe('PostmortemDialog', () => {
     expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
   });
 
-  it('closes on the close button', async () => {
+  it('closes the dialog element rather than just unmounting it', async () => {
+    // A <dialog> restores focus to whatever opened it — but only when the browser
+    // runs its close steps. Unmounting the element skips them, and a keyboard user
+    // is left on <body>, tabbing from the top of the page.
+    const closed = vi.fn();
+    HTMLDialogElement.prototype.close = closed;
+
+    render(<PostmortemDialog postmortem={doc} onClose={() => undefined} />);
+    await userEvent.click(screen.getByRole('button', { name: /close/i }));
+
+    expect(closed).toHaveBeenCalled();
+  });
+
+  it('tells the parent once the dialog has actually closed', () => {
     const onClose = vi.fn();
     render(<PostmortemDialog postmortem={doc} onClose={onClose} />);
 
-    await userEvent.click(screen.getByRole('button', { name: /close/i }));
+    // The native close event, which fires for the button and for Escape alike.
+    screen.getByRole('dialog').dispatchEvent(new Event('close'));
 
     expect(onClose).toHaveBeenCalled();
   });

@@ -1,0 +1,39 @@
+{
+  "title": "A Byzantine failure in the real world",
+  "symptoms": "Engineers saw the Cloudflare API success rate drop to about 75% and the dashboard become up to 80 times slower. Alerts fired indicating a network switch was unreachable. etcd stopped accepting writes and entered a read‑only state, causing leader election storms. Several control‑plane microservices reported timeouts and degraded performance.",
+  "rootCause": "A single network switch entered a partial‑failure mode where control‑plane protocols (LACP, BGP) stayed up but the data plane dropped packets. This created asymmetric connectivity between etcd nodes, producing a Byzantine fault: node 1 could talk to node 2 but not to the leader (node 3), while node 2 could still reach node 3. The conflicting views caused continuous RAFT leader elections, leaving etcd read‑only and triggering an automatic promotion of a database replica. A bug in the cluster‑management code then forced a full rebuild of all replicas, extending the outage.",
+  "resolution": "The switch automatically recovered, restoring full bidirectional traffic. Once connectivity was symmetric, etcd elected a stable leader and resumed writes. The promoted database primary was accepted, and operators rebuilt the replicas as required by the management bug, returning the API and dashboard to normal operation.",
+  "timeline": [
+    {
+      "ts": "2020-11-02 14:43 UTC",
+      "text": "A network switch began misbehaving; it remained reachable for LACP/BGP but stopped forwarding many packets, generating alerts about unreachable switch."
+    },
+    {
+      "ts": "2020-11-02 14:44 UTC",
+      "text": "etcd cluster experienced errors as node 1 lost connectivity to the leader (node 3) while still talking to node 2, creating a Byzantine split‑brain and repeated RAFT elections, making etcd read‑only."
+    },
+    {
+      "ts": "2020-11-02 14:45 UTC",
+      "text": "The read‑only etcd caused the database cluster manager to auto‑promote a synchronous replica to primary; a defect then required rebuilding all replicas, further degrading services."
+    },
+    {
+      "ts": "2020-11-02 14:49 UTC",
+      "text": "The faulty switch recovered automatically, restoring full network paths; etcd elected a stable leader and writes resumed."
+    },
+    {
+      "ts": "2020-11-02 15:00 UTC",
+      "text": "Operators rebuilt the database replicas per the management bug, and the API/dashboard performance returned to normal."
+    }
+  ],
+  "affectedServices": [
+    "API",
+    "Dashboard",
+    "etcd",
+    "Database primary/replica clusters",
+    "Control‑plane microservices"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20211015231917/https://blog.cloudflare.com/a-byzantine-failure-in-the-real-world/",
+  "entities": [],
+  "contentHash": "a31788587e0722d8"
+}

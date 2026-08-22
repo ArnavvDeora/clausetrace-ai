@@ -1,0 +1,81 @@
+{
+  "title": "MongoHQ security incident response",
+  "symptoms": "Engineers observed an IAM key disappear, the CircleCI website become unavailable, builds stop running, GitHub hooks get disabled, and traffic get redirected to the status page. Logs also showed unauthorized access to the MongoHQ database from a malicious IP.",
+  "rootCause": "A breach of the MongoHQ database service allowed attackers to read CircleCI’s stored SSH keys, API tokens and other credentials.",
+  "resolution": "CircleCI took the website offline, redirected users to the status page, halted all builds, revoked and rotated every SSH key and API token, cleared caches, and coordinated with GitHub, Heroku and Amazon to invalidate compromised credentials.",
+  "timeline": [
+    {
+      "ts": "2022-10-28T15:46:00-07:00",
+      "text": "Detected deletion of an IAM key and began searching for compromise."
+    },
+    {
+      "ts": "2022-10-29T14:07:00-07:00",
+      "text": "MongoHQ announced it had been compromised."
+    },
+    {
+      "ts": "2022-10-29T17:03:00-07:00",
+      "text": "Learned that the CircleCI database was accessed by a malicious IP on Oct 27."
+    },
+    {
+      "ts": "2022-10-29T19:13:00-07:00",
+      "text": "Shut down the CircleCI website, redirected to https://circleci.statuspage.io/, stopped all builds and disabled scheduled builds and GitHub hooks."
+    },
+    {
+      "ts": "2022-10-29T19:30:00-07:00",
+      "text": "Completed shutdown actions and posted an update to the status page."
+    },
+    {
+      "ts": "2022-10-29T19:20:00-07:00",
+      "text": "Contacted GitHub security to revoke relevant OAuth tokens and SSH keys."
+    },
+    {
+      "ts": "2022-10-29T21:35:00-07:00",
+      "text": "GitHub revoked all CircleCI OAuth tokens."
+    },
+    {
+      "ts": "2022-10-29T23:28:00-07:00",
+      "text": "All known SSH deploy keys were revoked."
+    },
+    {
+      "ts": "2022-10-29T23:43:00-07:00",
+      "text": "Remaining SSH user keys were revoked."
+    },
+    {
+      "ts": "2022-10-29T21:05:00-07:00",
+      "text": "Sent Heroku a list of potentially affected API tokens."
+    },
+    {
+      "ts": "2022-10-29T21:32:00-07:00",
+      "text": "Heroku revoked all listed tokens."
+    },
+    {
+      "ts": "2022-10-29T21:37:00-07:00",
+      "text": "Contacted Amazon with a list of potentially affected IAM keys for revocation."
+    },
+    {
+      "ts": "2022-10-30T01:25:00-07:00",
+      "text": "Confirmed that all Heroku SSH keys had been revoked."
+    },
+    {
+      "ts": "2022-10-30T23:44:00-07:00",
+      "text": "Deleted all caches and cycled all keys."
+    },
+    {
+      "ts": "2022-10-31T02:49:00-07:00",
+      "text": "Sent notifications to CircleCI users who may have stored SSH keys, providing the keys and remediation steps."
+    }
+  ],
+  "affectedServices": [
+    "CircleCI website",
+    "CircleCI builds",
+    "GitHub OAuth tokens",
+    "GitHub SSH deploy keys",
+    "Heroku API tokens",
+    "Amazon IAM keys",
+    "MongoHQ database"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20180121023549/http://circleci.com/blog/mongohq-security-incident-response/",
+  "entities": [],
+  "contentHash": "2dc1cc324d580c9d"
+}

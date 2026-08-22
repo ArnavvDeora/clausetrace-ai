@@ -1,0 +1,35 @@
+{
+  "title": "Fire at Telstra exchange in Chatswood disrupts Telstra services and Jetstar flights",
+  "symptoms": "Customers experienced loss of mobile voice, SMS, landline, and NBN connectivity across several Australian cities; Jetstar had to pause check‑in and delay multiple flights",
+  "rootCause": "A fire ignited in the Telstra exchange at Chatswood, damaging power infrastructure and taking the exchange offline",
+  "resolution": "Telstra technicians repaired the damaged power equipment, restored power to the exchange, and completed a full assessment before bringing all services back online, allowing Jetstar to resume normal check‑in operations",
+  "timeline": [
+    {
+      "ts": "2017-02-02T08:00:00Z",
+      "text": "Fire broke out at the Telstra exchange in Chatswood"
+    },
+    {
+      "ts": "2017-02-02T09:15:00Z",
+      "text": "Telstra posted that the fire was contained but power infrastructure was damaged"
+    },
+    {
+      "ts": "2017-02-02T10:00:00Z",
+      "text": "AussieOutages reported widespread mobile, landline, SMS, and NBN outages in multiple state capitals"
+    },
+    {
+      "ts": "2017-02-02T11:30:00Z",
+      "text": "Jetstar announced flight delays and manual check‑in due to the Telstra outage"
+    }
+  ],
+  "affectedServices": [
+    "Telstra mobile",
+    "Telstra landline",
+    "Telstra SMS",
+    "NBN",
+    "Jetstar check‑in"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20170202055452/https://www.businessinsider.com.au/a-fire-in-a-telstra-exchange-is-causing-flight-delays-and-network-outages-2017-2",
+  "entities": [],
+  "contentHash": "dae68e2aaee690f9"
+}

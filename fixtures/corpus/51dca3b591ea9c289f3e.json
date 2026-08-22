@@ -1,0 +1,38 @@
+{
+  "title": "Security Incident Disclosure",
+  "symptoms": "Engineers observed that a personal access token with elevated scopes was exposed in the Homebrew Jenkins environment, indicating that push rights to Homebrew/brew and Homebrew/homebrew-core could be misused.",
+  "rootCause": "Jenkins stored a personal access token with write permissions in a location that became publicly visible, allowing the token to be leaked.",
+  "resolution": "The exposed token was revoked and regenerated, Jenkins was cleaned to hide future tokens, branch protection and required review rules were applied to the affected repositories, organization‑wide 2FA and third‑party app restrictions were enforced, and maintainers were instructed to audit and remove unused tokens and disable SMS fallback for 2FA.",
+  "timeline": [
+    {
+      "ts": "2018-07-31T00:00:00Z",
+      "text": "Security researcher discovered the leaked token in Jenkins and reported it via HackerOne."
+    },
+    {
+      "ts": "2018-07-31T04:00:00Z",
+      "text": "Homebrew team revoked the token, generated a new one, and sanitized Jenkins configuration."
+    },
+    {
+      "ts": "2018-07-31T06:00:00Z",
+      "text": "Branch protection and required review rules were added to Homebrew/brew and Homebrew/homebrew-core."
+    },
+    {
+      "ts": "2018-07-31T08:00:00Z",
+      "text": "2FA and third‑party application restrictions were enabled organization‑wide; maintainers were asked to prune tokens and disable SMS fallback."
+    }
+  ],
+  "affectedServices": [
+    "GitHub repositories Homebrew/brew",
+    "GitHub repositories Homebrew/homebrew-core",
+    "Homebrew organization repositories"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20210813020247/https://brew.sh/2018/08/05/security-incident-disclosure/",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "homebrew-core"
+    }
+  ],
+  "contentHash": "f52793e41ebd4cae"
+}

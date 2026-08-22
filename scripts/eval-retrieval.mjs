@@ -47,39 +47,64 @@ const CONFIGURATIONS = [
 
 const pool = createPool();
 const embedder = await loadEmbedder();
-const K = 5;
+/**
+ * Recall@5 saturates on this benchmark — three of four configurations score 1.000 —
+ * so it is reported across several k. A metric that cannot separate the arms is not
+ * evidence that they are equal; it is evidence the cut-off is too generous.
+ */
+const KS = [1, 3, 5];
+const K = Math.max(...KS);
 
 console.log(`\nRetrieval ablation — ${split} split, ${queries.length} queries\n`);
 console.log(
   'configuration'.padEnd(16),
-  `Recall@${K}`.padStart(10),
+  ...KS.map((k) => `R@${k}`.padStart(7)),
   'MRR'.padStart(8),
   'p95 ms'.padStart(8),
+  '  arm p95 e/l/s',
 );
+
+/** Nearest-rank, as everywhere else in this repo. */
+const percentile = (values, p) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.ceil((p / 100) * sorted.length) - 1)] ?? 0;
+};
 
 for (const [name, config] of CONFIGURATIONS) {
   const results = [];
   const latencies = [];
+  const arms = { entity: [], lexical: [], semantic: [] };
 
   for (const query of queries) {
     const started = Date.now();
     const matches = await search(
-      { pool, embedder, config },
+      {
+        pool,
+        embedder,
+        config,
+        // Attributes the stage total across the three arms, which one number for the
+        // whole stage cannot do.
+        onArmTimings: (t) => {
+          arms.entity.push(t.entity);
+          arms.lexical.push(t.lexical);
+          arms.semantic.push(t.semantic);
+        },
+      },
       { situationText: query.situationText, entities: query.entities, limit: K },
     );
     latencies.push(Date.now() - started);
     results.push({ ranked: matches.map((m) => m.sourceUrl ?? ''), relevant: query.relevant });
   }
 
+  const recalls = KS.map((k) => summariseRetrieval(results, k).recallAtK);
   const summary = summariseRetrieval(results, K);
-  const sorted = latencies.sort((a, b) => a - b);
-  const p95 = sorted[Math.min(sorted.length - 1, Math.ceil(0.95 * sorted.length) - 1)];
 
   console.log(
     name.padEnd(16),
-    summary.recallAtK.toFixed(3).padStart(10),
+    ...recalls.map((r) => r.toFixed(3).padStart(7)),
     summary.mrr.toFixed(3).padStart(8),
-    String(p95).padStart(8),
+    String(percentile(latencies, 95)).padStart(8),
+    `  ${percentile(arms.entity, 95)}/${percentile(arms.lexical, 95)}/${percentile(arms.semantic, 95)}`,
   );
 }
 

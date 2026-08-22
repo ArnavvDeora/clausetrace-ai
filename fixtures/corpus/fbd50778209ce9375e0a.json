@@ -1,0 +1,28 @@
+{
+  "title": "We deleted the production database by accident 💥",
+  "symptoms": "The production PostgreSQL database was suddenly empty, causing all scoreboards and related data to disappear. Users saw errors and missing scores, and the site was switched to maintenance mode while engineers investigated the loss of data created between 15:47 CET and 23:21 CET on 17 Oct 2020.",
+  "rootCause": "A developer‑only function named database_model_create, which drops all tables and recreates them, was executed against the production database. Although the code hard‑codes host='localhost', it used the production credentials from config.DevelopmentConfig, so the function connected to the live DigitalOcean Managed Database and wiped it.",
+  "resolution": "The team placed the website in maintenance mode, retrieved the most recent daily backup from DigitalOcean, restored the database, and brought the service back online about 30 minutes after the incident. The restoration recovered most data, but the scoreboard entries created during the 7‑hour window were permanently lost.",
+  "timeline": [
+    {
+      "ts": "2020-10-17T22:45:00+01:00",
+      "text": "database_model_create executed and production database tables were dropped"
+    },
+    {
+      "ts": "2020-10-17T22:45:00+01:00",
+      "text": "Site switched to maintenance mode as engineers discovered the data loss"
+    },
+    {
+      "ts": "2020-10-17T23:15:00+01:00",
+      "text": "Restored the latest backup from DigitalOcean and brought the site back online"
+    }
+  ],
+  "affectedServices": [
+    "DigitalOcean Managed Database",
+    "keepthescore.co web application"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20201101133510/https://keepthescore.co/blog/posts/deleting_the_production_database/",
+  "entities": [],
+  "contentHash": "3a41749aa7ad43ea"
+}

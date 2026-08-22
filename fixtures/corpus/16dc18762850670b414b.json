@@ -1,0 +1,37 @@
+{
+  "title": "Cloudflare outage on July 17, 2020",
+  "symptoms": "Engineers saw roughly a 50% drop in traffic across the network, CPU usage spiking to overload on the Atlanta router, and a loss of backbone connectivity for many data‑center locations (e.g., San Jose, Dallas, Seattle, London, São Paulo). Logs and metrics from a core data‑center were intermittently dropped, while the edge network remained partially functional.",
+  "rootCause": "A BGP policy change on the Atlanta router removed the prefix‑list condition in term 6‑SITE‑LOCAL, causing the router to advertise all routes with a local‑preference of 200. This made Atlanta attract traffic from the entire backbone, overwhelming the router and propagating the overload to other sites.",
+  "resolution": "The Atlanta router was disabled and the erroneous BGP configuration was rolled back, restoring normal traffic flow. Subsequent mitigations included adding a maximum‑prefix limit on backbone BGP sessions and adjusting the local‑preference for local server routes to prevent a single site from hijacking traffic. These changes were deployed shortly after the incident.",
+  "timeline": [
+    {
+      "ts": "20:25",
+      "text": "Backbone link between EWR and ORD failed; congestion appeared between ATL and IAD"
+    },
+    {
+      "ts": "21:12",
+      "text": "Configuration change in ATL caused the router to attract traffic from the entire backbone"
+    },
+    {
+      "ts": "21:39",
+      "text": "Atlanta router was taken offline, traffic normalized and service began to recover"
+    },
+    {
+      "ts": "21:47",
+      "text": "Atlanta removed from backbone, most services restored"
+    },
+    {
+      "ts": "22:10",
+      "text": "Core data‑center congestion resolved, logs and metrics fully recovered"
+    }
+  ],
+  "affectedServices": [
+    "backbone",
+    "edge network",
+    "log processing"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20211016040522/https://blog.cloudflare.com/cloudflare-outage-on-july-17-2020/",
+  "entities": [],
+  "contentHash": "99d978833d6495fc"
+}

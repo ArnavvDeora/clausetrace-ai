@@ -1,0 +1,29 @@
+{
+  "title": "Today's Outage Post Mortem",
+  "symptoms": "Users saw DNS errors when accessing CloudFlare.com or any site on CloudFlare's network, ping and traceroute returned \"No Route to Host\", and all CloudFlare services including DNS and web proxy were unreachable.",
+  "rootCause": "A Juniper Flowspec rule was added to drop packets with a length between 99971 and 99985 bytes based on a DDoS profiler signature. The rule caused edge routers to exhaust RAM and crash, leading to BGP route withdrawals across all 23 data centers.",
+  "resolution": "The offending Flowspec rule was removed and the crashed routers were hard‑rebooted in each data center. After the routers came back online, services were gradually restored and fully back by 10:49 UTC; residual DNS cache issues were cleared by customers.",
+  "timeline": [
+    {
+      "ts": "2023-??-??T09:47:00Z",
+      "text": "Edge routers began crashing after receiving the bad Flowspec rule, causing network‑wide outage."
+    },
+    {
+      "ts": "2023-??-??T10:17:00Z",
+      "text": "Ops team removed the problematic rule and initiated hard reboots of unresponsive routers."
+    },
+    {
+      "ts": "2023-??-??T10:49:00Z",
+      "text": "All CloudFlare services were restored."
+    }
+  ],
+  "affectedServices": [
+    "DNS",
+    "Web Proxy",
+    "All CloudFlare services"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20211006135542/https://blog.cloudflare.com/todays-outage-post-mortem-82515/",
+  "entities": [],
+  "contentHash": "c55c2578937b6970"
+}

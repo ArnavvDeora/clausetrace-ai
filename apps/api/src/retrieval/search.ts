@@ -1,7 +1,8 @@
 import type { Pool } from 'pg';
 import { entityArm, lexicalArm, semanticArm } from './arms.js';
 import { fuse, type Ranking } from './rrf.js';
-import type { ArmName, QueryEntity } from './types.js';
+import { timeArms, type ArmTimings } from './timing.js';
+import type { ArmName, QueryEntity, RankedDoc } from './types.js';
 
 export interface RetrievalConfig {
   entity: boolean;
@@ -32,6 +33,11 @@ export interface SearchDeps {
   pool: Pool;
   embedder: { embed(text: string): Promise<Float32Array> };
   config?: RetrievalConfig;
+  /**
+   * Called with how long each arm took. The stage-level p95 says retrieval is over
+   * its budget; this says which arm to look at.
+   */
+  onArmTimings?: (timings: ArmTimings & { totalMs: number }) => void;
 }
 
 /** Each arm returns more candidates than the caller wants, so fusion has something to reorder. */
@@ -64,15 +70,23 @@ export async function search(deps: SearchDeps, req: SearchRequest): Promise<Matc
     [req.situationText, ...req.entities.map((e) => e.canonicalValue)].join(' '),
   );
 
-  const [entity, lexical, semantic] = await Promise.all([
-    config.entity ? entityArm(deps.pool, req.entities, CANDIDATES_PER_ARM) : Promise.resolve([]),
-    config.lexical ? lexicalArm(deps.pool, lexicalText, CANDIDATES_PER_ARM) : Promise.resolve([]),
-    config.semantic
-      ? deps.embedder
-          .embed(req.situationText)
-          .then((v) => semanticArm(deps.pool, v, CANDIDATES_PER_ARM))
-      : Promise.resolve([]),
-  ]);
+  const timed = await timeArms<RankedDoc[]>({
+    entity: () =>
+      config.entity ? entityArm(deps.pool, req.entities, CANDIDATES_PER_ARM) : Promise.resolve([]),
+    lexical: () =>
+      config.lexical ? lexicalArm(deps.pool, lexicalText, CANDIDATES_PER_ARM) : Promise.resolve([]),
+    // The embed is inside the semantic arm's timing on purpose: it is work that arm
+    // requires, and attributing it elsewhere would flatter the number.
+    semantic: () =>
+      config.semantic
+        ? deps.embedder
+            .embed(req.situationText)
+            .then((v) => semanticArm(deps.pool, v, CANDIDATES_PER_ARM))
+        : Promise.resolve([]),
+  });
+
+  deps.onArmTimings?.({ ...timed.timings, totalMs: timed.totalMs });
+  const { entity, lexical, semantic } = timed.results;
 
   const rankings: Ranking[] = [];
   if (config.entity) rankings.push({ arm: 'entity', docs: entity });

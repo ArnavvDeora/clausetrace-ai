@@ -76,3 +76,10 @@ describe('StatusPill — the degrade level', () => {
     expect(screen.getByTestId('status-pill')).toHaveAttribute('title', 'ner: DEGRADED (level 3)');
   });
 });
+
+describe('StatusPill — announced', () => {
+  it('is a status, so losing the connection is spoken without being asked', () => {
+    render(<StatusPill connection="offline" health={null} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Offline');
+  });
+});

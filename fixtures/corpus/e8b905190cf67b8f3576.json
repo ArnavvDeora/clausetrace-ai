@@ -1,0 +1,41 @@
+{
+  "title": "Outage Post-Mortem: August 25th, 2014",
+  "symptoms": "All Stack Exchange sites and Careers returned connection failures (timeouts/502 errors) because HAProxy could not complete TCP handshakes with the IIS web servers.",
+  "rootCause": "A bad iptables rule was added to the HAProxy load balancers while trying to allow direct access to internal API endpoints. A misleading comment caused the rule to block the SYN/ACK packets from the IIS servers, breaking HAProxy‑to‑IIS communication.",
+  "resolution": "The rule was reverted in Git (commit b55e654d9f), the revert was pushed, and Puppet applied the updated iptables configuration to the inactive and then the active load balancer, restoring normal traffic.",
+  "timeline": [
+    {
+      "ts": "2014-08-25 19:01",
+      "text": "Change pushed to Git (da2d38d6a1)"
+    },
+    {
+      "ts": "2014-08-25 19:26",
+      "text": "Puppet run on primary HAProxy load balancer applied bad iptables change; outage began"
+    },
+    {
+      "ts": "2014-08-25 19:27",
+      "text": "On‑call pager rang; staff observed site failures"
+    },
+    {
+      "ts": "2014-08-25 19:27",
+      "text": "Revert commit pushed to Git (b55e654d9f)"
+    },
+    {
+      "ts": "2014-08-25 19:30",
+      "text": "Puppet updated secondary load balancer with revert"
+    },
+    {
+      "ts": "2014-08-25 19:32",
+      "text": "Puppet updated primary load balancer; outage resolved"
+    }
+  ],
+  "affectedServices": [
+    "Stack Exchange sites",
+    "Stack Exchange Careers",
+    "IIS web servers"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20201020103424/https://stackstatus.net/post/96025967369/outage-post-mortem-august-25th-2014",
+  "entities": [],
+  "contentHash": "5e715ab4217eb8df"
+}

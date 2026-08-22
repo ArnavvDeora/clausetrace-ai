@@ -25,8 +25,8 @@ plus 1 ms of extraction is not close to two seconds — but §2.4's 50 ms line w
 optimistic and this is the measurement that says so. The spec anticipated exactly this:
 *"a prediction until §7.5 instrumentation converts it into a measurement."*
 
-Where the time goes has not been attributed between the three arms and the fusion, and
-that attribution is the obvious next measurement.
+Attributed per arm below: the semantic arm is ~174 ms and the lexical ~140 ms, running
+concurrently, so the stage costs roughly the slower of the two.
 
 **Conditions, which matter:** the regex extractor rather than an LLM, so the `ner`
 figure is a floor and says nothing about the 500 ms budget it sits under. Replayed
@@ -47,60 +47,72 @@ the provider is unavailable*. 195 documents, none malformed, and a substantial m
 written by the template because the provider genuinely was not reachable — the fallback
 is not contingency code, it has run repeatedly under the free-tier quota.
 
-## Corpus — measured, and one thing is wrong
+## Corpus — measured, and a fix validated
 
 | | |
 |---|---|
-| Documents indexed | 112 of 182 identified |
-| Chunks embedded | 428 |
-| Extracted identifiers | **18** |
+| Documents indexed | 134 of 182 identified |
+| Chunks embedded | 428+ |
+| Extracted identifiers | 55 |
 
-**Eighteen identifiers across 112 documents is the problem, not a statistic.** The
-entity arm of retrieval matches on identifiers, and with a corpus that has almost none
-it contributes nothing — which is exactly what the ablation shows (`entity only`
-scoring 0.000). The cause is known: mined summaries paraphrase away the error codes and
-service names the original articles contain. The miner was corrected to extract from
-the full article rather than the summary, but the documents mined before that fix have
-not been re-mined.
+The identifier count was **18 across 108 documents** — 0.17 per document — which is why
+the entity arm of retrieval contributes nothing. Mined summaries paraphrase away the
+error codes and service names the original articles contain, and the entity arm matches
+on exactly those.
 
-Re-mining is quota-bound: the free tier stops after roughly 40 documents a day.
+The miner was corrected to extract identifiers from the full article rather than the
+summary. **The 22 documents mined after that fix carry 37 identifiers between them —
+1.7 per document, ten times the earlier rate.** The fix works; the earlier 108
+documents simply predate it.
 
-## Retrieval ablation (§7.3, criterion 4) — measured, with a ceiling
+`pnpm mine --force` re-mines them, and is quota-bound: the free tier stops after
+roughly 40 documents a day, so the corpus catches up over about three days.
+
+## Retrieval ablation (§7.3, criterion 4) — measured
 
 `pnpm eval:retrieval`, 23 dev-split queries, 112-document corpus:
 
-| Configuration | Recall@5 | MRR | p95 |
-|---|---|---|---|
-| vector only | 1.000 | 0.971 | 249 ms |
-| lexical only | 1.000 | 0.978 | 219 ms |
-| entity only | 0.000 | 0.000 | 0 ms |
-| **full hybrid** | **1.000** | **1.000** | 177 ms |
+| Configuration | R@1 | R@3 | R@5 | MRR | p95 | arm p95 (e/l/s) |
+|---|---|---|---|---|---|---|
+| vector only | 0.957 | 1.000 | 1.000 | 0.971 | 222 ms | 4 / 4 / 174 |
+| lexical only | 0.957 | 1.000 | 1.000 | 0.978 | 139 ms | 0 / 136 / 0 |
+| entity only | 0.000 | 0.000 | 0.000 | 0.000 | 1 ms | 0 / 0 / 0 |
+| **full hybrid** | **1.000** | 1.000 | 1.000 | **1.000** | 173 ms | 1 / 153 / 142 |
 
-Three things, in order of how much they matter.
+**The fusion earns its place, and it takes R@1 to see it.** At k = 5 every arm but
+entity scores a flat 1.000 — the cut-off is too generous to separate anything. At k = 1
+the picture is different: vector and lexical each put the right document first for 22 of
+23 queries, and the fused ranking puts it first for all 23. The arms disagree about
+*ordering* in ways that cancel, which is §4's argument for RRF, measured.
 
-**The fusion earns its place, and only MRR shows it.** Vector and lexical each retrieve
-the right document within five results every time, but neither puts it first every
-time — 0.971 and 0.978. Fused, the correct document ranks first for all 23 queries.
-That is the §4 argument for RRF, measured: the arms disagree about *ordering* in ways
-that cancel.
+Reporting Recall@5 alone would have shown four identical numbers and concluded nothing.
 
-**Recall@5 has hit a ceiling and is no longer a useful number.** At k = 5 over 112
-documents with one known relevant document, three of four configurations score a
-perfect 1.000. The benchmark is too easy as constructed. A harder one means more
-documents, several relevant documents per query, or a smaller k — and until then
-Recall@5 should be reported as saturated rather than as evidence of quality.
+**Where the 239 ms goes.** The per-arm p95 attributes it: the semantic arm costs
+~174 ms (embedding the situation, then the hnsw scan) and the lexical arm ~140 ms
+(`ts_rank_cd` across 428 chunks). They run concurrently, so the stage total is roughly
+the slower of the two rather than their sum — which is why the hybrid is not slower than
+vector alone, and why the arm timings sum to more than the total.
 
-**The entity arm contributes nothing**, for the corpus reason above rather than a
-design one. It is a third of the retrieval design scoring zero, and the honest reading
-is that the hybrid is currently a two-signal system.
+§2.4 budgeted 50 ms for the whole stage. Two arms are each about three times that on
+their own. Nothing here is pathological — it is a laptop, a cold-ish cache and no
+tuning — but the budget was written before anyone measured, and this is the measurement.
+
+**The entity arm still contributes nothing**, and the reason is now precise rather than
+general. The corpus fix above raised identifier yield tenfold, but every one of these 23
+queries derives from dialogue about a document mined *before* the fix — so the documents
+they point at still have no identifiers to match. The arm cannot be evaluated until
+`pnpm mine --force` has re-mined the documents these queries target.
+
+Until then a third of the retrieval design scores zero, and the honest reading is that
+what is measured above is a two-signal system.
 
 **How these queries were built matters.** Each is a run of drafted dialogue about one
 corpus incident, with that incident as the single relevant document — **known-item
 retrieval**: "given a paraphrase of document D, find D". A query that retrieves a
-genuinely relevant *other* document is scored as a miss, so Recall@5 is a lower bound.
-The situation text is speech a model wrote; the document is a mined summary; neither
-was produced from the other's wording. One query is hand-written; the other 38 are
-generated and carry `derivedFrom` so nobody reads them as human-authored.
+genuinely relevant *other* document is scored as a miss, so recall is a lower bound.
+The situation text is speech a model wrote; the document is a mined summary; neither was
+produced from the other's wording. One query is hand-written; the other 38 are generated
+and carry `derivedFrom` so nobody reads them as human-authored.
 
 The test split (16 queries) has not been touched (§7.7).
 
@@ -147,7 +159,7 @@ output, not a missing feature. §7.4: an unvalidated judge is a number without m
 | 1. Live Discord end to end | Code and fakes tested; never run live (needs bot token + ASR key) |
 | 2. p95 ≤ 2 s with instrumentation | **Measured.** Inside budget overall; retrieval over its per-stage line |
 | 3. Entity F1 vs baseline + κ | Harness ready, benchmark unannotated |
-| 4. Retrieval ablation | **Measured** on 23 dev queries; Recall@5 saturated, MRR discriminates |
+| 4. Retrieval ablation | **Measured** on 23 dev queries across k=1/3/5, with per-arm latency |
 | 5. Post-mortem always produced | **Measured.** 195 documents, 100% valid |
 | 6. Retrievable by a later incident | **Demonstrated**, asserted end to end in the browser |
 | 7. Redaction | **Tested**, including property tests over known secret shapes |

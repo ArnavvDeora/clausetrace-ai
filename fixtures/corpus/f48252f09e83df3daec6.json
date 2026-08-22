@@ -1,0 +1,39 @@
+{
+  "title": "Network Partition Processing Delay Postmortem",
+  "symptoms": "Engineers observed that exception processing stalled for up to 7 hours, with 42 exceptions hitting riak write timeouts. All write‑through actions for user accounts, billing, password changes, and invitations failed, while read‑only pages and exception recording remained available.",
+  "rootCause": "Planned maintenance at the datacenter moved Yeller’s servers onto new network infrastructure, creating three internal network partitions. The partitions likely stemmed from stale routing caches, which blocked inter‑node communication and writes to Riak and Datomic.",
+  "resolution": "A careful rolling restart of the entire cluster was performed, clearing the cached routes and restoring connectivity at 0930UTC. After the restart the partitions disappeared and normal processing resumed; the operator also manually re‑processed the timed‑out Riak writes.",
+  "timeline": [
+    {
+      "ts": "2023-07-XXT11:00:00Z",
+      "text": "Hosting provider began planned maintenance to move servers onto newer network infrastructure."
+    },
+    {
+      "ts": "2023-07-XXT12:00:00Z",
+      "text": "Maintenance finished; three network partitions appeared inside Yeller’s cluster."
+    },
+    {
+      "ts": "2023-07-XXT12:06:00Z",
+      "text": "Operator called provider, opened a ticket, and restarted firewall software to rule out local issues."
+    },
+    {
+      "ts": "2023-07-XXT08:04:00Z",
+      "text": "After 17 hours of debugging, provider suggested a cluster restart."
+    },
+    {
+      "ts": "2023-07-XXT09:30:00Z",
+      "text": "Rolling restart of the cluster completed, partitions cleared and services returned to normal."
+    }
+  ],
+  "affectedServices": [
+    "exception processing",
+    "user account service",
+    "billing service",
+    "Riak",
+    "Datomic"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20201018145502/http://yellerapp.com/posts/2014-08-04-postmortem1.html",
+  "entities": [],
+  "contentHash": "6ab6d12b317f0908"
+}
