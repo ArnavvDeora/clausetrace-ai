@@ -208,6 +208,12 @@ To fill the benchmark: `pnpm draft` then `pnpm annotate --annotator <you> --spli
 The MTTR study is [pre-registered](docs/mttr-study-preregistration.md) with a
 [protocol](docs/mttr-study-protocol.md); `?mode=search` is its control condition.
 
+## What is left
+
+Every remaining task needs a person or a credential — the code is done. The running
+order, with commands, is in [docs/remaining-work.md](docs/remaining-work.md); what has
+actually been measured so far is in [docs/results.md](docs/results.md).
+
 ## Team
 
 Aditi Kapil · Arnav Deora · Naman Sangar · Kumar Kashish · Hardik Kumar
