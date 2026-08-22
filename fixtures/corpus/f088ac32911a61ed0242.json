@@ -1,0 +1,10 @@
+{
+  "title": "Mars Pathfinder 1553 Bus Reset Due to IPC Misconfiguration",
+  "symptoms": "The bc_dist task did not finish before the bc_sched task started, causing the spacecraft to detect a bus‑scheduler overrun and initiate a reset; engineers observed loss of telemetry, missing sensor data, and an unexpected system reset on the lander.",
+  "rootCause": "A mis‑configured interprocess communication (IPC) mechanism (vxWorks pipe() and select()) used by the ASI/MET task blocked the bc_dist task, preventing it from completing its data distribution within the required 8 Hz schedule imposed by the inherited Cassini 1553‑bus hardware paradigm.",
+  "resolution": "The IPC setup was corrected and the relevant task priorities were adjusted so that bc_dist could complete its cycle on time, eliminating the overrun and stopping the reset; the updated software was uploaded and validated on the ground.",
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20161230103247/https://research.microsoft.com/en-us/um/people/mbj/Mars_Pathfinder/Authoritative_Account.html",
+  "entities": [],
+  "contentHash": "51ad17195c26ec8a"
+}

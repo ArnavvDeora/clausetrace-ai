@@ -1,0 +1,19 @@
+{
+  "title": "Subversion SHA1 Collision Problem Statement — Prevention and Remediation Options",
+  "symptoms": "During checkout or update the client receives a checksum error such as svn: E200014: Checksum mismatch for 'shattered-2.pdf' – the expected MD5 (5bd9d8cabc46041579a311230539b8d1) does not match the actual MD5 (ee4aa52b139d925f8d8884402b0a750c). The file retrieved is the wrong content (the first colliding PDF) and the operation aborts.",
+  "rootCause": "Subversion 1.6 introduced representation sharing (rep‑sharing). When committing, Subversion computes the SHA1 of the file bytes and looks up a SQLite table to reuse existing storage. A SHA1 collision caused two different PDFs to have identical hashes, so the second file was deduplicated to the first. The repository stored a pointer to the first file while still advertising the original size and MD5 checksum, causing the client‑side mismatch.",
+  "resolution": "Disable representation sharing by editing the repository’s db/fsfs.conf and setting [rep-sharing]enable-rep-sharing = false, which stops deduplication of future commits. Alternatively, install a pre‑commit hook that scans incoming files for the known collision signature and rejects them, or upgrade to a Subversion release that fixes the rep‑sharing logic to handle SHA1 collisions correctly.",
+  "affectedServices": [
+    "Subversion",
+    "Webkit repository"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20210306015541/https://digital.ai/catalyst-blog/subversion-sha1-collision-problem-statement-prevention-and-remediation-options",
+  "entities": [
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "db/fsfs.conf"
+    }
+  ],
+  "contentHash": "46cf84b863d4826a"
+}

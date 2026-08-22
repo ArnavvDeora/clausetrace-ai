@@ -1,0 +1,88 @@
+{
+  "title": "Issue 165171 - chromium - Incorrect SyncDataType parsing for throttled types causes chrome to crash",
+  "symptoms": "Chrome would abruptly terminate with a stack trace originating from the sync thread (e.g., abort in libstdc++.6.dylib, std::__throw_out_of_range). Users saw the process die without a chrome://crashes entry, only a Console.app log. The crash was reproducible when sync data containing unknown throttled types arrived.",
+  "rootCause": "The client attempted to convert an unknown protobuf field number to a model type. GetModelTypeFromSpecificsFieldNumber returned UNSPECIFIED (0), which was then fed into an EnumSet that only supports values starting at FIRST_REAL_MODEL_TYPE. This produced a negative offset and triggered an out_of_range exception, causing the crash. The server was also sending throttled types that the client did not yet recognize.",
+  "resolution": "The client code was updated to treat untrusted protobuf input separately, checking for UNSPECIFIED before inserting into the EnumSet and adding proper error handling. Unit tests were added to cover this path. Additionally, the server was patched to stop advertising throttled types that the client does not know about, eliminating the problematic code path.",
+  "timeline": [
+    {
+      "ts": "2012-12-10",
+      "text": "Crash observed; stack trace posted in comment #3."
+    },
+    {
+      "ts": "2012-12-10",
+      "text": "Issue assigned to tim@chromium.org (comment #7)."
+    },
+    {
+      "ts": "2012-12-10",
+      "text": "Developer identified the ConvertErrorPBToLocalType bug and explained the negative offset problem (comment #21)."
+    },
+    {
+      "ts": "2012-12-10",
+      "text": "Fix implemented: client guard for UNSPECIFIED and server stop sending unknown throttled types; issue marked Fixed and closed in March 2013."
+    }
+  ],
+  "affectedServices": [
+    "Cr-Services-Sync"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20151008061104/http://code.google.com/p/chromium/issues/detail?id=165171",
+  "entities": [
+    {
+      "type": "STACK_TRACE",
+      "canonicalValue": "PostClientToServerMessage (sync_protocol_error.h:65)"
+    },
+    {
+      "type": "STACK_TRACE",
+      "canonicalValue": "BuildAndPostCommits (commit.cc:103)"
+    },
+    {
+      "type": "STACK_TRACE",
+      "canonicalValue": "SyncShare (syncer.cc:174)"
+    },
+    {
+      "type": "STACK_TRACE",
+      "canonicalValue": "DoSyncSessionJob (linked_ptr.h:115)"
+    },
+    {
+      "type": "STACK_TRACE",
+      "canonicalValue": "Run (bind_internal.h:1256)"
+    },
+    {
+      "type": "STACK_TRACE",
+      "canonicalValue": "RunTask (stl_vector.h:400)"
+    },
+    {
+      "type": "STACK_TRACE",
+      "canonicalValue": "DoDelayedWork (message_loop.cc:482)"
+    },
+    {
+      "type": "STACK_TRACE",
+      "canonicalValue": "Run (message_pump_default.cc:33)"
+    },
+    {
+      "type": "STACK_TRACE",
+      "canonicalValue": "RunHandler (message_loop.cc:401)"
+    },
+    {
+      "type": "STACK_TRACE",
+      "canonicalValue": "Run (run_loop.cc:84)"
+    },
+    {
+      "type": "STACK_TRACE",
+      "canonicalValue": "Run (message_loop.cc:308)"
+    },
+    {
+      "type": "STACK_TRACE",
+      "canonicalValue": "Run (thread.cc:134)"
+    },
+    {
+      "type": "STACK_TRACE",
+      "canonicalValue": "ThreadMain (thread.cc:170)"
+    },
+    {
+      "type": "STACK_TRACE",
+      "canonicalValue": "ThreadFunc (platform_thread_posix.cc:65)"
+    }
+  ],
+  "contentHash": "740a52da7e5041ab"
+}

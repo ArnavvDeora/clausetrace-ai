@@ -1,0 +1,40 @@
+{
+  "title": "This was not normal. Really. - Several People Are Typing",
+  "symptoms": "All users were locked out for 14 minutes; 13% of users saw poor or no connectivity for up to two hours; a flood of simultaneous reconnection attempts saturated database connections; a backlog of message and file data accumulated in search clusters; real‑time message servers crashed; client cache clears caused massive database reads",
+  "rootCause": "An automation malfunction during routine maintenance deployed corrupted code to the web servers and job queue workers, causing a reconnection storm that exceeded available database capacity. A later bug introduced in the real‑time message server build caused those servers to crash. The forced disabling of SSLv3 after the POODLE disclosure and a client‑side cache‑clear added additional load. An earlier internal network outage affecting search clusters created a backlog but was not the primary trigger.",
+  "resolution": "The corrupted code was rolled back and additional database capacity was provisioned; reconnection handling was optimized to reduce load; the real‑time message server build bug was fixed and the crashed servers were gracefully restarted; SSLv3 settings were adjusted and the client cache‑clear impact was mitigated; the search backlog was re‑processed. Ongoing monitoring and capacity planning were updated to handle future reconnection spikes.",
+  "timeline": [
+    {
+      "ts": "2022-10-10",
+      "text": "Portion of hosting provider's internal network went down, affecting search clusters and creating a 10‑hour data backlog."
+    },
+    {
+      "ts": "2022-10-11",
+      "text": "Routine maintenance automation deployed corrupted code to web servers and job queue workers; issue detected internally and rolled back within 14 minutes, but 13% of users were disconnected."
+    },
+    {
+      "ts": "2022-10-11",
+      "text": "Simultaneous reconnection attempts overwhelmed database capacity, causing cascading connection failures; most users reconnected within 30 minutes, 5% remained offline up to 2 hours."
+    },
+    {
+      "ts": "2022-10-12",
+      "text": "SSLv3 disabled in response to POODLE vulnerability; internal services and API reconfigured without incident."
+    },
+    {
+      "ts": "2022-10-12",
+      "text": "Bug introduced in real‑time message server build caused servers to crash; one heavily used server crashed before graceful restart, adding to database load from client cache clears."
+    }
+  ],
+  "affectedServices": [
+    "search clusters",
+    "web servers",
+    "job queue workers",
+    "real-time message servers",
+    "API",
+    "database cluster"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20181208123409/https://slackhq.com/this-was-not-normal-really",
+  "entities": [],
+  "contentHash": "81aa2cfd4951679b"
+}

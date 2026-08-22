@@ -1,0 +1,109 @@
+{
+  "title": "Malicious packages reported in JCenter",
+  "symptoms": "Unexpected packages appeared in JCenter under the jakewhaarton namespace, containing malicious code; abuse reports submitted via the Bintray reporting system never triggered alerts, so the team was unaware of the problem.",
+  "rootCause": "A support engineer approved a package inclusion request from an impersonator of Jake Wharton, and a failure in the Bintray abuse‑reporting pipeline prevented the February 2018 reports from reaching the monitoring system.",
+  "resolution": "The fake user was banned and all malicious artifacts were deleted from Bintray and JCenter; monitoring alerts and additional logs were added to the reporting pipeline; the inclusion request workflow was updated with impersonation checks and a dedicated moderation team was created to validate authorship of future packages.",
+  "timeline": [
+    {
+      "ts": "2017-07",
+      "text": "Impersonator submitted a package inclusion request to JCenter and it was approved."
+    },
+    {
+      "ts": "2018-02",
+      "text": "Marton Braun and others filed abuse reports through the Bintray reporting system, but the reports were lost due to a technical failure."
+    },
+    {
+      "ts": "2018-12",
+      "text": "Marton published a blog post exposing the malicious packages."
+    },
+    {
+      "ts": "2018-12",
+      "text": "Bintray team banned the fake user, removed the malicious artifacts, and added monitoring alerts to the reporting system."
+    },
+    {
+      "ts": "2019-01",
+      "text": "Support inclusion process was refreshed and a moderation team was formed to validate future requests."
+    }
+  ],
+  "affectedServices": [
+    "Bintray",
+    "JCenter"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20210421222929/https://status.bintray.com/incidents/w4dfr0rpznkt",
+  "entities": [
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/com/squareup/picaso/picaso/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/com/squareup/picasso/picaso/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/com/squareup/picasso/picasso/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/org/asynchttp/async-http/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/org/asynchttpclient/async-http-client-netty-utils/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/org/asynchttpclient/async-http-project/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/org/asynchttpclient/async-http/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/org/asynchttpclient/netty-bp/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/org/asynchttpclient/netty-codec-dns/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/org/asynchttpclient/netty-resolver-dns/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/org/asynchttpclient/netty-resolver/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/org/bitcoinj/bitcoinj/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/org/litecoinj/litecoinj-parent/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/org/litecoinj/litecoinj/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/com/github/adrielcafe/AndroidAudioRecorder/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/com/jakewharton/timber/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/de/halfbit/pinned-section-listview/maven-metadata.xml"
+    },
+    {
+      "type": "FILE_PATH",
+      "canonicalValue": "jakewhaarton/timber/org/ethereum/ethereumj/maven-metadata.xml"
+    }
+  ],
+  "contentHash": "fe18378ed2279f4e"
+}

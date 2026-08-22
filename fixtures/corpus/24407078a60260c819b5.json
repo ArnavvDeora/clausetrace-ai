@@ -1,0 +1,42 @@
+{
+  "title": "The Day the Replication Died – Kickstarter Engineering",
+  "symptoms": "All MySQL replicas stopped applying updates; SHOW SLAVE STATUS showed Last_Error: Could not execute Update_rows event on table kickstarter.backings; Duplicate entry '123456-789' for key 'index_backings_on_project_id_and_sequence', Error_code: 1062; replication halted, leading to stale data and duplicate‑key errors visible to users",
+  "rootCause": "A MySQL bug in mixed‑mode replication caused the ORDER BY clause in the background job that updates backings sequences to be ignored on the master, so rows were written to the binlog out of order. When the unsafe query triggered a switch to row‑based replication, replicas replayed the events in a different order, creating duplicate keys and breaking replication across all replicas",
+  "resolution": "We upgraded the Amazon RDS MySQL instance to a version that includes the fix for the ORDER BY bug, rebuilt the replica set from a clean backup, and re‑executed the backings sequencing job to correct the inconsistent rows, which restored normal replication",
+  "timeline": [
+    {
+      "ts": "2026-03-07T09:15:00Z",
+      "text": "Replication error detected; SHOW SLAVE STATUS reported duplicate‑key error on kickstarter.backings"
+    },
+    {
+      "ts": "2026-03-07T10:00:00Z",
+      "text": "Engineers investigated and identified inconsistent backings sequences across master and replicas"
+    },
+    {
+      "ts": "2026-03-07T12:30:00Z",
+      "text": "Root cause traced to MySQL bug that ignored ORDER BY in mixed‑mode replication"
+    },
+    {
+      "ts": "2026-03-07T14:45:00Z",
+      "text": "Upgraded MySQL version on RDS to include bug fix and rebuilt replica set from backup"
+    },
+    {
+      "ts": "2026-03-07T16:00:00Z",
+      "text": "Re‑ran sequencing background job, verified data consistency, and replication resumed normally"
+    }
+  ],
+  "affectedServices": [
+    "MySQL",
+    "Amazon RDS",
+    "backings service"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20170728131458/https://kickstarter.engineering/the-day-the-replication-died-e543ba45f262",
+  "entities": [
+    {
+      "type": "ERROR_CODE",
+      "canonicalValue": "ERROR_CODE"
+    }
+  ],
+  "contentHash": "5c47ca7f62e08ef7"
+}

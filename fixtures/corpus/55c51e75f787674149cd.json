@@ -1,0 +1,42 @@
+{
+  "title": "Details of the Cloudflare outage on July 2, 2019",
+  "symptoms": "Customers received 502 error pages on every Cloudflare‑served site, synthetic WAF health checks failed, PagerDuty alerts fired, global traffic dropped by roughly 80%, and monitoring showed CPU utilization near 100% on all PoPs handling HTTP/HTTPS traffic",
+  "rootCause": "A WAF Managed Rules update deployed at 13:42 UTC introduced a regular expression (?:(?:\"|'|\\]|\\}|\\\\|\\d|(?:nan|infinity|true|false|null|undefined|symbol|math)\\`|\\-|\\+)+[)]*;?((?:\\s|-|~|!|{}|\\|\\||\\+)*.*(?:.*=.*))) that caused massive backtracking, exhausting CPU on every core that serves HTTP/HTTPS traffic worldwide",
+  "resolution": "The offending WAF rule was removed and the rule set redeployed, after which the proxy processes were restarted, clearing the CPU exhaustion and restoring normal HTTP/HTTPS, CDN, and WAF functionality",
+  "timeline": [
+    {
+      "ts": "13:42 UTC",
+      "text": "Engineer on firewall team deploys new WAF Managed Rules change for XSS detection via automated process"
+    },
+    {
+      "ts": "13:45 UTC",
+      "text": "First PagerDuty alert fires from synthetic WAF health‑check test, indicating a fault"
+    },
+    {
+      "ts": "13:46 UTC",
+      "text": "Multiple end‑to‑end test failures, global traffic drop alert, and widespread 502 errors are observed"
+    },
+    {
+      "ts": "13:48 UTC",
+      "text": "Monitoring shows CPU usage approaching 100% on all PoPs handling HTTP/HTTPS traffic"
+    },
+    {
+      "ts": "14:05 UTC",
+      "text": "Engineering team rolls back the newly deployed WAF rule and redeploys a clean rule set"
+    },
+    {
+      "ts": "14:09 UTC",
+      "text": "CPU load returns to normal, 502 errors cease, and traffic levels recover"
+    }
+  ],
+  "affectedServices": [
+    "WAF",
+    "CDN",
+    "Core proxy",
+    "HTTP/HTTPS serving"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20211006055154/https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/",
+  "entities": [],
+  "contentHash": "9a68e2379a10e3d4"
+}

@@ -1,0 +1,32 @@
+{
+  "title": "The Multi-sig Hack: A Postmortem",
+  "symptoms": "During the incident engineers saw that existing multi‑sig wallets could have their ownership and usage parameters changed arbitrarily, resulting in unauthorized transfers of ETH from three high‑balance wallets. The exploit was visible on Etherscan as large outflows from those wallets, and new multi‑sig contracts behaved unexpectedly when created.",
+  "rootCause": "The restructuring of the original multi‑sig wallet into a lightweight stub contract and a shared library introduced two sensitive functions without any access control. Because these functions were not protected, anyone could invoke them to reset ownership of any deployed multi‑sig wallet.",
+  "resolution": "Parity immediately unregistered the on‑chain registered resource (the vulnerable library contract), which disabled the unsafe functions for all future wallets. They also released updated contracts with proper guards, revised their code‑review process to require Solidity expert sign‑off for any .sol changes, and began work on a simple veto‑able time‑lock contract named CoreVeto to add an extra safety layer.",
+  "timeline": [
+    {
+      "ts": "2017-07-19T00:00:00Z",
+      "text": "Bug in multi‑sig stub contract exploited, ownership of three wallets reset and funds moved."
+    },
+    {
+      "ts": "2017-07-19T12:00:00Z",
+      "text": "Parity disabled the vulnerable code by unregistering the on‑chain library contract."
+    },
+    {
+      "ts": "2017-07-20T00:00:00Z",
+      "text": "Public statement released, outlining the issue and immediate mitigation steps."
+    },
+    {
+      "ts": "2017-07-21T00:00:00Z",
+      "text": "Patch with proper access checks deployed and review process changes announced."
+    }
+  ],
+  "affectedServices": [
+    "Parity Wallet",
+    "multi-sig contracts"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20180830181639/https://paritytech.io/the-multi-sig-hack-a-postmortem/",
+  "entities": [],
+  "contentHash": "16077e9f87032bc1"
+}

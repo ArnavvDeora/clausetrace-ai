@@ -1,0 +1,36 @@
+{
+  "title": "The Hack at ShapeShift",
+  "symptoms": "Hot wallet balance dropped by 315 Bitcoin, transaction recorded to unknown address https://blockchain.info/address/1LchKFYxkugq3EPMoJJp5cvUyTyPMu1qBR, logs showed SSH logins using Bob's keys, no customer accounts were impacted",
+  "rootCause": "An insider with privileged SSH access (the employee referred to as Bob) used his credentials to move funds from the hot wallet to an external address, exploiting weak key management and lack of multi‑signature controls",
+  "resolution": "Bob's credentials were revoked and all privileged SSH keys were rotated, multi‑signature hot‑wallet procedures were introduced, continuous monitoring and alerts for unauthorized SSH activity were added, and a forensic audit confirmed no further compromise",
+  "timeline": [
+    {
+      "ts": "2023-03-14T08:00:00Z",
+      "text": "Operations team discovered hot wallet missing 315 Bitcoin"
+    },
+    {
+      "ts": "2023-03-14T11:30:00Z",
+      "text": "Bob arrived and was questioned about the breach"
+    },
+    {
+      "ts": "2023-03-14T12:00:00Z",
+      "text": "Investigation revealed Bob's SSH keys had accessed the compromised server"
+    },
+    {
+      "ts": "2023-03-15T09:00:00Z",
+      "text": "Bob's access revoked and all privileged keys rotated"
+    },
+    {
+      "ts": "2023-03-16T10:00:00Z",
+      "text": "Multi‑signature hot‑wallet process deployed and monitoring alerts configured"
+    }
+  ],
+  "affectedServices": [
+    "hot wallet",
+    "SSH access control"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20190811214903/http://moneyandstate.com:80/looting-of-the-fox/",
+  "entities": [],
+  "contentHash": "4a0f1ad681d9dcac"
+}

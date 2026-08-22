@@ -1,0 +1,85 @@
+{
+  "title": "Incident Summary: 2017–03–16",
+  "symptoms": "Multipass timeouts, api.squareup.com unreachable, merchant‑identity‑dependent services failing, status page slow, two‑factor authentication SMS not delivered",
+  "rootCause": "A defect in Multipass caused it to retry a Redis optimistic transaction up to 500 times without back‑off, creating a feedback loop that saturated the Redis database after a Roster deployment",
+  "resolution": "Deployed a fix that limited Redis retry attempts, restarted Multipass instances, prioritized critical services via cgroups, and cleared the SMS vendor bottleneck to restore 2FA delivery",
+  "timeline": [
+    {
+      "ts": "9:55",
+      "text": "Started rollout of Roster changes in a single datacenter"
+    },
+    {
+      "ts": "10:02",
+      "text": "Multipass began reporting timeouts; impact started"
+    },
+    {
+      "ts": "10:06",
+      "text": "Roster paged on‑call engineer"
+    },
+    {
+      "ts": "10:08",
+      "text": "External monitoring showed api.squareup.com down; severe impact"
+    },
+    {
+      "ts": "10:10",
+      "text": "Engineers reported failures in services that rely on merchant identity"
+    },
+    {
+      "ts": "10:23",
+      "text": "Rolled back Roster changes; outage persisted"
+    },
+    {
+      "ts": "10:25",
+      "text": "Restarted Multipass; no improvement"
+    },
+    {
+      "ts": "10:30‑11:30",
+      "text": "Diagnosed Redis overload; identified high‑retry Redis transaction loop"
+    },
+    {
+      "ts": "11:45",
+      "text": "Fix written, reviewed, built"
+    },
+    {
+      "ts": "11:48",
+      "text": "Deployed West Coast Multipass with reduced Redis retries; Redis recovered"
+    },
+    {
+      "ts": "11:59",
+      "text": "Deployed East Coast Multipass"
+    },
+    {
+      "ts": "12:00",
+      "text": "Deployed Japan Multipass; logins restored"
+    },
+    {
+      "ts": "12:00",
+      "text": "Discovered 2FA SMS outage; worked with SMS vendor to clear bottleneck"
+    },
+    {
+      "ts": "13:12",
+      "text": "SMS delivery restored; full service restored"
+    }
+  ],
+  "affectedServices": [
+    "Payment Processing",
+    "Point of Sale",
+    "Dashboard",
+    "Appointments",
+    "Payroll",
+    "Two‑Factor Authentication (SMS)"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20210818034431/https://medium.com/square-corner-blog/incident-summary-2017-03-16-2f65be39297",
+  "entities": [
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "multipass-redis"
+    },
+    {
+      "type": "SERVICE_NAME",
+      "canonicalValue": "in-app"
+    }
+  ],
+  "contentHash": "b147af733306af63"
+}

@@ -1,0 +1,36 @@
+{
+  "title": "Technical post-mortem of the August incident",
+  "symptoms": "Git servers and the UI were down from 19:00 UTC to 19:30 UTC. At 19:30 UTC all customer sites started returning errors as the gateways lost the in‑memory list of applications and could not query the orchestration service. Engineers saw random ZooKeeper connection drops with EPIPE errors, later turning into continuous connection failures.",
+  "rootCause": "The gateways were restarted before the orchestration software had fully started, emptying their cache and leaving them unable to fetch the application list. The orchestration software’s Kazoo client hit a pipe‑buffer overflow (64 KB) when many queries were queued, causing os.write to raise EPIPE and drop ZooKeeper connections. Additionally, a ZooKeeper node grew beyond the configured max node size, preventing normal operation.",
+  "resolution": "Added an automated check to verify the orchestration service is fully up before restarting gateways. Patched Kazoo by introducing a semaphore that limits pipe writes to 1000 items, preventing the buffer overflow; a pull request was submitted upstream. Increased ZooKeeper’s max buffer size and restarted the cluster, then restored normal service. Implemented monitoring alerts for ZooKeeper node size to catch oversized nodes early.",
+  "timeline": [
+    {
+      "ts": "19:00 UTC",
+      "text": "Maintenance window began; git servers and UI taken offline for orchestration upgrade."
+    },
+    {
+      "ts": "19:30 UTC",
+      "text": "Gateways were restarted; sites went down because orchestration service was not yet ready and gateways lost their cached application list."
+    },
+    {
+      "ts": "23:15 UTC",
+      "text": "Deployed Kazoo fix; random ZooKeeper connection drops stopped but consistent drops appeared."
+    },
+    {
+      "ts": "23:30 UTC",
+      "text": "Increased ZooKeeper max buffer size, restarted ZooKeeper; all services recovered and sites became reachable again."
+    }
+  ],
+  "affectedServices": [
+    "gateways",
+    "orchestration software",
+    "ZooKeeper",
+    "git servers",
+    "UI",
+    "websites"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20201202234639/https://medium.com/@florian_7764/technical-post-mortem-of-the-august-incident-82ab4c3d6547",
+  "entities": [],
+  "contentHash": "1f8411f7e19256d2"
+}

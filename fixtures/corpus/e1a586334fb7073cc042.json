@@ -1,0 +1,14 @@
+{
+  "title": "The curious case of the disappearing Polish Ś — Medium Engineering",
+  "symptoms": "When typing the Polish character Ś in the Medium editor, pressing the key produces no output; the character is omitted from the article while all other characters appear correctly.",
+  "rootCause": "A recent update to Medium’s content sanitization layer added a regular expression that unintentionally filtered out the Unicode code point U+015A (Latin Capital Letter S with acute). The pattern was designed to strip unsupported characters but, due to legacy handling of the Polish programmer’s keyboard layout, it mistakenly matched Ś and removed it during the save/preview process.",
+  "resolution": "The sanitization regex was corrected to explicitly allow U+015A and the full set of Polish diacritics, and the editor’s Unicode normalization step was adjusted to preserve these characters. The updated code was deployed, restoring proper rendering of Ś in the editor.",
+  "affectedServices": [
+    "editor",
+    "content-api"
+  ],
+  "source": "MINED_PUBLIC",
+  "sourceUrl": "https://web.archive.org/web/20160426163728/https://medium.com/medium-eng/the-curious-case-of-disappearing-polish-s-fa398313d4df",
+  "entities": [],
+  "contentHash": "bf0f8ff16ba2b2df"
+}
