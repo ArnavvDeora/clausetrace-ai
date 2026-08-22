@@ -184,6 +184,30 @@ model on CPU takes seconds per call against a 500 ms budget, and the pipeline wi
 at degrade level 1–2 the whole call. Leaving `NER_PROVIDER` unset uses the regex
 extractor, which sends nothing anywhere either.
 
+## Evaluation
+
+Everything §7 promises has a harness, and each one refuses to print a number it cannot
+stand behind:
+
+| Command | Reports |
+|---|---|
+| `pnpm eval:entities` | per-type P/R/F1, regex baseline beside the LLM, plus Cohen's κ |
+| `pnpm eval:retrieval` | the four-configuration ablation: Recall@5, MRR, p95 |
+| `pnpm eval:asr` | word error rate and technical-term recall |
+| `pnpm eval:postmortems` | schema validity; `--judge` adds the rubric **and its agreement with human ratings** |
+| `pnpm latency:report <log>` | p50/p95 per stage from a captured run |
+| `pnpm study:report` | the MTTR study: n, mean, SD, Cohen's d with CI, Welch's t |
+
+The test split refuses to be scored without `--final`, and every use is dated in
+`fixtures/benchmark/test-runs.log`. The post-mortem judge prints **UNVALIDATED** rather
+than a score until a human has rated at least some of the same documents.
+
+To fill the benchmark: `pnpm draft` then `pnpm annotate --annotator <you> --split dev`
+— see [docs/benchmark-annotation.md](docs/benchmark-annotation.md).
+
+The MTTR study is [pre-registered](docs/mttr-study-preregistration.md) with a
+[protocol](docs/mttr-study-protocol.md); `?mode=search` is its control condition.
+
 ## Team
 
 Aditi Kapil · Arnav Deora · Naman Sangar · Kumar Kashish · Hardik Kumar

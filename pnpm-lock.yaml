@@ -201,6 +201,9 @@ importers:
 
   packages/eval:
     dependencies:
+      '@clausetrace/extract':
+        specifier: workspace:*
+        version: link:../extract
       '@clausetrace/shared':
         specifier: workspace:*
         version: link:../shared
