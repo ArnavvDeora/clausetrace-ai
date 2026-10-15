@@ -1,4 +1,4 @@
-import { useEffect, useState, type JSX } from 'react';
+import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { useIncidentStore } from '../store/incidentStore.js';
 import {
   closeIncident,
@@ -9,8 +9,21 @@ import {
 } from '../api.js';
 import { StatusPill } from './StatusPill.js';
 import { StateStepper } from './StateStepper.js';
+import { SuggestionBar } from './SuggestionBar.js';
 import { requestIncidentState } from '../socket/client.js';
 import { PostmortemDialog } from './PostmortemDialog.js';
+
+/** A labelled block in the header rail, so each number says what it is. */
+function Field({ label, children }: { label: string; children: ReactNode }): JSX.Element {
+  return (
+    <div className="flex flex-col gap-1.5 border-l border-edge pl-5">
+      <span className="font-mono text-[9px] font-semibold uppercase tracking-badge text-fg-faint">
+        {label}
+      </span>
+      {children}
+    </div>
+  );
+}
 
 export function IncidentHeader({
   apiUrl,
@@ -26,6 +39,7 @@ export function IncidentHeader({
   const suggestion = useIncidentStore((s) => s.suggestion);
   const postmortemId = useIncidentStore((s) => s.postmortemId);
   const setIncident = useIncidentStore((s) => s.setIncident);
+  const dismissSuggestion = useIncidentStore((s) => s.dismissSuggestion);
 
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -72,7 +86,7 @@ export function IncidentHeader({
     return (
       <header
         data-testid="incident-error"
-        className="flex items-center gap-3 border-b border-slate-800 px-4 py-2 text-sm text-rose-300"
+        className="flex flex-none items-center gap-3 border-b border-edge bg-ink-header px-5 py-4 text-sm text-signal-badText"
       >
         Could not load this incident.
       </header>
@@ -80,50 +94,79 @@ export function IncidentHeader({
   }
 
   return (
-    <header className="flex flex-wrap items-center gap-3 border-b border-slate-800 px-4 py-2 text-sm">
-      <span className="rounded bg-rose-900 px-2 py-0.5 text-xs font-bold text-rose-100">
-        {incident?.severity ?? '—'}
-      </span>
-      <span className="font-semibold text-slate-100">{incident?.title ?? 'Loading…'}</span>
-      <span data-testid="elapsed" className="font-mono text-xs text-slate-400">
-        {incident === null ? '00:00' : elapsedLabel(incident.createdAt, now)}
-      </span>
+    <>
+      <header className="flex flex-none flex-wrap items-stretch gap-x-6 gap-y-4 border-b border-edge bg-ink-header px-5 py-3">
+        <div className="flex min-w-0 flex-1 items-center gap-4">
+          <span className="flex-none whitespace-nowrap rounded bg-sev px-3 py-2.5 font-mono text-[15px] font-bold tracking-wider text-sev-fg">
+            {incident?.severity ?? '—'}
+          </span>
+          <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="truncate text-[19px] font-semibold leading-tight text-fg-bright">
+              {incident?.title ?? 'Loading…'}
+            </h1>
+            <span
+              title={incidentId}
+              className="truncate font-mono text-[10.5px] tracking-wide text-fg-faint"
+            >
+              {incidentId}
+            </span>
+          </div>
+        </div>
 
-      {incident !== null && (
-        <StateStepper
-          current={incident.state}
-          pending={pendingState}
-          suggestion={suggestion}
-          onSelect={(state) => requestIncidentState(state)}
-        />
-      )}
+        <Field label="Elapsed">
+          <span
+            data-testid="elapsed"
+            className="font-mono text-[32px] font-medium leading-none tabular-nums text-fg-bright"
+          >
+            {incident === null ? '00:00' : elapsedLabel(incident.createdAt, now)}
+          </span>
+        </Field>
 
-      <span className="ml-auto flex items-center gap-3">
-        {postmortem !== null && (
+        {incident !== null && (
+          <Field label="Lifecycle">
+            <StateStepper
+              current={incident.state}
+              pending={pendingState}
+              onSelect={(state) => requestIncidentState(state)}
+            />
+          </Field>
+        )}
+
+        <div className="ml-auto flex items-center gap-3">
+          <StatusPill connection={connection} health={health} />
+
+          {postmortem !== null && (
+            <button
+              type="button"
+              onClick={() => setViewing(true)}
+              className="rounded bg-signal-ok px-3.5 py-2.5 text-xs font-semibold text-ink hover:bg-signal-ok/85"
+            >
+              Open post-mortem
+            </button>
+          )}
+          {viewing && postmortem !== null && (
+            <PostmortemDialog postmortem={postmortem} onClose={() => setViewing(false)} />
+          )}
+
           <button
             type="button"
-            onClick={() => setViewing(true)}
-            className="rounded border border-emerald-800 bg-emerald-950 px-2 py-0.5 text-xs text-emerald-300 hover:bg-emerald-900"
+            disabled={closing || incident === null}
+            onClick={() => {
+              setClosing(true);
+              void closeIncident(apiUrl, incidentId).finally(() => setClosing(false));
+            }}
+            className="rounded border border-signal-bad/45 px-3.5 py-2.5 text-xs font-semibold text-signal-badText hover:bg-signal-bad/10 disabled:opacity-50"
           >
-            Post-mortem ready
+            Close incident
           </button>
-        )}
-        {viewing && postmortem !== null && (
-          <PostmortemDialog postmortem={postmortem} onClose={() => setViewing(false)} />
-        )}
-        <StatusPill connection={connection} health={health} />
-        <button
-          type="button"
-          disabled={closing || incident === null}
-          onClick={() => {
-            setClosing(true);
-            void closeIncident(apiUrl, incidentId).finally(() => setClosing(false));
-          }}
-          className="rounded border border-slate-700 px-2 py-0.5 text-xs text-slate-300 hover:bg-slate-800 disabled:opacity-50"
-        >
-          Close incident
-        </button>
-      </span>
-    </header>
+        </div>
+      </header>
+
+      <SuggestionBar
+        suggestion={suggestion}
+        onAccept={(state) => requestIncidentState(state)}
+        onDismiss={dismissSuggestion}
+      />
+    </>
   );
 }

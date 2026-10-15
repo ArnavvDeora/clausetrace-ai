@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type JSX } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { StoredPostmortem } from '../api.js';
 
 /** 'llm' is an implementation detail; a reader wants to know who wrote it. */
@@ -36,13 +36,19 @@ export function toMarkdown(doc: StoredPostmortem): string {
   return parts.join('\n');
 }
 
-function Field({ heading, children }: { heading: string; children: JSX.Element | string }) {
+function Field({ heading, children }: { heading: string; children: ReactNode }): JSX.Element {
   return (
-    <section className="mb-4">
-      <h3 className="mb-1 text-[10px] uppercase tracking-wide text-slate-500">{heading}</h3>
-      <div className="text-sm text-slate-200">{children}</div>
+    <section className="flex flex-col gap-1.5">
+      <h3 className="font-mono text-[9.5px] font-semibold uppercase tracking-badge text-fg-faint">
+        {heading}
+      </h3>
+      {children}
     </section>
   );
+}
+
+function Prose({ children }: { children: string }): JSX.Element {
+  return <p className="text-[15px] leading-relaxed text-fg-body">{children}</p>;
 }
 
 /**
@@ -77,14 +83,30 @@ export function PostmortemDialog({
       // Fires for the button and for Escape alike, so the parent unmounts only after
       // the browser has finished closing.
       onClose={onClose}
-      className="w-[min(46rem,92vw)] rounded border border-slate-700 bg-slate-900 p-0 text-slate-200 backdrop:bg-black/60"
+      className="w-[min(62rem,94vw)] rounded-lg border border-edge-strong bg-ink-panel p-0 text-fg backdrop:bg-black/70"
     >
-      <header className="flex items-center gap-3 border-b border-slate-800 px-4 py-2">
-        <h2 className="text-sm font-semibold">Post-mortem</h2>
-        <span data-testid="generated-by" className="text-xs text-slate-400">
-          {provenance(postmortem.generatedBy)}
-        </span>
-        <span className="ml-auto flex gap-2">
+      <header className="flex flex-wrap items-start gap-4 border-b border-edge px-7 py-5">
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <span className="font-mono text-[10px] font-semibold uppercase tracking-badge text-fg-faint">
+            Post-mortem
+          </span>
+          <h2 className="text-[25px] font-semibold leading-snug text-fg-bright">
+            {postmortem.summary}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span
+              data-testid="generated-by"
+              className="rounded-sm border border-signal-info/45 px-2 py-1 font-mono text-[9.5px] font-semibold uppercase tracking-label text-signal-info"
+            >
+              {provenance(postmortem.generatedBy)}
+            </span>
+            <span className="font-mono text-[11.5px] text-fg-faint">
+              generated {postmortem.generatedAt}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-none gap-2">
           <button
             type="button"
             onClick={() => {
@@ -92,55 +114,83 @@ export function PostmortemDialog({
                 setCopied(true);
               });
             }}
-            className="rounded border border-slate-700 px-2 py-0.5 text-xs hover:bg-slate-800"
+            className="rounded bg-signal-ok px-3.5 py-3 text-[12.5px] font-semibold text-ink hover:bg-signal-ok/85"
           >
             {copied ? 'Copied' : 'Copy as Markdown'}
           </button>
           <button
             type="button"
             onClick={dismiss}
-            className="rounded border border-slate-700 px-2 py-0.5 text-xs hover:bg-slate-800"
+            className="rounded border border-edge-btn px-3.5 py-3 text-[12.5px] font-medium text-fg-mid hover:bg-ink-chip"
           >
-            Close
+            Close · Esc
           </button>
-        </span>
+        </div>
       </header>
 
-      <div className="max-h-[70vh] overflow-y-auto px-4 py-3">
-        <p className="mb-4 text-base font-medium text-slate-100">{postmortem.summary}</p>
-
-        <Field heading="Symptoms">{postmortem.symptoms}</Field>
-        <Field heading="Root cause">{postmortem.rootCause}</Field>
-        <Field heading="Resolution">{postmortem.resolution}</Field>
-
-        {postmortem.timeline.length > 0 && (
-          <Field heading="Timeline">
-            <ol className="flex flex-col gap-1">
-              {postmortem.timeline.map((entry, i) => (
-                <li key={i} className="flex gap-2">
-                  <span className="shrink-0 font-mono text-xs text-slate-500">{entry.ts}</span>
-                  <span>{entry.text}</span>
-                </li>
-              ))}
-            </ol>
+      <div className="grid max-h-[70vh] grid-cols-1 overflow-y-auto lg:grid-cols-[1.4fr_1fr]">
+        <div className="flex flex-col gap-6 border-edge px-7 py-6 lg:border-r">
+          <Field heading="Symptoms">
+            <Prose>{postmortem.symptoms}</Prose>
           </Field>
-        )}
-
-        {postmortem.actionItems.length > 0 && (
-          <Field heading="Action items">
-            <ul className="list-inside list-disc">
-              {postmortem.actionItems.map((item, i) => (
-                <li key={i}>{item}</li>
-              ))}
-            </ul>
+          <Field heading="Root cause">
+            <Prose>{postmortem.rootCause}</Prose>
           </Field>
-        )}
-
-        {postmortem.affectedServices.length > 0 && (
-          <Field heading="Affected services">
-            <span className="font-mono text-xs">{postmortem.affectedServices.join(', ')}</span>
+          <Field heading="Resolution">
+            <Prose>{postmortem.resolution}</Prose>
           </Field>
-        )}
+
+          {postmortem.timeline.length > 0 && (
+            <Field heading="Timeline">
+              <ol className="flex flex-col">
+                {postmortem.timeline.map((entry, i) => (
+                  <li
+                    key={i}
+                    className="grid grid-cols-[4rem_1fr] gap-3.5 border-b border-edge-soft py-2"
+                  >
+                    <span className="font-mono text-[12.5px] tabular-nums text-fg-dim">
+                      {entry.ts}
+                    </span>
+                    <span className="text-sm text-fg-mid">{entry.text}</span>
+                  </li>
+                ))}
+              </ol>
+            </Field>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-6 px-7 py-6">
+          {postmortem.actionItems.length > 0 && (
+            <Field heading="Action items">
+              <ul className="flex flex-col gap-2">
+                {postmortem.actionItems.map((item, i) => (
+                  <li key={i} className="grid grid-cols-[auto_1fr] items-start gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="mt-[7px] size-1.5 flex-none rounded-[1px] bg-signal-info"
+                    />
+                    <span className="text-sm leading-relaxed text-fg-mid">{item}</span>
+                  </li>
+                ))}
+              </ul>
+            </Field>
+          )}
+
+          {postmortem.affectedServices.length > 0 && (
+            <Field heading="Affected services">
+              <div className="flex flex-wrap gap-1.5">
+                {postmortem.affectedServices.map((service) => (
+                  <span
+                    key={service}
+                    className="rounded-sm border border-edge-chip bg-ink-chip px-2 py-1.5 font-mono text-xs text-ent-svc underline decoration-ent-svc/60 decoration-wavy underline-offset-[3px]"
+                  >
+                    {service}
+                  </span>
+                ))}
+              </div>
+            </Field>
+          )}
+        </div>
       </div>
     </dialog>
   );

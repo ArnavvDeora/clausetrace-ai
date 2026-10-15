@@ -67,34 +67,9 @@ describe('StateStepper — as a control', () => {
     expect(screen.getByRole('listitem', { current: 'step' })).toHaveTextContent('DETECTED');
   });
 
-  it('shows a suggestion with the phrase that produced it', () => {
-    render(
-      <StateStepper
-        current="DETECTED"
-        suggestion={{ state: 'MITIGATING', rationale: 'rolling back' }}
-        onSelect={() => undefined}
-      />,
-    );
-    expect(screen.getByTestId('state-suggestion')).toHaveTextContent('MITIGATING');
-    expect(screen.getByTestId('state-suggestion')).toHaveTextContent('rolling back');
-  });
-
-  it('applies a suggestion as an ordinary state change when it is accepted', async () => {
-    const onSelect = vi.fn();
-    render(
-      <StateStepper
-        current="DETECTED"
-        suggestion={{ state: 'MITIGATING', rationale: 'rolling back' }}
-        onSelect={onSelect}
-      />,
-    );
-
-    await userEvent.click(screen.getByRole('button', { name: /accept/i }));
-
-    expect(onSelect).toHaveBeenCalledWith('MITIGATING');
-  });
-
-  it('shows no suggestion when there is none', () => {
+  it('carries no advisory content — that belongs to SuggestionBar', () => {
+    // Advice rendered inside the authoritative control reads as part of it, so the
+    // suggestion lives in a strip of its own.
     render(<StateStepper current="DETECTED" onSelect={() => undefined} />);
     expect(screen.queryByTestId('state-suggestion')).toBeNull();
   });

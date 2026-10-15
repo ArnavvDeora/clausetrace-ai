@@ -15,32 +15,47 @@ export function TranscriptPanel(): JSX.Element {
   const mentionsBySegment = useIncidentStore((s) => s.mentionsBySegment);
   const connection = useIncidentStore((s) => s.connection);
   const focusedEntityId = useIncidentStore((s) => s.focusedEntityId);
+  const health = useIncidentStore((s) => s.health);
   const [showAll, setShowAll] = useState(false);
 
   const hidden = Math.max(0, segments.length - MAX_RENDERED_SEGMENTS);
   const visible = showAll || hidden === 0 ? segments : segments.slice(hidden);
 
+  const asrDegraded = health !== null && health.stage === 'asr' && health.status !== 'OK';
   const status: PanelStatus =
-    segments.length === 0 ? 'empty' : connection === 'offline' ? 'stale' : 'ready';
+    segments.length === 0
+      ? 'empty'
+      : connection === 'offline'
+        ? 'stale'
+        : asrDegraded
+          ? 'degraded'
+          : 'ready';
 
   return (
     <PanelShell
       title="Live transcript"
       status={status}
-      emptyMessage="No transcript yet — waiting for audio."
+      degradedMessage="Fallback recogniser"
+      emptyMessage="No transcript yet — waiting for audio. Speech appears here as people talk."
     >
       {/* A transcript is a list that grows at the end, which is exactly what role=log
           means. Polite, because assertive would talk over the engineer mid-sentence
           every few seconds for the length of the incident. */}
-      <div role="log" aria-live="polite" className="flex flex-col gap-2 p-3">
+      <div role="log" aria-live="polite" className="flex flex-col gap-2.5 px-4 py-3">
         {hidden > 0 && !showAll && (
-          <button
-            type="button"
-            onClick={() => setShowAll(true)}
-            className="self-start rounded border border-slate-700 px-2 py-0.5 text-xs text-slate-400 hover:bg-slate-800"
-          >
-            Load earlier ({hidden})
-          </button>
+          <div className="flex items-center gap-3 pb-1">
+            <span className="font-mono text-[10.5px] text-fg-faint">
+              {hidden} earlier segments hidden
+            </span>
+            <span className="h-px flex-1 bg-edge-soft" />
+            <button
+              type="button"
+              onClick={() => setShowAll(true)}
+              className="rounded-sm border border-signal-info/30 px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-signal-info hover:bg-signal-info/10"
+            >
+              Load earlier
+            </button>
+          </div>
         )}
 
         {visible.map((s) => {
@@ -56,20 +71,32 @@ export function TranscriptPanel(): JSX.Element {
               key={s.segmentId}
               data-testid="segment-row"
               data-dimmed={String(dimmed)}
-              className={`flex gap-3 text-sm ${dimmed ? 'opacity-30' : ''}`}
+              className={`grid grid-cols-[4.5rem_1fr] items-baseline gap-3 ${
+                dimmed ? 'opacity-30' : ''
+              }`}
             >
-              <span className="w-14 shrink-0 text-xs text-slate-500">{s.speaker ?? '—'}</span>
-              <span
+              <span className="truncate text-right font-mono text-[10.5px] font-semibold uppercase tracking-wide text-fg-ghost">
+                {s.speaker ?? '—'}
+              </span>
+              <p
                 data-testid="segment-text"
                 data-interim={String(!s.isFinal)}
-                className={s.isFinal ? 'text-slate-200' : 'italic text-slate-500'}
+                className={`text-[15px] leading-relaxed ${
+                  s.isFinal ? 'text-fg-body' : 'italic text-fg-dim/70'
+                }`}
               >
                 <HighlightedText
                   text={s.text}
                   mentions={mentions}
                   focusedEntityId={focusedEntityId}
                 />
-              </span>
+                {!s.isFinal && (
+                  <span
+                    aria-hidden="true"
+                    className="ml-1.5 inline-block h-[0.9em] w-[6px] translate-y-[1px] bg-signal-info/70"
+                  />
+                )}
+              </p>
             </div>
           );
         })}

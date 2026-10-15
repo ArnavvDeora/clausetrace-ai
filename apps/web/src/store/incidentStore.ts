@@ -160,6 +160,7 @@ interface IncidentStore extends IncidentState {
   setConnection(status: ConnectionStatus): void;
   setIncident(meta: IncidentMeta): void;
   markPending(state: IncidentLifecycleState): void;
+  dismissSuggestion(): void;
   focusEntity(entityId: string | null): void;
   reset(): void;
 }
@@ -194,6 +195,12 @@ export const useIncidentStore = create<IncidentStore>((set) => ({
 
   markPending(state) {
     set({ pendingState: state });
+  },
+
+  // Local and advisory: dismissing says "not now" for this reader, and nothing about
+  // the incident changed, so nothing is sent. The next suggestion still arrives.
+  dismissSuggestion() {
+    set({ suggestion: null });
   },
 
   focusEntity(entityId) {

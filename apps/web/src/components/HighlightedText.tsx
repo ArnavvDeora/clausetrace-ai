@@ -44,26 +44,34 @@ export function HighlightedText({
 }): JSX.Element {
   return (
     <>
-      {splitByMentions(text, mentions).map((part, i) =>
-        part.mention === null ? (
-          <span key={i}>{part.text}</span>
-        ) : (
+      {splitByMentions(text, mentions).map((part, i) => {
+        if (part.mention === null) return <span key={i}>{part.text}</span>;
+
+        const style = styleFor(part.mention.entityType);
+        const focused = part.mention.entityId === focusedEntityId;
+
+        return (
           <mark
             key={i}
             data-testid="entity-mention"
             data-entity-type={part.mention.entityType}
-            data-focused={String(part.mention.entityId === focusedEntityId)}
-            title={styleFor(part.mention.entityType).label}
-            className={`bg-transparent font-medium ${styleFor(part.mention.entityType).color} ${
-              part.mention.entityId === focusedEntityId
-                ? 'rounded ring-1 ring-slate-300'
-                : ''
+            data-focused={String(focused)}
+            title={style.label}
+            // The focused treatment is a ring and a wash rather than padding: this
+            // text is streaming, and anything that changes the metrics would reflow
+            // the line an engineer is mid-way through reading.
+            className={`bg-transparent font-mono font-medium underline underline-offset-[3px] ${
+              style.color
+            } ${style.underline} ${style.decoration} ${
+              focused
+                ? 'rounded-sm bg-signal-info/20 decoration-2 ring-2 ring-signal-info/20'
+                : 'decoration-1'
             }`}
           >
             {part.text}
           </mark>
-        ),
-      )}
+        );
+      })}
     </>
   );
 }
