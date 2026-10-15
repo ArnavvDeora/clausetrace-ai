@@ -60,7 +60,9 @@ describe('DeepgramConnection', () => {
     conn!.send(Buffer.alloc(100));
     conn!.send(Buffer.alloc(100));
     conn!.send(Buffer.alloc(100));
-    await until(() => fake.receivedBytes() > 0);
+    // Wait for the full flush first: the frames can arrive in separate reads, and
+    // asserting after the first one would race a slow machine.
+    await until(() => fake.receivedBytes() >= 200);
     await new Promise((r) => setTimeout(r, 50));
     expect(fake.receivedBytes()).toBe(200);
   });
