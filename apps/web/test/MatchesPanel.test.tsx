@@ -26,7 +26,7 @@ function seed(matches: HistoricalMatch[]): void {
 describe('MatchesPanel', () => {
   it('says nothing has matched yet when the list is empty', () => {
     render(<MatchesPanel />);
-    expect(screen.getByText(/no similar meetings/i)).toBeInTheDocument();
+    expect(screen.getByText(/nothing from memory yet/i)).toBeInTheDocument();
   });
 
   it('renders a card per match', () => {

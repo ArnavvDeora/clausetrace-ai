@@ -54,7 +54,7 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
           {ours ? 'Ours' : 'Public'}
         </span>
         <span className="text-[11px] text-fg-faint">
-          {ours ? 'your own meeting history' : 'mined post-mortem corpus'}
+          {ours ? "your team's own history" : 'mined post-mortem corpus'}
         </span>
         <span className="ml-auto font-mono text-[11px] text-fg-faint">{match.date}</span>
       </div>
@@ -152,12 +152,12 @@ export function MatchesPanel(): JSX.Element {
   return (
     <PanelShell
       title="Seen before"
-      subtitle="retrieved from meeting memory"
+      subtitle="retrieved from team memory"
       prominent
       status={status}
       count={matches.length === 0 ? undefined : matches.length}
       degradedMessage="Keyword fallback"
-      emptyMessage="No similar meetings yet — matches appear on their own as the call names error codes, services and symptoms."
+      emptyMessage="Nothing from memory yet — matches appear on their own as the call names services, errors and topics."
     >
       {matches.slice(0, DETAILED).map((match) => (
         <MatchCard key={match.docId} match={match} />

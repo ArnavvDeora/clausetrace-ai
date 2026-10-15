@@ -41,7 +41,7 @@ describe('App', () => {
 
   it('states plainly that nothing has matched yet, rather than showing an empty box', () => {
     render(<App />);
-    expect(screen.getByText(/no similar meetings yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/nothing from memory yet/i)).toBeInTheDocument();
     expect(screen.getByText(/no entities yet/i)).toBeInTheDocument();
   });
 });

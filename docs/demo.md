@@ -64,7 +64,7 @@ This is the strongest moment in the demo and it is worth the twenty seconds of s
 The room comes back whole — transcript, entities, matches, state — with no page reload.
 Say what it means: an engineer whose laptop sleeps mid-incident does not lose the room.
 
-**7. Click "Close incident," then "Post-mortem ready."** The document opens: summary,
+**7. Click "Close meeting," then "Open post-mortem."** The document opens: summary,
 symptoms, root cause, resolution, timeline, action items. Point at the line saying how
 it was written — a model, or the template when no model was reachable. The system does
 not pretend a mechanical summary is a model's work.

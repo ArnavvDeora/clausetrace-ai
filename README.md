@@ -1,8 +1,11 @@
 # ClauseTrace AI
 
-Real-time incident War Room copilot. Ingests live audio from an incident call, transcribes it, extracts technical entities, retrieves similar past incidents from a cross-incident memory store, streams everything to a dashboard, and on closure generates a structured post-mortem that becomes retrievable memory for the next incident.
+A team memory copilot for live meetings. It joins a Discord voice call, transcribes it, takes notes, and — while the team is still talking — brings back the team's own past decisions, open commitments and related incidents. Every meeting it closes becomes memory for the next one. Incidents, standups, planning meetings and brainstorms are each a playbook.
 
-> **Status:** Phase 1 (walking skeleton, [PR #13](https://github.com/ArnavvDeora/clausetrace-ai/pull/13)) and Phase 2 (real ingestion — Discord voice plus Deepgram streaming ASR, [PR #26](https://github.com/ArnavvDeora/clausetrace-ai/pull/26)) are merged and green in CI. Phase 3 — cross-incident memory and retrieval — is next. The Fly.io deployment is stale and needs a redeploy.
+> **Status:** v2 in progress — ClauseTrace is becoming a team memory copilot for any
+> meeting (spec: [2026-10-15 design](docs/superpowers/specs/2026-10-15-team-memory-copilot-design.md)).
+> Done: live Discord with `/clausetrace join|end` (step 1), meetings as the core concept
+> with four playbooks — incident, standup, planning, brainstorm (step 2).
 
 ## Documents
 

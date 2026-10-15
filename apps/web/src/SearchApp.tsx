@@ -60,12 +60,12 @@ export function SearchApp({
 
   return (
     <div className="mx-auto flex min-h-screen max-w-3xl flex-col gap-4 bg-slate-950 p-6 text-slate-200">
-      <h1 className="text-lg font-semibold text-slate-100">Meeting knowledge base</h1>
+      <h1 className="text-lg font-semibold text-slate-100">Team memory</h1>
 
       <form onSubmit={(e) => void run(e)} className="flex gap-2">
         <input
           type="search"
-          aria-label="Search meetings"
+          aria-label="Search memory"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Describe what you are seeing"
