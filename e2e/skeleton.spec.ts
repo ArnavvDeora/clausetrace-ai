@@ -115,7 +115,7 @@ test('renders the layout B rail alongside the transcript', async ({ page }) => {
   await expect(page.getByLabel('Entities')).toBeVisible();
   // Nothing has run extraction or retrieval yet, so both rail panels say so plainly
   // rather than rendering an empty box.
-  await expect(page.getByText(/no similar meetings yet/i)).toBeVisible();
+  await expect(page.getByText(/nothing from memory yet/i)).toBeVisible();
   await expect(page.getByText(/no entities yet/i)).toBeVisible();
 });
 
