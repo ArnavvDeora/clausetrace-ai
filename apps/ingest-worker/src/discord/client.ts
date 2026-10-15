@@ -7,6 +7,7 @@ import {
 } from '@discordjs/voice';
 import prism from 'prism-media';
 import { AsyncQueue } from '@clausetrace/shared';
+import { RECONNECTED_TEXT, watchVoiceConnection } from './voice-watchdog.js';
 import type { AnnouncerPort, SpeakerAudio, VoiceReceiverPort } from './ports.js';
 
 export interface DiscordClientOptions {
@@ -21,8 +22,11 @@ export interface DiscordClientOptions {
 export class DiscordClient implements VoiceReceiverPort, AnnouncerPort {
   private readonly client: Client;
   private connection: VoiceConnection | null = null;
-  private readonly out = new AsyncQueue<SpeakerAudio>();
+  // Replaced on every join: leave() closes the queue for good, and the next
+  // meeting in this process must not inherit a finished one.
+  private out = new AsyncQueue<SpeakerAudio>();
   private readonly open = new Set<string>();
+  private unwatch: (() => void) | null = null;
 
   constructor(private readonly opts: DiscordClientOptions) {
     this.client = new Client({
@@ -63,6 +67,27 @@ export class DiscordClient implements VoiceReceiverPort, AnnouncerPort {
       selfDeaf: false, // must hear to transcribe
     });
     this.connection = connection;
+    this.out = new AsyncQueue<SpeakerAudio>();
+    this.open.clear();
+    this.unwatch = watchVoiceConnection(
+      {
+        get status() {
+          return connection.state.status;
+        },
+        onStatus: (listener) => {
+          connection.on('stateChange', (_old, next) => listener(next.status));
+        },
+        rejoin: () => connection.rejoin(),
+        destroy: () => connection.destroy(),
+      },
+      {
+        onRecovered: () => {
+          void this.announce(channelId, RECONNECTED_TEXT).catch(() => undefined);
+        },
+        // Failing the speaker queue fails the source, which runIngest reports as ASR DOWN.
+        onGiveUp: (err) => this.out.fail(err),
+      },
+    );
 
     connection.receiver.speaking.on('start', (userId) => {
       if (this.open.has(userId)) return;
@@ -93,6 +118,8 @@ export class DiscordClient implements VoiceReceiverPort, AnnouncerPort {
   }
 
   async leave(): Promise<void> {
+    this.unwatch?.();
+    this.unwatch = null;
     this.connection?.destroy();
     this.connection = null;
     this.out.close();
