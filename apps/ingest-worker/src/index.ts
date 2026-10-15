@@ -4,6 +4,8 @@ import { makeSource, makeTranscriber } from './factory.js';
 import { runIngest } from './pipeline.js';
 import { DiscordClient } from './discord/client.js';
 import { reportConsent } from './consent.js';
+import { startBot } from './bot/handler.js';
+import { HttpMeetingsApi } from './bot/meetings-api.js';
 
 const env = process.env;
 const useDiscord = (env.AUDIO_SOURCE ?? 'wav') === 'discord';
@@ -73,6 +75,22 @@ if (env.INCIDENT_ID && !useDiscord) {
   );
   await redis.quit();
   process.exit(0);
+}
+
+if (discord) {
+  const orgId = env.ORG_ID;
+  if (orgId === undefined || orgId === '') {
+    throw new Error('ORG_ID is required for AUDIO_SOURCE=discord (run: node scripts/create-org.mjs)');
+  }
+  const webUrl = env.WEB_URL ?? 'http://localhost:5173';
+  await startBot(discord, {
+    api: new HttpMeetingsApi({
+      apiUrl,
+      orgId,
+      ...(env.API_TOKEN ? { token: env.API_TOKEN } : {}),
+    }),
+    dashboardLink: (id) => `${webUrl}/?incident=${id}`,
+  });
 }
 
 // Daemon mode: stay alive and capture whatever the API tells us to.
