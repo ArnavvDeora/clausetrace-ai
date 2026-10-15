@@ -2,6 +2,7 @@ import { Client, GatewayIntentBits, ChannelType, Events } from 'discord.js';
 import {
   joinVoiceChannel,
   EndBehaviorType,
+  VoiceConnectionStatus,
   type VoiceConnection,
   type DiscordGatewayAdapterCreator,
 } from '@discordjs/voice';
@@ -120,7 +121,10 @@ export class DiscordClient implements VoiceReceiverPort, AnnouncerPort {
   async leave(): Promise<void> {
     this.unwatch?.();
     this.unwatch = null;
-    this.connection?.destroy();
+    // The watchdog may already have destroyed it on give-up; destroying twice throws.
+    if (this.connection && this.connection.state.status !== VoiceConnectionStatus.Destroyed) {
+      this.connection.destroy();
+    }
     this.connection = null;
     this.out.close();
   }
