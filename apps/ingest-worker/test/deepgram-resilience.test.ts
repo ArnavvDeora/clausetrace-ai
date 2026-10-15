@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { AsyncQueue, BYTES_PER_MS, type PcmChunk, type TranscriptSegment } from '@clausetrace/shared';
 import { DeepgramConnection, type DeepgramConnectionOptions } from '../src/transcribers/deepgram-connection.js';
+import { DeepgramTranscriber } from '../src/transcribers/deepgram.js';
 import { startFakeDeepgram, type FakeDeepgram } from './fakes/deepgram-server.js';
 
 let fake: FakeDeepgram;
@@ -89,5 +91,55 @@ describe('DeepgramConnection', () => {
     expect(fake.sockets).toBe(1);
     expect(events.reconnects).toBe(0);
     expect(fake.textFrames()).toContain(JSON.stringify({ type: 'CloseStream' }));
+  });
+});
+
+const incidentId = '3f8a1c2e-0000-4000-8000-000000000030';
+const chunk = (speaker: string): PcmChunk => ({
+  incidentId,
+  speaker,
+  pcm: new Uint8Array(20 * BYTES_PER_MS),
+  ts: '2026-10-15T10:00:00.000Z',
+});
+
+describe('DeepgramTranscriber resilience', () => {
+  it('keeps transcribing after the socket drops, under a new utterance id', async () => {
+    const input = new AsyncQueue<PcmChunk>();
+    const t = new DeepgramTranscriber({ apiKey: 'k', baseUrl: fake.url, reconnect: { baseDelayMs: 10 } });
+    const got: TranscriptSegment[] = [];
+    const done = (async () => {
+      for await (const s of t.stream(input)) {
+        got.push(s);
+        if (got.length === 2) break;
+      }
+    })();
+
+    input.push(chunk('Priya'));
+    await until(() => fake.sockets === 1);
+    await new Promise((r) => setTimeout(r, 20));
+    fake.emitTranscript({ transcript: 'before the drop', isFinal: false, speechFinal: false });
+    await until(() => got.length === 1);
+
+    fake.dropAll();
+    await until(() => fake.sockets === 2);
+    await new Promise((r) => setTimeout(r, 20));
+    fake.emitTranscript({ transcript: 'after the drop', isFinal: true });
+    await done;
+
+    expect(got[1]!.text).toBe('after the drop');
+    expect(got[1]!.externalId).not.toBe(got[0]!.externalId);
+    input.close();
+  });
+
+  it('fails the stream when the audio source fails', async () => {
+    const input = new AsyncQueue<PcmChunk>();
+    const t = new DeepgramTranscriber({ apiKey: 'k', baseUrl: fake.url });
+    input.push(chunk('Priya'));
+    input.fail(new Error('voice connection lost'));
+    await expect(
+      (async () => {
+        for await (const _ of t.stream(input)) void _;
+      })(),
+    ).rejects.toThrow('voice connection lost');
   });
 });
