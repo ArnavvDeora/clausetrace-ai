@@ -1,0 +1,58 @@
+import { describe, it, expect } from 'vitest';
+import { HttpMeetingsApi } from '../src/bot/meetings-api.js';
+
+type Call = { url: string; init: RequestInit };
+
+function fakeFetch(responses: Array<{ status: number; body?: unknown }>) {
+  const calls: Call[] = [];
+  const impl = (async (url: string | URL, init?: RequestInit) => {
+    calls.push({ url: String(url), init: init ?? {} });
+    const r = responses.shift() ?? { status: 500 };
+    return new Response(r.body === undefined ? null : JSON.stringify(r.body), { status: r.status });
+  }) as typeof fetch;
+  return { calls, impl };
+}
+
+const ORG = '11111111-1111-4111-8111-111111111111';
+
+describe('HttpMeetingsApi', () => {
+  it('opens a meeting by creating an incident bound to the voice channel', async () => {
+    const f = fakeFetch([{ status: 201, body: { id: 'm1' } }]);
+    const api = new HttpMeetingsApi({ apiUrl: 'http://api', orgId: ORG, token: 't', fetchImpl: f.impl });
+
+    expect(await api.open({ title: 'Standup', channelId: 'v1' })).toBe('m1');
+    expect(f.calls[0]!.url).toBe('http://api/api/incidents');
+    expect(JSON.parse(String(f.calls[0]!.init.body))).toEqual({
+      orgId: ORG,
+      title: 'Standup',
+      severity: 'SEV-3',
+      channelId: 'v1',
+    });
+    expect((f.calls[0]!.init.headers as Record<string, string>).authorization).toBe('Bearer t');
+  });
+
+  it('throws with the status when the api refuses to open', async () => {
+    const f = fakeFetch([{ status: 500 }]);
+    const api = new HttpMeetingsApi({ apiUrl: 'http://api', orgId: ORG, fetchImpl: f.impl });
+    await expect(api.open({ title: 'x', channelId: 'v1' })).rejects.toThrow('500');
+  });
+
+  it('treats an already-closed meeting as closed', async () => {
+    const f = fakeFetch([{ status: 409 }]);
+    const api = new HttpMeetingsApi({ apiUrl: 'http://api', orgId: ORG, fetchImpl: f.impl });
+    await expect(api.close('m1')).resolves.toBeUndefined();
+    expect(f.calls[0]!.url).toBe('http://api/api/incidents/m1/close');
+  });
+
+  it('reports open only while closedAt is null', async () => {
+    const f = fakeFetch([
+      { status: 200, body: { closedAt: null } },
+      { status: 200, body: { closedAt: '2026-10-15T10:00:00.000Z' } },
+      { status: 404 },
+    ]);
+    const api = new HttpMeetingsApi({ apiUrl: 'http://api', orgId: ORG, fetchImpl: f.impl });
+    expect(await api.isOpen('m1')).toBe(true);
+    expect(await api.isOpen('m1')).toBe(false);
+    expect(await api.isOpen('m1')).toBe(false);
+  });
+});
