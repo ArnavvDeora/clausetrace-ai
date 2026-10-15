@@ -1,5 +1,7 @@
 import { AsyncQueue } from '@clausetrace/shared';
 import type { SpeakerAudio, VoiceReceiverPort, AnnouncerPort } from '../../src/discord/ports.js';
+import type { BotCommand, BotReply } from '../../src/bot/commands.js';
+import type { CommandGatewayPort } from '../../src/bot/ports.js';
 
 /** Builds `ms` of 48 kHz 16-bit stereo at a constant amplitude. */
 export function stereo48(ms: number, amplitude: number): Buffer {
@@ -55,5 +57,21 @@ export class FakeAnnouncer implements AnnouncerPort {
     this.announced.push({ channelId, text });
     this.n++;
     return `msg-${this.n}`;
+  }
+}
+
+/** Stands in for Discord's interaction stream: tests invoke commands directly. */
+export class FakeDiscordGateway implements CommandGatewayPort {
+  registered = false;
+  private handle: ((cmd: BotCommand) => Promise<BotReply>) | null = null;
+
+  async serveCommands(handle: (cmd: BotCommand) => Promise<BotReply>): Promise<void> {
+    this.registered = true;
+    this.handle = handle;
+  }
+
+  invoke(cmd: BotCommand): Promise<BotReply> {
+    if (this.handle === null) throw new Error('serveCommands was never called');
+    return this.handle(cmd);
   }
 }
