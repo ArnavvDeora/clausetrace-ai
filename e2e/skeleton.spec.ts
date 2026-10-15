@@ -233,7 +233,7 @@ test.describe.serial('the loop', () => {
 
     await page.getByRole('button', { name: /close meeting/i }).click();
     // Closure runs through a redis stream, so the document appears a moment later.
-    await expect(page.getByRole('button', { name: /post-mortem ready/i })).toBeVisible({
+    await expect(page.getByRole('button', { name: /open post-mortem/i })).toBeVisible({
       timeout: 60_000,
     });
 
