@@ -1,0 +1,48 @@
+import { describe, it, expect } from 'vitest';
+import { COMMANDS, toBotCommand, type InteractionLike } from '../src/bot/commands.js';
+
+function interaction(o: {
+  name?: string;
+  sub: string;
+  title?: string | null;
+  voice?: { channelId: string; name: string } | null;
+}): InteractionLike {
+  return {
+    commandName: o.name ?? 'clausetrace',
+    user: { id: 'u1' },
+    options: {
+      getSubcommand: () => o.sub,
+      getString: (n: string) => (n === 'title' ? (o.title ?? null) : null),
+    },
+    voiceOf: () =>
+      o.voice ? { channelId: o.voice.channelId, channelName: o.voice.name } : null,
+  };
+}
+
+describe('toBotCommand', () => {
+  it('maps join with the caller voice channel and title', () => {
+    expect(
+      toBotCommand(interaction({ sub: 'join', title: 'Sprint planning', voice: { channelId: 'v1', name: 'General' } })),
+    ).toEqual({ kind: 'join', userId: 'u1', voiceChannel: { id: 'v1', name: 'General' }, title: 'Sprint planning' });
+  });
+
+  it('maps a caller who is not in voice to a null channel', () => {
+    expect(toBotCommand(interaction({ sub: 'end', voice: null }))).toEqual({
+      kind: 'end',
+      userId: 'u1',
+      voiceChannel: null,
+    });
+  });
+
+  it('ignores other commands and unknown subcommands', () => {
+    expect(toBotCommand(interaction({ name: 'other', sub: 'join' }))).toBeNull();
+    expect(toBotCommand(interaction({ sub: 'dance' }))).toBeNull();
+  });
+
+  it('defines one command with join and end subcommands', () => {
+    const def = COMMANDS[0] as { name: string; options: Array<{ name: string }> };
+    expect(COMMANDS).toHaveLength(1);
+    expect(def.name).toBe('clausetrace');
+    expect(def.options.map((o) => o.name)).toEqual(['join', 'end']);
+  });
+});
