@@ -1,4 +1,4 @@
-import { Client, GatewayIntentBits, ChannelType } from 'discord.js';
+import { Client, GatewayIntentBits, ChannelType, Events } from 'discord.js';
 import {
   joinVoiceChannel,
   EndBehaviorType,
@@ -31,11 +31,11 @@ export class DiscordClient implements VoiceReceiverPort, AnnouncerPort {
   }
 
   async connect(): Promise<void> {
+    // Listen before logging in: the ready event can fire before login() resolves,
+    // and a listener attached afterwards would wait forever.
+    const ready = new Promise<void>((resolve) => this.client.once(Events.ClientReady, () => resolve()));
     await this.client.login(this.opts.token);
-    await new Promise<void>((resolve) => {
-      if (this.client.isReady()) resolve();
-      else this.client.once('clientReady', () => resolve());
-    });
+    await ready;
   }
 
   async announce(channelId: string, text: string): Promise<string> {
