@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { TranscriptSegmentEvent } from '@clausetrace/shared';
-import { applyEvent, emptyState, useIncidentStore } from '../src/store/incidentStore.js';
+import { applyEvent, emptyState, useMeetingStore } from '../src/store/meetingStore.js';
 
 const ev = (
   segmentId: string,
@@ -9,7 +9,7 @@ const ev = (
   isFinal = true,
 ): TranscriptSegmentEvent => ({
   type: 'transcript:segment',
-  incidentId: '3f8a1c2e-0000-4000-8000-000000000010',
+  meetingId: '3f8a1c2e-0000-4000-8000-000000000010',
   seq,
   segmentId,
   speaker: 'Priya',
@@ -52,35 +52,35 @@ describe('applyEvent', () => {
   });
 });
 
-describe('useIncidentStore buffering', () => {
+describe('useMeetingStore buffering', () => {
   beforeEach(() => {
-    useIncidentStore.getState().reset();
+    useMeetingStore.getState().reset();
   });
 
   it('does not change state until flush is called', () => {
-    useIncidentStore.getState().enqueue(ev('a', '100-0', 'one'));
-    useIncidentStore.getState().enqueue(ev('b', '101-0', 'two'));
-    expect(useIncidentStore.getState().segments).toHaveLength(0);
+    useMeetingStore.getState().enqueue(ev('a', '100-0', 'one'));
+    useMeetingStore.getState().enqueue(ev('b', '101-0', 'two'));
+    expect(useMeetingStore.getState().segments).toHaveLength(0);
   });
 
   it('applies every buffered event in one flush', () => {
-    useIncidentStore.getState().enqueue(ev('a', '100-0', 'one'));
-    useIncidentStore.getState().enqueue(ev('b', '101-0', 'two'));
-    useIncidentStore.getState().flush();
-    expect(useIncidentStore.getState().segments).toHaveLength(2);
-    expect(useIncidentStore.getState().lastSeq).toBe('101-0');
+    useMeetingStore.getState().enqueue(ev('a', '100-0', 'one'));
+    useMeetingStore.getState().enqueue(ev('b', '101-0', 'two'));
+    useMeetingStore.getState().flush();
+    expect(useMeetingStore.getState().segments).toHaveLength(2);
+    expect(useMeetingStore.getState().lastSeq).toBe('101-0');
   });
 
   it('flushing an empty buffer is a no-op', () => {
-    useIncidentStore.getState().flush();
-    expect(useIncidentStore.getState().segments).toHaveLength(0);
+    useMeetingStore.getState().flush();
+    expect(useMeetingStore.getState().segments).toHaveLength(0);
   });
 });
 
 
 const entity = (entityId: string, value: string, segmentId: string) => ({
   type: 'entity:extracted' as const,
-  incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+  meetingId: '3f8a1c2e-0000-4000-8000-000000000011',
   seq: '1718040000200-0',
   entityId,
   entityType: 'ERROR_CODE' as const,
@@ -120,7 +120,7 @@ describe('applyEvent — entities', () => {
 
 const matchEvent = (queryId: string, docId: string) => ({
   type: 'match:historical' as const,
-  incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+  meetingId: '3f8a1c2e-0000-4000-8000-000000000011',
   seq: '1718040000300-0',
   queryId,
   matches: [
@@ -163,35 +163,35 @@ describe('applyEvent — state and health', () => {
 
   it('records an authoritative state change', () => {
     const state = applyEvent(
-      { ...emptyState(), incident: meta },
+      { ...emptyState(), meeting: meta },
       {
-        type: 'incident:state',
-        incidentId: meta.id,
+        type: 'meeting:state',
+        meetingId: meta.id,
         seq: '1718040000400-0',
         state: 'MITIGATING',
         since: '2026-08-21T14:40:00.000Z',
         actor: 'user-7',
       },
     );
-    expect(state.incident?.state).toBe('MITIGATING');
+    expect(state.meeting?.state).toBe('MITIGATING');
   });
 
-  it('ignores a state event that arrives before the incident is loaded', () => {
+  it('ignores a state event that arrives before the meeting is loaded', () => {
     const state = applyEvent(emptyState(), {
-      type: 'incident:state',
-      incidentId: meta.id,
+      type: 'meeting:state',
+      meetingId: meta.id,
       seq: '1718040000400-0',
       state: 'MITIGATING',
       since: '2026-08-21T14:40:00.000Z',
       actor: null,
     });
-    expect(state.incident).toBeNull();
+    expect(state.meeting).toBeNull();
   });
 
   it('records pipeline health', () => {
     const state = applyEvent(emptyState(), {
       type: 'pipeline:health',
-      incidentId: meta.id,
+      meetingId: meta.id,
       seq: '1718040000500-0',
       stage: 'ner',
       status: 'DEGRADED',
@@ -202,18 +202,18 @@ describe('applyEvent — state and health', () => {
 
   it('lets a socket state event win over a later metadata fetch', () => {
     // The fetch may have been in flight while the event arrived; the event is fresher.
-    useIncidentStore.getState().reset();
-    useIncidentStore.getState().enqueue({
-      type: 'incident:state',
-      incidentId: meta.id,
+    useMeetingStore.getState().reset();
+    useMeetingStore.getState().enqueue({
+      type: 'meeting:state',
+      meetingId: meta.id,
       seq: '1718040000600-0',
       state: 'MITIGATING',
       since: '2026-08-09T14:30:00.000Z',
       actor: 'priya',
     });
-    useIncidentStore.getState().flush();
-    useIncidentStore.getState().setIncident(meta);
-    expect(useIncidentStore.getState().incident?.state).toBe('MITIGATING');
+    useMeetingStore.getState().flush();
+    useMeetingStore.getState().setMeeting(meta);
+    expect(useMeetingStore.getState().meeting?.state).toBe('MITIGATING');
   });
 });
 
@@ -221,7 +221,7 @@ describe('applyEvent — postmortem', () => {
   it('records the post-mortem id when closure finishes', () => {
     const state = applyEvent(emptyState(), {
       type: 'postmortem:ready',
-      incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+      meetingId: '3f8a1c2e-0000-4000-8000-000000000011',
       seq: '1718040000900-0',
       postmortemId: 'pm-1',
     });
@@ -233,19 +233,19 @@ describe('applyEvent — postmortem', () => {
   });
 });
 
-describe('incident lifecycle state', () => {
-  const incidentId = '3f8a1c2e-0000-4000-8000-000000000010';
+describe('meeting lifecycle state', () => {
+  const meetingId = '3f8a1c2e-0000-4000-8000-000000000010';
   const stateEvent = (state: 'MITIGATING' | 'RESOLVED', seq = '400-0') =>
     ({
-      type: 'incident:state' as const,
-      incidentId,
+      type: 'meeting:state' as const,
+      meetingId,
       seq,
       state,
       since: '2026-08-09T14:30:00.000Z',
       actor: 'priya',
     }) as const;
 
-  it('records the state even before the incident metadata has loaded', () => {
+  it('records the state even before the meeting metadata has loaded', () => {
     // On resync the state arrives over the socket while the HTTP fetch may still be
     // in flight. Dropping it there is precisely the silent context loss that
     // acceptance criterion 8 is about.
@@ -256,15 +256,15 @@ describe('incident lifecycle state', () => {
   it('applies to the metadata too, once it exists', () => {
     const withMeta = {
       ...emptyState(),
-      incident: {
-        id: incidentId,
+      meeting: {
+        id: meetingId,
         title: 'Checkout down',
         severity: 'SEV-1',
         state: 'DETECTED' as const,
         createdAt: '2026-08-09T14:00:00.000Z',
       },
     };
-    expect(applyEvent(withMeta, stateEvent('MITIGATING')).incident?.state).toBe('MITIGATING');
+    expect(applyEvent(withMeta, stateEvent('MITIGATING')).meeting?.state).toBe('MITIGATING');
   });
 
   it('clears a pending click when the authoritative event arrives', () => {
@@ -282,7 +282,7 @@ describe('incident lifecycle state', () => {
     // be auto-inference under another name.
     const s = applyEvent(emptyState(), {
       type: 'state:suggested',
-      incidentId,
+      meetingId,
       seq: '401-0',
       suggestedState: 'RESOLVED',
       rationale: 'calling it resolved',
@@ -295,7 +295,7 @@ describe('incident lifecycle state', () => {
   it('drops a suggestion once the state it suggested has been set', () => {
     const suggested = applyEvent(emptyState(), {
       type: 'state:suggested',
-      incidentId,
+      meetingId,
       seq: '401-0',
       suggestedState: 'MITIGATING',
       rationale: 'rolling back',
@@ -306,7 +306,7 @@ describe('incident lifecycle state', () => {
   it('keeps a suggestion that points somewhere else', () => {
     const suggested = applyEvent(emptyState(), {
       type: 'state:suggested',
-      incidentId,
+      meetingId,
       seq: '401-0',
       suggestedState: 'RESOLVED',
       rationale: 'calling it resolved',
@@ -315,46 +315,46 @@ describe('incident lifecycle state', () => {
   });
 
   it('marks a state pending through the store, so the click is visible', () => {
-    useIncidentStore.getState().reset();
-    useIncidentStore.getState().markPending('MONITORING');
-    expect(useIncidentStore.getState().pendingState).toBe('MONITORING');
+    useMeetingStore.getState().reset();
+    useMeetingStore.getState().markPending('MONITORING');
+    expect(useMeetingStore.getState().pendingState).toBe('MONITORING');
   });
 });
 
 describe('entity focus', () => {
-  beforeEach(() => useIncidentStore.getState().reset());
+  beforeEach(() => useMeetingStore.getState().reset());
 
   it('starts with nothing focused', () => {
-    expect(useIncidentStore.getState().focusedEntityId).toBeNull();
+    expect(useMeetingStore.getState().focusedEntityId).toBeNull();
   });
 
   it('focuses an entity', () => {
-    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
-    expect(useIncidentStore.getState().focusedEntityId).toBe('ERROR_CODE:ERR_5011');
+    useMeetingStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    expect(useMeetingStore.getState().focusedEntityId).toBe('ERROR_CODE:ERR_5011');
   });
 
   it('clears when the same entity is chosen twice', () => {
     // The chip is the toggle. A focus you can enter and not leave is a trap.
-    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
-    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
-    expect(useIncidentStore.getState().focusedEntityId).toBeNull();
+    useMeetingStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    useMeetingStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    expect(useMeetingStore.getState().focusedEntityId).toBeNull();
   });
 
   it('replaces the focus when a different entity is chosen', () => {
-    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
-    useIncidentStore.getState().focusEntity('SERVICE_NAME:payment-svc');
-    expect(useIncidentStore.getState().focusedEntityId).toBe('SERVICE_NAME:payment-svc');
+    useMeetingStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    useMeetingStore.getState().focusEntity('SERVICE_NAME:payment-svc');
+    expect(useMeetingStore.getState().focusedEntityId).toBe('SERVICE_NAME:payment-svc');
   });
 
   it('clears explicitly on null', () => {
-    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
-    useIncidentStore.getState().focusEntity(null);
-    expect(useIncidentStore.getState().focusedEntityId).toBeNull();
+    useMeetingStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    useMeetingStore.getState().focusEntity(null);
+    expect(useMeetingStore.getState().focusedEntityId).toBeNull();
   });
 
-  it('is cleared by a reset, so a new incident starts unfocused', () => {
-    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
-    useIncidentStore.getState().reset();
-    expect(useIncidentStore.getState().focusedEntityId).toBeNull();
+  it('is cleared by a reset, so a new meeting starts unfocused', () => {
+    useMeetingStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    useMeetingStore.getState().reset();
+    expect(useMeetingStore.getState().focusedEntityId).toBeNull();
   });
 });

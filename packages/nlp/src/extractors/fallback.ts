@@ -18,11 +18,11 @@ const DEFAULT_THRESHOLD = 3;
  * nothing, so a provider outage would otherwise show up as the room quietly getting
  * no entities and nobody being told.
  *
- * The handover is permanent for the incident. A provider that failed three times in
- * a row will fail the fourth, and flapping between extractors mid-incident would
+ * The handover is permanent for the meeting. A provider that failed three times in
+ * a row will fail the fourth, and flapping between extractors mid-meeting would
  * extract the same phrase differently either side of a retry while the status pill
- * flickered. A new incident builds a new extractor, because the outage may have
- * passed and each incident is a fresh decision.
+ * flickered. A new meeting builds a new extractor, because the outage may have
+ * passed and each meeting is a fresh decision.
  */
 export function withFallback(opts: FallbackOptions): EntityExtractor {
   const threshold = opts.failuresBeforeFallback ?? DEFAULT_THRESHOLD;

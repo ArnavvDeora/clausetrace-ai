@@ -24,7 +24,7 @@ describe('control stream', () => {
     await ensureControlGroup(redis, 'g-join');
     const seq = await publishControl(redis, {
       type: 'join',
-      incidentId: '3f8a1c2e-0000-4000-8000-000000000030',
+      meetingId: '3f8a1c2e-0000-4000-8000-000000000030',
       channelId: 'chan-1',
     });
     expect(seq).toMatch(/^\d+-\d+$/);
@@ -45,7 +45,7 @@ describe('control stream', () => {
     await ensureControlGroup(redis, 'g-leave');
     await publishControl(redis, {
       type: 'leave',
-      incidentId: '3f8a1c2e-0000-4000-8000-000000000031',
+      meetingId: '3f8a1c2e-0000-4000-8000-000000000031',
       channelId: null,
     });
 
@@ -64,7 +64,7 @@ describe('control stream', () => {
   it('rejects an unknown command type at publish time', async () => {
     await expect(
       // @ts-expect-error deliberately invalid
-      publishControl(redis, { type: 'explode', incidentId: 'x', channelId: null }),
+      publishControl(redis, { type: 'explode', meetingId: 'x', channelId: null }),
     ).rejects.toThrow();
   });
 });

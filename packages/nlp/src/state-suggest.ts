@@ -18,7 +18,7 @@ const RULES: Array<{ state: IncidentState; phrases: RegExp[] }> = [
       /calling it resolved/,
       /marking (?:it|this) resolved/,
       /we're all clear/,
-      /incident is (?:over|closed)/,
+      /meeting is (?:over|closed)/,
     ],
   },
   {

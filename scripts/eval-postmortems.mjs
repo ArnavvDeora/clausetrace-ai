@@ -11,7 +11,7 @@
 //   node scripts/eval-postmortems.mjs --judge     # runs the judge (needs GROQ_API_KEY)
 //
 // Human ratings live in fixtures/benchmark/postmortem-human.jsonl, one per line:
-//   {"id":"<incident uuid>","scores":{"accuracy":4,"completeness":5,...}}
+//   {"id":"<meeting uuid>","scores":{"accuracy":4,"completeness":5,...}}
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -32,7 +32,7 @@ const judging = process.argv.slice(2).includes('--judge');
 const MIN_VALIDATION_SAMPLES = 10;
 
 const pool = createPool();
-const { rows } = await pool.query('select incident_id, generated_by from postmortems');
+const { rows } = await pool.query('select meeting_id, generated_by from postmortems');
 
 if (rows.length === 0) {
   console.error('No post-mortems stored yet. Close an incident: pnpm demo, then close it.');
@@ -42,8 +42,8 @@ if (rows.length === 0) {
 
 const documents = [];
 for (const row of rows) {
-  const doc = await readPostmortem(pool, row.incident_id);
-  if (doc !== null) documents.push({ id: row.incident_id, doc });
+  const doc = await readPostmortem(pool, row.meeting_id);
+  if (doc !== null) documents.push({ id: row.meeting_id, doc });
 }
 
 const validity = schemaValidity(documents.map((d) => d.doc));

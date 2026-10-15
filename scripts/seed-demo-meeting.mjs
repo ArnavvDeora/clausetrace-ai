@@ -1,18 +1,18 @@
-// Seeds a demo org + incident and prints the incident id on stdout.
+// Seeds a demo org + meeting and prints the meeting id on stdout.
 // Imports the BUILT api artifacts so the e2e run exercises the same code that
 // ships, and so no TypeScript transpiler is needed in the e2e path.
 // Requires: pnpm -r build
 import { createPool } from '../apps/api/dist/db/pool.js';
 import { runMigrations } from '../apps/api/dist/db/migrate.js';
-import { createOrg, createIncident } from '../apps/api/dist/db/incidents.js';
+import { createOrg, createMeeting } from '../apps/api/dist/db/meetings.js';
 
 const pool = createPool();
 await runMigrations(pool);
 const orgId = await createOrg(pool, 'demo-org');
-const incidentId = await createIncident(pool, {
+const meetingId = await createMeeting(pool, {
   orgId,
   title: 'Checkout failures — payment-svc',
   severity: 'SEV-1',
 });
-console.log(incidentId);
+console.log(meetingId);
 await pool.end();

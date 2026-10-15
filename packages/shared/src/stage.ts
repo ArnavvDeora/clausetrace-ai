@@ -1,6 +1,6 @@
 export interface StageLine {
   msg: 'stage';
-  incidentId: string;
+  meetingId: string;
   stage: string;
   durationMs: number;
   degradeLevel: number;
@@ -8,7 +8,7 @@ export interface StageLine {
 
 export interface StageOptions {
   stage: string;
-  incidentId: string;
+  meetingId: string;
   degradeLevel?: number;
   log?: (line: StageLine) => void;
 }
@@ -26,7 +26,7 @@ export async function timeStage<T>(opts: StageOptions, fn: () => Promise<T>): Pr
   const emit = (): void => {
     const line: StageLine = {
       msg: 'stage',
-      incidentId: opts.incidentId,
+      meetingId: opts.meetingId,
       stage: opts.stage,
       durationMs: Date.now() - started,
       degradeLevel: opts.degradeLevel ?? 0,

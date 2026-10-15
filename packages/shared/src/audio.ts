@@ -2,7 +2,7 @@
 export const BYTES_PER_MS = 32;
 
 export interface PcmChunk {
-  incidentId: string;
+  meetingId: string;
   speaker: string | null;
   pcm: Uint8Array;
   /** ISO-8601 wall-clock time at which this chunk was produced. */
@@ -11,7 +11,7 @@ export interface PcmChunk {
 
 /** A transcript segment as produced by a transcriber, before it reaches the bus. */
 export interface TranscriptSegment {
-  incidentId: string;
+  meetingId: string;
   externalId: string;
   speaker: string | null;
   text: string;
@@ -20,7 +20,7 @@ export interface TranscriptSegment {
 }
 
 export interface AudioSource {
-  subscribe(incidentId: string): AsyncIterable<PcmChunk>;
+  subscribe(meetingId: string): AsyncIterable<PcmChunk>;
 }
 
 export interface AudioTranscriber {

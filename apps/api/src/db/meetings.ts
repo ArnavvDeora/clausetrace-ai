@@ -1,7 +1,7 @@
 import type { Pool } from 'pg';
 import type { IncidentState } from '@clausetrace/shared';
 
-export interface IncidentRow {
+export interface MeetingRow {
   id: string;
   orgId: string;
   title: string;
@@ -20,22 +20,22 @@ export async function createOrg(pool: Pool, name: string): Promise<string> {
   return rows[0]!.id;
 }
 
-export async function createIncident(
+export async function createMeeting(
   pool: Pool,
   input: { orgId: string; title: string; severity: string; channelId?: string | null },
 ): Promise<string> {
   const { rows } = await pool.query<{ id: string }>(
-    `insert into incidents (org_id, title, severity, channel_id)
+    `insert into meetings (org_id, title, severity, channel_id)
      values ($1,$2,$3,$4) returning id`,
     [input.orgId, input.title, input.severity, input.channelId ?? null],
   );
   return rows[0]!.id;
 }
 
-export async function getIncident(pool: Pool, id: string): Promise<IncidentRow | null> {
+export async function getMeeting(pool: Pool, id: string): Promise<MeetingRow | null> {
   const { rows } = await pool.query(
     `select id, org_id, title, severity, state, channel_id, created_at, closed_at
-       from incidents where id = $1`,
+       from meetings where id = $1`,
     [id],
   );
   const r = rows[0];
@@ -54,31 +54,31 @@ export async function getIncident(pool: Pool, id: string): Promise<IncidentRow |
 
 export async function setConsentMessageId(
   pool: Pool,
-  incidentId: string,
+  meetingId: string,
   messageId: string,
 ): Promise<void> {
-  await pool.query('update incidents set consent_message_id = $2 where id = $1', [
-    incidentId,
+  await pool.query('update meetings set consent_message_id = $2 where id = $1', [
+    meetingId,
     messageId,
   ]);
 }
 
 /**
- * Closes an open incident. The `closed_at is null` guard makes this idempotent-safe:
+ * Closes an open meeting. The `closed_at is null` guard makes this idempotent-safe:
  * a second call affects no rows and returns null, which the endpoint maps to 409.
  */
-export async function closeIncident(
+export async function closeMeeting(
   pool: Pool,
-  incidentId: string,
+  meetingId: string,
 ): Promise<{ mttrSeconds: number } | null> {
   const { rows } = await pool.query<{ mttr_seconds: number }>(
-    `update incidents
+    `update meetings
         set state = 'RESOLVED',
             closed_at = now(),
             mttr_seconds = greatest(0, extract(epoch from (now() - created_at))::int)
       where id = $1 and closed_at is null
       returning mttr_seconds`,
-    [incidentId],
+    [meetingId],
   );
   const r = rows[0];
   return r ? { mttrSeconds: r.mttr_seconds } : null;

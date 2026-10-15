@@ -18,7 +18,7 @@ const ChatCompletionSchema = z.object({
 });
 
 const SYSTEM_PROMPT = [
-  'You extract technical entities from incident call transcript lines.',
+  'You extract technical entities from meeting call transcript lines.',
   'Reply with JSON: {"entities":[{"type","value","confidence"}]} and nothing else.',
   `type is one of: ${ENTITY_TYPES.join(', ')}.`,
   'value must be copied exactly from the transcript, character for character.',
@@ -38,7 +38,7 @@ export interface OpenAiCompatibleExtractorOptions {
 /**
  * Groq and Ollama both serve OpenAI's chat-completions API, so the provider is
  * configuration rather than code. Named for the protocol it speaks: a reader
- * deciding whether incident text leaves the building should not have to know that a
+ * deciding whether meeting text leaves the building should not have to know that a
  * class called Groq-something is what runs when the provider is local (§6).
  */
 export class OpenAiCompatibleEntityExtractor implements EntityExtractor {

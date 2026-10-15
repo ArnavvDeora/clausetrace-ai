@@ -5,7 +5,7 @@ export interface StateChange {
   state: IncidentState;
   since: string;
   actor: string | null;
-  /** False when the incident was already in that state — the caller broadcasts nothing. */
+  /** False when the meeting was already in that state — the caller broadcasts nothing. */
   changed: boolean;
 }
 
@@ -25,7 +25,7 @@ const iso = (value: string | Date): string => new Date(value).toISOString();
  */
 export async function setIncidentState(
   pool: Pool,
-  incidentId: string,
+  meetingId: string,
   state: IncidentState,
   actor: string | null,
 ): Promise<StateChange> {
@@ -36,26 +36,26 @@ export async function setIncidentState(
     // Locked for the duration: two commanders clicking at once must not both see the
     // old state and both write a transition.
     const { rows } = await client.query<{ state: IncidentState }>(
-      'select state from incidents where id = $1 for update',
-      [incidentId],
+      'select state from meetings where id = $1 for update',
+      [meetingId],
     );
     const existing = rows[0];
     if (!existing) {
       await client.query('rollback');
-      throw new Error(`no such incident: ${incidentId}`);
+      throw new Error(`no such meeting: ${meetingId}`);
     }
 
     if (existing.state === state) {
       await client.query('rollback');
-      const unchanged = await currentState(pool, incidentId);
+      const unchanged = await currentState(pool, meetingId);
       return { ...unchanged!, changed: false };
     }
 
-    await client.query('update incidents set state = $2 where id = $1', [incidentId, state]);
+    await client.query('update meetings set state = $2 where id = $1', [meetingId, state]);
     const { rows: written } = await client.query<{ at: string }>(
-      `insert into incident_state_transitions (incident_id, state, actor)
+      `insert into incident_state_transitions (meeting_id, state, actor)
        values ($1, $2, $3) returning at`,
-      [incidentId, state, actor],
+      [meetingId, state, actor],
     );
     await client.query('commit');
 
@@ -69,11 +69,11 @@ export async function setIncidentState(
 }
 
 /**
- * `since` falls back to the incident's creation time: an incident that has never
+ * `since` falls back to the meeting's creation time: a meeting that has never
  * transitioned has been DETECTED since it was created, which is true and needs no
- * backfill for the incidents that predate the ledger.
+ * backfill for the meetings that predate the ledger.
  */
-export async function currentState(pool: Pool, incidentId: string): Promise<StateChange | null> {
+export async function currentState(pool: Pool, meetingId: string): Promise<StateChange | null> {
   const { rows } = await pool.query<{
     state: IncidentState;
     created_at: string;
@@ -81,15 +81,15 @@ export async function currentState(pool: Pool, incidentId: string): Promise<Stat
     actor: string | null;
   }>(
     `select i.state, i.created_at, t.at, t.actor
-       from incidents i
+       from meetings i
        left join lateral (
          select at, actor from incident_state_transitions
-          where incident_id = i.id
+          where meeting_id = i.id
           order by at desc, id desc
           limit 1
        ) t on true
       where i.id = $1`,
-    [incidentId],
+    [meetingId],
   );
 
   const row = rows[0];
@@ -104,11 +104,11 @@ export async function currentState(pool: Pool, incidentId: string): Promise<Stat
 }
 
 /** Oldest first, which is the order the MTTR study reads time-in-state from. */
-export async function stateHistory(pool: Pool, incidentId: string): Promise<StateTransition[]> {
+export async function stateHistory(pool: Pool, meetingId: string): Promise<StateTransition[]> {
   const { rows } = await pool.query<{ state: IncidentState; actor: string | null; at: string }>(
     `select state, actor, at from incident_state_transitions
-      where incident_id = $1 order by at asc, id asc`,
-    [incidentId],
+      where meeting_id = $1 order by at asc, id asc`,
+    [meetingId],
   );
   return rows.map((r) => ({ state: r.state, actor: r.actor, at: iso(r.at) }));
 }

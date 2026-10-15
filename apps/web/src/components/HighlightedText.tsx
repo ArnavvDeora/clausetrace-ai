@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import { styleFor } from '../entityTypes.js';
-import type { IndexedMention } from '../store/incidentStore.js';
+import type { IndexedMention } from '../store/meetingStore.js';
 
 export interface TextPart {
   text: string;

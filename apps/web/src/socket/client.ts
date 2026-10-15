@@ -1,13 +1,13 @@
 import { io } from 'socket.io-client';
 import { ServerEventSchema, type IncidentState as IncidentLifecycleState } from '@clausetrace/shared';
-import { useIncidentStore, startFlushLoop } from '../store/incidentStore.js';
+import { useMeetingStore, startFlushLoop } from '../store/meetingStore.js';
 
 /** Every server->client channel the dashboard listens on (§5.3). */
 const SERVER_EVENTS = [
   'transcript:segment',
   'entity:extracted',
   'match:historical',
-  'incident:state',
+  'meeting:state',
   'state:suggested',
   'pipeline:health',
   'postmortem:ready',
@@ -26,15 +26,15 @@ export function requestIncidentState(state: IncidentLifecycleState): boolean {
   return true;
 }
 
-export function connectIncidentSocket(incidentId: string, url: string): () => void {
+export function connectMeetingSocket(meetingId: string, url: string): () => void {
   const socket = io(url, { transports: ['websocket'] });
   const stopFlush = startFlushLoop(100);
-  const store = useIncidentStore.getState();
+  const store = useMeetingStore.getState();
 
   socket.on('connect', () => {
     store.setConnection('live');
     // lastSeq is null on first connect → full history; non-null after a drop → tail only.
-    socket.emit('incident:resync', { incidentId, lastSeq: useIncidentStore.getState().lastSeq });
+    socket.emit('meeting:resync', { meetingId, lastSeq: useMeetingStore.getState().lastSeq });
   });
 
   socket.on('disconnect', () => {
@@ -50,15 +50,15 @@ export function connectIncidentSocket(incidentId: string, url: string): () => vo
         console.warn(`dropped malformed ${name}`, parsed.error.issues);
         return;
       }
-      useIncidentStore.getState().enqueue(parsed.data);
+      useMeetingStore.getState().enqueue(parsed.data);
     });
   }
 
   setState = (state) => {
     // Marked pending here rather than applied: the change lands through the same
     // reducer as every other client's, from the authoritative broadcast.
-    useIncidentStore.getState().markPending(state);
-    socket.emit('incident:setState', { incidentId, state, actor: null });
+    useMeetingStore.getState().markPending(state);
+    socket.emit('meeting:setState', { meetingId, state, actor: null });
   };
 
   return () => {

@@ -10,21 +10,21 @@ import {
 } from '@clausetrace/bus';
 import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
-import { createOrg, createIncident } from '../../src/db/incidents.js';
+import { createOrg, createMeeting } from '../../src/db/meetings.js';
 import { readSegmentsAfter } from '../../src/db/segments.js';
 import { startConsumer } from '../../src/pipeline/consumer.js';
 
 let pool: Pool;
 let redis: RedisClient;
-let incidentId: string;
+let meetingId: string;
 
 beforeAll(async () => {
   pool = createPool();
   redis = createRedis();
   await runMigrations(pool);
   const orgId = await createOrg(pool, 'consumer-org');
-  incidentId = await createIncident(pool, { orgId, title: 'Consumer test', severity: 'SEV-2' });
-  await redis.del(streamKey(incidentId));
+  meetingId = await createMeeting(pool, { orgId, title: 'Consumer test', severity: 'SEV-2' });
+  await redis.del(streamKey(meetingId));
 });
 
 afterAll(async () => {
@@ -33,7 +33,7 @@ afterAll(async () => {
 });
 
 const seg = (externalId: string, isFinal: boolean) => ({
-  incidentId,
+  meetingId,
   externalId,
   speaker: 'Priya',
   text: 'ERR_5011',
@@ -53,12 +53,12 @@ async function waitFor(fn: () => boolean, ms = 5000): Promise<void> {
 describe('startConsumer', () => {
   it('persists final segments, skips interim, and emits both', async () => {
     const events: TranscriptSegmentEvent[] = [];
-    await ensureGroup(redis, incidentId, 'api');
+    await ensureGroup(redis, meetingId, 'api');
 
     const handle = startConsumer({
       redis: createRedis(),
       pool,
-      incidentId,
+      meetingId,
       group: 'api',
       consumer: 'test-1',
       onEvent: (e) => events.push(e),
@@ -75,7 +75,7 @@ describe('startConsumer', () => {
     expect(events.map((e) => e.segmentId)).toEqual(['c1', 'c1', 'c2']);
     expect(events.every((e) => /^\d+-\d+$/.test(e.seq))).toBe(true);
 
-    const persisted = await readSegmentsAfter(pool, incidentId, null, 100);
+    const persisted = await readSegmentsAfter(pool, meetingId, null, 100);
     expect(persisted.map((r) => r.externalId).sort()).toEqual(['c1', 'c2']);
     expect(persisted.every((r) => r.isFinal)).toBe(true);
   });
@@ -85,12 +85,12 @@ describe('startConsumer — redaction and enrichment', () => {
   it('persists the redacted text and broadcasts it, never the original', async () => {
     const events: TranscriptSegmentEvent[] = [];
     const group = 'redaction';
-    await ensureGroup(redis, incidentId, group);
+    await ensureGroup(redis, meetingId, group);
 
     const handle = startConsumer({
       redis: createRedis(),
       pool,
-      incidentId,
+      meetingId,
       group,
       consumer: 'c1',
       prepare: (text) => ({
@@ -107,7 +107,7 @@ describe('startConsumer — redaction and enrichment', () => {
     await waitFor(() => events.length === 1);
 
     expect(events[0]?.text).not.toContain('AKIA');
-    const persisted = await readSegmentsAfter(pool, incidentId, null, 50);
+    const persisted = await readSegmentsAfter(pool, meetingId, null, 50);
     const stored = persisted.find((p) => p.externalId === 'redacted-1');
     expect(stored?.text).not.toContain('AKIA');
     expect(stored?.text).toContain('[REDACTED:AWS_KEY]');
@@ -119,12 +119,12 @@ describe('startConsumer — redaction and enrichment', () => {
   it('reports the redaction so it can be logged', async () => {
     const logged: Array<{ kind: string; count: number }> = [];
     const group = 'redaction-log';
-    await ensureGroup(redis, incidentId, group);
+    await ensureGroup(redis, meetingId, group);
 
     const handle = startConsumer({
       redis: createRedis(),
       pool,
-      incidentId,
+      meetingId,
       group,
       consumer: 'c1',
       prepare: () => ({ text: 'clean', redactions: [{ kind: 'AWS_KEY', count: 1 }] }),
@@ -147,12 +147,12 @@ describe('startConsumer — redaction and enrichment', () => {
     // extraction must never sit in front of it.
     const order: string[] = [];
     const group = 'enrich-order';
-    await ensureGroup(redis, incidentId, group);
+    await ensureGroup(redis, meetingId, group);
 
     const handle = startConsumer({
       redis: createRedis(),
       pool,
-      incidentId,
+      meetingId,
       group,
       consumer: 'c1',
       onEvent: () => order.push('broadcast'),
@@ -175,7 +175,7 @@ describe('startConsumer — redaction and enrichment', () => {
     // regress in a refactor with nothing to catch it.
     const broadcast: string[] = [];
     const group = 'enrich-nonblocking';
-    await ensureGroup(redis, incidentId, group);
+    await ensureGroup(redis, meetingId, group);
 
     let release!: () => void;
     const held = new Promise<void>((resolve) => {
@@ -185,7 +185,7 @@ describe('startConsumer — redaction and enrichment', () => {
     const handle = startConsumer({
       redis: createRedis(),
       pool,
-      incidentId,
+      meetingId,
       group,
       consumer: 'c1',
       onEvent: (event) => broadcast.push(event.segmentId),

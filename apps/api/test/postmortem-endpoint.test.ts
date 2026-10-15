@@ -3,7 +3,7 @@ import request from 'supertest';
 import type { Pool } from 'pg';
 import { createPool } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
-import { createOrg, createIncident } from '../src/db/incidents.js';
+import { createOrg, createMeeting } from '../src/db/meetings.js';
 import { writeClosure } from '../src/db/postmortems.js';
 import { createServer } from '../src/server.js';
 
@@ -21,13 +21,13 @@ const postmortem = {
 };
 
 async function seedClosed(): Promise<string> {
-  const incidentId = await createIncident(pool, {
+  const meetingId = await createMeeting(pool, {
     orgId,
     title: 'Checkout failures',
     severity: 'SEV-1',
   });
   await writeClosure(pool, {
-    incidentId,
+    meetingId,
     orgId,
     title: 'Checkout failures',
     postmortem,
@@ -35,7 +35,7 @@ async function seedClosed(): Promise<string> {
     chunks: [],
     entities: [],
   });
-  return incidentId;
+  return meetingId;
 }
 
 beforeAll(async () => {
@@ -47,10 +47,10 @@ afterAll(async () => {
   await pool.end();
 });
 
-describe('GET /api/incidents/:id/postmortem', () => {
-  it('returns the document for a closed incident', async () => {
+describe('GET /api/meetings/:id/postmortem', () => {
+  it('returns the document for a closed meeting', async () => {
     const id = await seedClosed();
-    const res = await request(createServer({ pool })).get(`/api/incidents/${id}/postmortem`);
+    const res = await request(createServer({ pool })).get(`/api/meetings/${id}/postmortem`);
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
@@ -63,7 +63,7 @@ describe('GET /api/incidents/:id/postmortem', () => {
 
   it('carries the timeline and the action items', async () => {
     const id = await seedClosed();
-    const res = await request(createServer({ pool })).get(`/api/incidents/${id}/postmortem`);
+    const res = await request(createServer({ pool })).get(`/api/meetings/${id}/postmortem`);
 
     expect(res.body.timeline).toEqual(postmortem.timeline);
     expect(res.body.actionItems).toEqual(postmortem.actionItems);
@@ -74,23 +74,23 @@ describe('GET /api/incidents/:id/postmortem', () => {
     // A reader who cannot tell a model's summary from a mechanical one has no way to
     // weigh it, and §5.5 argues for the fallback precisely because it is honest.
     const id = await seedClosed();
-    const res = await request(createServer({ pool })).get(`/api/incidents/${id}/postmortem`);
+    const res = await request(createServer({ pool })).get(`/api/meetings/${id}/postmortem`);
 
     expect(res.body.generatedBy).toBe('template_fallback');
     expect(typeof res.body.generatedAt).toBe('string');
   });
 
-  it('returns 404 for an incident that has not been closed', async () => {
-    const id = await createIncident(pool, { orgId, title: 'Still open', severity: 'SEV-3' });
-    const res = await request(createServer({ pool })).get(`/api/incidents/${id}/postmortem`);
+  it('returns 404 for a meeting that has not been closed', async () => {
+    const id = await createMeeting(pool, { orgId, title: 'Still open', severity: 'SEV-3' });
+    const res = await request(createServer({ pool })).get(`/api/meetings/${id}/postmortem`);
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: 'not_found' });
   });
 
-  it('returns 404 for an unknown incident', async () => {
+  it('returns 404 for an unknown meeting', async () => {
     const res = await request(createServer({ pool })).get(
-      '/api/incidents/3f8a1c2e-0000-4000-8000-0000000000ee/postmortem',
+      '/api/meetings/3f8a1c2e-0000-4000-8000-0000000000ee/postmortem',
     );
     expect(res.status).toBe(404);
   });
@@ -98,7 +98,7 @@ describe('GET /api/incidents/:id/postmortem', () => {
   it('rejects an id that is not a uuid rather than asking postgres', async () => {
     // Postgres raises 22P02 on a malformed uuid, which would surface as a 500 and
     // read as an outage rather than a bad request.
-    const res = await request(createServer({ pool })).get('/api/incidents/nope/postmortem');
+    const res = await request(createServer({ pool })).get('/api/meetings/nope/postmortem');
     expect(res.status).toBe(400);
   });
 });

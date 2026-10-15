@@ -38,7 +38,7 @@ export class HttpMeetingsApi implements MeetingsApi {
   }
 
   async open(input: { title: string; channelId: string }): Promise<string> {
-    const res = await this.request('/api/incidents', {
+    const res = await this.request('/api/meetings', {
       method: 'POST',
       body: JSON.stringify({
         orgId: this.opts.orgId,
@@ -52,12 +52,12 @@ export class HttpMeetingsApi implements MeetingsApi {
   }
 
   async close(id: string): Promise<void> {
-    const res = await this.request(`/api/incidents/${id}/close`, { method: 'POST' });
+    const res = await this.request(`/api/meetings/${id}/close`, { method: 'POST' });
     if (!res.ok && res.status !== 409) throw new Error(`api refused to close the meeting: ${res.status}`);
   }
 
   async isOpen(id: string): Promise<boolean> {
-    const res = await this.request(`/api/incidents/${id}`);
+    const res = await this.request(`/api/meetings/${id}`);
     if (!res.ok) return false;
     return ((await res.json()) as { closedAt: string | null }).closedAt === null;
   }

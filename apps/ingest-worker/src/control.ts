@@ -7,10 +7,10 @@ export interface ControlLoopDeps {
   group: string;
   consumer: string;
   announcer?: AnnouncerPort;
-  /** Persist the consent message id against the incident. */
-  onConsent?: (incidentId: string, messageId: string) => Promise<void>;
-  startCapture: (incidentId: string, channelId: string | null) => Promise<void>;
-  stopCapture: (incidentId: string) => Promise<void>;
+  /** Persist the consent message id against the meeting. */
+  onConsent?: (meetingId: string, messageId: string) => Promise<void>;
+  startCapture: (meetingId: string, channelId: string | null) => Promise<void>;
+  stopCapture: (meetingId: string) => Promise<void>;
   onError?: (err: unknown) => void;
 }
 
@@ -32,26 +32,26 @@ export function startControlLoop(deps: ControlLoopDeps): ControlLoopHandle {
       200,
       () => running,
     )) {
-      const { type, incidentId, channelId } = entry.command;
+      const { type, meetingId, channelId } = entry.command;
 
       // One unserviceable command — a missing credential, a channel the bot cannot
       // join — must not end the loop: the worker is a long-lived process and the
-      // next incident still needs it. The entry is acked either way, so a poison
+      // next meeting still needs it. The entry is acked either way, so a poison
       // command is not redelivered forever.
       try {
         if (type === 'join') {
           // Consent is posted BEFORE capture begins — a legal requirement, not a nicety.
           if (deps.announcer && channelId !== null) {
             const messageId = await deps.announcer.announce(channelId, CONSENT_TEXT);
-            await deps.onConsent?.(incidentId, messageId);
+            await deps.onConsent?.(meetingId, messageId);
           }
-          await deps.startCapture(incidentId, channelId);
+          await deps.startCapture(meetingId, channelId);
         } else {
-          await deps.stopCapture(incidentId);
+          await deps.stopCapture(meetingId);
         }
       } catch (err: unknown) {
         if (deps.onError) deps.onError(err);
-        else console.error(JSON.stringify({ msg: 'control command failed', type, incidentId }), err);
+        else console.error(JSON.stringify({ msg: 'control command failed', type, meetingId }), err);
       }
 
       await ackControl(deps.redis, deps.group, entry.seq);

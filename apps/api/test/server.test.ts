@@ -31,7 +31,7 @@ describe('cross-origin access', () => {
 
   it('answers a preflight so a POST with a json body is permitted', async () => {
     const res = await request(createServer())
-      .options('/api/incidents/abc/close')
+      .options('/api/meetings/abc/close')
       .set('Origin', 'https://clausetrace.vercel.app')
       .set('Access-Control-Request-Method', 'POST');
     expect(res.status).toBe(204);

@@ -5,21 +5,21 @@ export interface IngestDeps {
   source: AudioSource;
   transcriber: AudioTranscriber;
   redis: RedisClient;
-  incidentId: string;
+  meetingId: string;
   /**
    * Called when transcription stops (§5.4 level 4). A transcript that simply ends
    * looks identical to a room that went quiet, and only this process knows which it
    * was — so the room is told rather than left to guess.
    */
   onAsrHealth?: (report: {
-    incidentId: string;
+    meetingId: string;
     status: 'OK' | 'DOWN';
     reason: string | null;
   }) => Promise<void>;
 }
 
 export async function runIngest(deps: IngestDeps): Promise<number> {
-  const chunks = deps.source.subscribe(deps.incidentId);
+  const chunks = deps.source.subscribe(deps.meetingId);
   let published = 0;
 
   try {
@@ -32,7 +32,7 @@ export async function runIngest(deps: IngestDeps): Promise<number> {
     // the room must not be left watching a transcript that has quietly stopped.
     await deps
       .onAsrHealth?.({
-        incidentId: deps.incidentId,
+        meetingId: deps.meetingId,
         status: 'DOWN',
         reason: err instanceof Error ? err.message : String(err),
       })

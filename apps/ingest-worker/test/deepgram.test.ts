@@ -8,7 +8,7 @@ import {
 import { DeepgramTranscriber } from '../src/transcribers/deepgram.js';
 import { startFakeDeepgram, type FakeDeepgram } from './fakes/deepgram-server.js';
 
-const incidentId = '3f8a1c2e-0000-4000-8000-000000000020';
+const meetingId = '3f8a1c2e-0000-4000-8000-000000000020';
 let fake: FakeDeepgram;
 
 beforeEach(async () => {
@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 const chunk = (speaker: string | null): PcmChunk => ({
-  incidentId,
+  meetingId,
   speaker,
   pcm: new Uint8Array(20 * BYTES_PER_MS),
   ts: '2026-08-10T10:00:00.000Z',
@@ -137,7 +137,7 @@ describe('DeepgramTranscriber', () => {
     input.close();
   });
 
-  it('tags segments with the speaker and incident id', async () => {
+  it('tags segments with the speaker and meeting id', async () => {
     const input = new AsyncQueue<PcmChunk>();
     const collected = take(transcriber().stream(input), 1);
     input.push(chunk('Priya'));
@@ -145,7 +145,7 @@ describe('DeepgramTranscriber', () => {
     fake.emitTranscript({ transcript: 'hello', isFinal: true });
     const segs = await collected;
     expect(segs[0]!.speaker).toBe('Priya');
-    expect(segs[0]!.incidentId).toBe(incidentId);
+    expect(segs[0]!.meetingId).toBe(meetingId);
     input.close();
   });
 

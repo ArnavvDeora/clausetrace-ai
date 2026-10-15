@@ -13,7 +13,7 @@ export function asrHealthEvent(report: AsrHealth, seq: string): PipelineHealthEv
   const degradeLevel = report.status === 'DOWN' ? ASR_DOWN_LEVEL : 0;
   return {
     type: 'pipeline:health',
-    incidentId: report.incidentId,
+    meetingId: report.meetingId,
     seq,
     stage: 'asr',
     status: statusForLevel(degradeLevel),

@@ -4,7 +4,7 @@ import { extractEntities, type EntityType } from '@clausetrace/extract';
 export type ChunkKind = 'SYMPTOMS' | 'ROOT_CAUSE' | 'RESOLUTION' | 'TIMELINE';
 
 export interface KnowledgeDocInput {
-  source: 'MINED_PUBLIC' | 'SYNTHETIC' | 'AUTHORED' | 'INCIDENT';
+  source: 'MINED_PUBLIC' | 'SYNTHETIC' | 'AUTHORED' | 'MEETING';
   title: string;
   symptoms: string;
   rootCause: string;
@@ -14,7 +14,7 @@ export interface KnowledgeDocInput {
   sourceUrl: string;
   contentHash: string;
   orgId?: string | null;
-  incidentId?: string | null;
+  meetingId?: string | null;
 }
 
 export interface ChunkInput {
@@ -47,7 +47,7 @@ export async function upsertKnowledgeDoc(
   const { rows } = await pool.query(
     `insert into knowledge_docs
        (org_id, source, title, symptoms, root_cause, resolution, timeline,
-        affected_services, source_url, content_hash, incident_id)
+        affected_services, source_url, content_hash, meeting_id)
      values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
      on conflict (source_url) do update set
        title = excluded.title,
@@ -70,7 +70,7 @@ export async function upsertKnowledgeDoc(
       doc.affectedServices === undefined ? null : JSON.stringify(doc.affectedServices),
       doc.sourceUrl,
       doc.contentHash,
-      doc.incidentId ?? null,
+      doc.meetingId ?? null,
     ],
   );
 

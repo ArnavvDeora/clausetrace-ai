@@ -2,17 +2,17 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { Pool } from 'pg';
 import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
-import { createOrg, createIncident } from '../../src/db/incidents.js';
+import { createOrg, createMeeting } from '../../src/db/meetings.js';
 import { insertSegment, readSegmentsAfter } from '../../src/db/segments.js';
 
 let pool: Pool;
-let incidentId: string;
+let meetingId: string;
 
 beforeAll(async () => {
   pool = createPool();
   await runMigrations(pool);
   const orgId = await createOrg(pool, 'test-org');
-  incidentId = await createIncident(pool, { orgId, title: 'Checkout failures', severity: 'SEV-1' });
+  meetingId = await createMeeting(pool, { orgId, title: 'Checkout failures', severity: 'SEV-1' });
 });
 
 afterAll(async () => {
@@ -20,7 +20,7 @@ afterAll(async () => {
 });
 
 const seg = (externalId: string, seq: string) => ({
-  incidentId,
+  meetingId,
   externalId,
   speaker: 'Priya',
   text: 'payment-svc is throwing ERR_5011',
@@ -33,7 +33,7 @@ describe('insertSegment', () => {
   it('inserts a segment once even when delivered twice', async () => {
     await insertSegment(pool, seg('dup-1', '1-0'));
     await insertSegment(pool, seg('dup-1', '1-0'));
-    const rows = await readSegmentsAfter(pool, incidentId, null, 100);
+    const rows = await readSegmentsAfter(pool, meetingId, null, 100);
     expect(rows.filter((r) => r.externalId === 'dup-1')).toHaveLength(1);
   });
 });
@@ -43,7 +43,7 @@ describe('readSegmentsAfter', () => {
     await insertSegment(pool, seg('a', '10-0'));
     await insertSegment(pool, seg('b', '11-0'));
     await insertSegment(pool, seg('c', '12-0'));
-    const rows = await readSegmentsAfter(pool, incidentId, '10-0', 100);
+    const rows = await readSegmentsAfter(pool, meetingId, '10-0', 100);
     const ids = rows.map((r) => r.externalId);
     expect(ids).toContain('b');
     expect(ids).toContain('c');
@@ -52,7 +52,7 @@ describe('readSegmentsAfter', () => {
   });
 
   it('returns everything when afterSeq is null', async () => {
-    const rows = await readSegmentsAfter(pool, incidentId, null, 100);
+    const rows = await readSegmentsAfter(pool, meetingId, null, 100);
     expect(rows.length).toBeGreaterThanOrEqual(3);
   });
 });

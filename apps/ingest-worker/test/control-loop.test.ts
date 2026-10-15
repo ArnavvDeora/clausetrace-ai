@@ -10,7 +10,7 @@ import { startControlLoop } from '../src/control.js';
 import { CONSENT_TEXT } from '../src/sources/discord-voice.js';
 
 let redis: RedisClient;
-const incidentId = '3f8a1c2e-0000-4000-8000-000000000040';
+const meetingId = '3f8a1c2e-0000-4000-8000-000000000040';
 
 beforeAll(async () => {
   redis = createRedis();
@@ -62,7 +62,7 @@ describe('startControlLoop', () => {
       },
     });
 
-    await publishControl(redis, { type: 'join', incidentId, channelId: 'chan-1' });
+    await publishControl(redis, { type: 'join', meetingId, channelId: 'chan-1' });
     await waitFor(() => order.includes('capture'));
 
     expect(announcer.announced).toEqual([{ channelId: 'chan-1', text: CONSENT_TEXT }]);
@@ -70,7 +70,7 @@ describe('startControlLoop', () => {
     expect(order).toEqual(['announce', 'capture']);
     expect(consented).toEqual(['msg-1']);
 
-    await publishControl(redis, { type: 'leave', incidentId, channelId: null });
+    await publishControl(redis, { type: 'leave', meetingId, channelId: null });
     await waitFor(() => order.includes('stop'));
 
     loop.stop();
@@ -100,7 +100,7 @@ describe('startControlLoop', () => {
 
     await publishControl(redis, {
       type: 'join',
-      incidentId: '3f8a1c2e-0000-4000-8000-000000000041',
+      meetingId: '3f8a1c2e-0000-4000-8000-000000000041',
       channelId: null,
     });
     await waitFor(() => started);
@@ -122,19 +122,19 @@ describe('startControlLoop', () => {
       group: 'loop-3',
       consumer: 'c1',
       // A missing credential or an unknown provider throws here. On a long-lived
-      // Fly process that must not end the loop — the next incident still needs it.
-      startCapture: async (incidentId) => {
-        if (incidentId === first) throw new Error('DEEPGRAM_API_KEY is required');
-        started.push(incidentId);
+      // Fly process that must not end the loop — the next meeting still needs it.
+      startCapture: async (meetingId) => {
+        if (meetingId === first) throw new Error('DEEPGRAM_API_KEY is required');
+        started.push(meetingId);
       },
       stopCapture: async () => undefined,
       onError: (err) => errors.push(err),
     });
 
-    await publishControl(redis, { type: 'join', incidentId: first, channelId: null });
+    await publishControl(redis, { type: 'join', meetingId: first, channelId: null });
     await waitFor(() => errors.length === 1);
 
-    await publishControl(redis, { type: 'join', incidentId: second, channelId: null });
+    await publishControl(redis, { type: 'join', meetingId: second, channelId: null });
     await waitFor(() => started.includes(second));
 
     loop.stop();

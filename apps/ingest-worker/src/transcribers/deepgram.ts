@@ -49,7 +49,7 @@ export class DeepgramTranscriber implements AudioTranscriber {
     const out = new AsyncQueue<TranscriptSegment>();
     const speakers = new Map<string, Speaker>();
 
-    const connect = (speaker: string, incidentId: string): Speaker => {
+    const connect = (speaker: string, meetingId: string): Speaker => {
       const state = { utterance: 0 } as Speaker;
       state.conn = new DeepgramConnection({
         url: this.url(),
@@ -66,7 +66,7 @@ export class DeepgramTranscriber implements AudioTranscriber {
           if (text === '') return; // Deepgram emits empty interims during silence.
 
           out.push({
-            incidentId,
+            meetingId,
             externalId: `${speaker}:${state.utterance}`,
             speaker: speaker === SPEAKER_UNKNOWN ? null : speaker,
             text,
@@ -99,7 +99,7 @@ export class DeepgramTranscriber implements AudioTranscriber {
           const name = chunk.speaker ?? SPEAKER_UNKNOWN;
           let s = speakers.get(name);
           if (s === undefined) {
-            s = connect(name, chunk.incidentId);
+            s = connect(name, chunk.meetingId);
             speakers.set(name, s);
           }
           s.conn.send(Buffer.from(chunk.pcm));

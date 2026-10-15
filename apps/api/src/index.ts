@@ -6,7 +6,7 @@ import { runMigrations } from './db/migrate.js';
 import { attachGateway, type Gateway } from './socket/gateway.js';
 import { statusForLevel, type MatchHistoricalEvent, type ServerEvent } from '@clausetrace/shared';
 import { verifyJwt } from './auth/jwt.js';
-import { getIncident } from './db/incidents.js';
+import { getMeeting } from './db/meetings.js';
 import { loadEmbedder } from '@clausetrace/embed';
 import { chooseGenerator, loadKeyterms } from '@clausetrace/nlp';
 import { search } from './retrieval/search.js';
@@ -14,7 +14,7 @@ import { createEnricher } from './pipeline/enrich.js';
 import { startClosureConsumer } from './pipeline/closure.js';
 import { logRedactions } from './db/entities.js';
 import { setIncidentState } from './db/state.js';
-import { incidentSnapshot } from './db/snapshot.js';
+import { meetingSnapshot } from './db/snapshot.js';
 import { startConsumer, type ConsumerHandle } from './pipeline/consumer.js';
 import { startEnrichmentQueue } from './pipeline/queue.js';
 import { chooseExtractor, extractorEndpoint } from './pipeline/extractor-factory.js';
@@ -45,15 +45,15 @@ console.log(
 const keyterms = await loadKeyterms();
 
 // Falls back to the deterministic template when no key is configured, so a closed
-// incident is documented whether or not a provider is reachable.
+// meeting is documented whether or not a provider is reachable.
 const postmortemGenerator = chooseGenerator(process.env);
 
-// A consumer starts on demand — when a client subscribes to an incident, or via
-// POST /api/incidents/:id/consume. The Map makes both paths idempotent.
+// A consumer starts on demand — when a client subscribes to a meeting, or via
+// POST /api/meetings/:id/consume. The Map makes both paths idempotent.
 const consumers = new Map<string, ConsumerHandle>();
 
 /**
- * The last match set broadcast per incident, so a reconnecting client gets its
+ * The last match set broadcast per meeting, so a reconnecting client gets its
  * context rail back. Not persisted: matches are a view over the corpus at one moment,
  * and a restart should refill the rail on the next query rather than restore context
  * that may no longer hold.
@@ -61,25 +61,25 @@ const consumers = new Map<string, ConsumerHandle>();
 const lastMatches = new Map<string, MatchHistoricalEvent>();
 
 function broadcast(event: ServerEvent): void {
-  if (event.type === 'match:historical') lastMatches.set(event.incidentId, event);
+  if (event.type === 'match:historical') lastMatches.set(event.meetingId, event);
   gateway.broadcast(event);
 }
 const controlRedis = createRedis();
 let gateway: Gateway;
 
-function consume(incidentId: string): void {
-  if (consumers.has(incidentId)) return;
+function consume(meetingId: string): void {
+  if (consumers.has(meetingId)) return;
 
   // The handover raises the queue's floor, so the room is told that entities are
-  // regex-only for the rest of this incident rather than left to notice.
+  // regex-only for the rest of this meeting rather than left to notice.
   const extractor = chooseExtractor(process.env, (err: unknown) => {
-    console.error(JSON.stringify({ msg: 'ner fell back to regex', incidentId }), err);
+    console.error(JSON.stringify({ msg: 'ner fell back to regex', meetingId }), err);
     queue.raiseFloor(3);
   });
 
   const enricher = createEnricher({
     pool,
-    incidentId,
+    meetingId,
     extractor,
     keyterms,
     search: (req) => search({ pool, embedder }, req),
@@ -96,7 +96,7 @@ function consume(incidentId: string): void {
     onLevel: (level) => {
       broadcast({
         type: 'pipeline:health',
-        incidentId,
+        meetingId,
         seq: `${Date.now()}-0`,
         stage: 'ner',
         status: statusForLevel(level),
@@ -106,11 +106,11 @@ function consume(incidentId: string): void {
   });
 
   consumers.set(
-    incidentId,
+    meetingId,
     startConsumer({
       redis: createRedis(),
       pool,
-      incidentId,
+      meetingId,
       group: 'api',
       consumer: `api-${process.pid}`,
       onEvent: broadcast,
@@ -119,7 +119,7 @@ function consume(incidentId: string): void {
       onRedactions: (id, redactions) => logRedactions(pool, id, redactions),
     }),
   );
-  console.log(JSON.stringify({ msg: 'consumer started', incidentId }));
+  console.log(JSON.stringify({ msg: 'consumer started', meetingId }));
 }
 
 const httpServer = createHttpServer(
@@ -127,20 +127,20 @@ const httpServer = createHttpServer(
     pool,
     onConsume: consume,
     search: (req) => search({ pool, embedder }, req),
-    onIncidentOpened: (incidentId, channelId) => {
-      consume(incidentId);
-      void publishControl(controlRedis, { type: 'join', incidentId, channelId }).catch(
+    onMeetingOpened: (meetingId, channelId) => {
+      consume(meetingId);
+      void publishControl(controlRedis, { type: 'join', meetingId, channelId }).catch(
         (err: unknown) => console.error(JSON.stringify({ msg: 'join publish failed' }), err),
       );
     },
-    onIncidentClosed: (incidentId, channelId) => {
-      void publishControl(controlRedis, { type: 'leave', incidentId, channelId }).catch(
+    onMeetingClosed: (meetingId, channelId) => {
+      void publishControl(controlRedis, { type: 'leave', meetingId, channelId }).catch(
         (err: unknown) => console.error(JSON.stringify({ msg: 'leave publish failed' }), err),
       );
       // Durable: the post-mortem survives an api restart mid-generation, which is
-      // what makes "every closed incident is documented" a property rather than a hope.
-      void publishClosure(controlRedis, { incidentId }).catch((err: unknown) =>
-        console.error(JSON.stringify({ msg: 'closure enqueue failed', incidentId }), err),
+      // what makes "every closed meeting is documented" a property rather than a hope.
+      void publishClosure(controlRedis, { meetingId }).catch((err: unknown) =>
+        console.error(JSON.stringify({ msg: 'closure enqueue failed', meetingId }), err),
       );
     },
   }),
@@ -158,33 +158,33 @@ gateway = attachGateway(httpServer, {
   onSubscribe: consume,
   // The socket checks the same claim the http endpoints do. Without a secret every
   // client is permitted, which is the development posture and is announced above.
-  authorise: async (incidentId, token) => {
+  authorise: async (meetingId, token) => {
     if (authSecret === undefined || authSecret === '') return true;
     if (token === null) return false;
 
     const result = verifyJwt(token, authSecret);
     if (!result.ok) return false;
 
-    const incident = await getIncident(pool, incidentId);
-    return incident !== null && incident.orgId === result.claims.org;
+    const meeting = await getMeeting(pool, meetingId);
+    return meeting !== null && meeting.orgId === result.claims.org;
   },
   // Broadcast rather than reply: the commander who clicked applies the change through
   // the same reducer as everyone else, so there is exactly one path that moves state
   // on a client and it is the authoritative one.
   onSetState: async (req) => {
-    const change = await setIncidentState(pool, req.incidentId, req.state, req.actor);
+    const change = await setIncidentState(pool, req.meetingId, req.state, req.actor);
     if (!change.changed) return;
     broadcast({
-      type: 'incident:state',
-      incidentId: req.incidentId,
+      type: 'meeting:state',
+      meetingId: req.meetingId,
       seq: `${Date.now()}-0`,
       state: change.state,
       since: change.since,
       actor: change.actor,
     });
   },
-  snapshot: (incidentId) =>
-    incidentSnapshot(pool, incidentId, lastMatches.get(incidentId) ?? null),
+  snapshot: (meetingId) =>
+    meetingSnapshot(pool, meetingId, lastMatches.get(meetingId) ?? null),
 });
 
 startClosureConsumer({

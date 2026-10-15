@@ -1,29 +1,29 @@
 import { useEffect, type JSX } from 'react';
-import { connectIncidentSocket } from './socket/client.js';
-import { IncidentHeader } from './components/IncidentHeader.js';
+import { connectMeetingSocket } from './socket/client.js';
+import { MeetingHeader } from './components/MeetingHeader.js';
 import { TranscriptPanel } from './panels/TranscriptPanel.js';
 import { MatchesPanel } from './panels/MatchesPanel.js';
 import { EntitiesPanel } from './panels/EntitiesPanel.js';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
-const INCIDENT_ID = new URLSearchParams(window.location.search).get('incident') ?? '';
+const MEETING_ID = new URLSearchParams(window.location.search).get('meeting') ?? '';
 
 /**
  * Shown instead of the header, not instead of the app: the panels below still say
  * plainly what would fill them, which is more use than a dead end.
  */
-function NoIncident(): JSX.Element {
+function NoMeeting(): JSX.Element {
   return (
     <header className="flex flex-none flex-wrap items-center gap-x-5 gap-y-2 border-b border-edge bg-ink-header px-5 py-3.5">
       <span className="font-mono text-[10px] font-semibold uppercase tracking-badge text-fg-faint">
         ClauseTrace
       </span>
-      <span className="text-[15px] font-semibold text-fg">No incident selected</span>
+      <span className="text-[15px] font-semibold text-fg">No meeting selected</span>
       <span className="text-[13px] text-fg-mid">
-        ClauseTrace opens against one live incident, and this URL names none.
+        ClauseTrace opens against one live meeting, and this URL names none.
       </span>
       <span className="rounded border border-edge bg-ink-sunken px-2.5 py-1.5 font-mono text-[12px] text-fg-dim">
-        ?incident=<span className="text-signal-info">&lt;incident-id&gt;</span>
+        ?meeting=<span className="text-signal-info">&lt;meeting-id&gt;</span>
       </span>
     </header>
   );
@@ -31,16 +31,16 @@ function NoIncident(): JSX.Element {
 
 export function App(): JSX.Element {
   useEffect(() => {
-    if (INCIDENT_ID === '') return;
-    return connectIncidentSocket(INCIDENT_ID, API_URL);
+    if (MEETING_ID === '') return;
+    return connectMeetingSocket(MEETING_ID, API_URL);
   }, []);
 
   return (
     <div className="flex h-screen flex-col bg-ink text-fg">
-      {INCIDENT_ID === '' ? (
-        <NoIncident />
+      {MEETING_ID === '' ? (
+        <NoMeeting />
       ) : (
-        <IncidentHeader apiUrl={API_URL} incidentId={INCIDENT_ID} />
+        <MeetingHeader apiUrl={API_URL} meetingId={MEETING_ID} />
       )}
 
       {/*

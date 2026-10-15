@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { useIncidentStore } from '../src/store/incidentStore.js';
+import { useMeetingStore } from '../src/store/meetingStore.js';
 import { App } from '../src/App.js';
 
 beforeEach(() => {
-  useIncidentStore.getState().reset();
+  useMeetingStore.getState().reset();
   vi.stubGlobal(
     'fetch',
     vi.fn(
@@ -34,14 +34,14 @@ describe('App', () => {
     expect(screen.getByLabelText('Entities')).toBeInTheDocument();
   });
 
-  it('prompts for an incident when the url names none', () => {
+  it('prompts for a meeting when the url names none', () => {
     render(<App />);
-    expect(screen.getByText(/no incident selected/i)).toBeInTheDocument();
+    expect(screen.getByText(/no meeting selected/i)).toBeInTheDocument();
   });
 
   it('states plainly that nothing has matched yet, rather than showing an empty box', () => {
     render(<App />);
-    expect(screen.getByText(/no similar incidents yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/no similar meetings yet/i)).toBeInTheDocument();
     expect(screen.getByText(/no entities yet/i)).toBeInTheDocument();
   });
 });

@@ -59,7 +59,7 @@ describe('withFallback', () => {
 
   it('hands over permanently after three consecutive failures', async () => {
     // A provider that failed three times will fail the fourth. Flapping between
-    // extractors mid-incident would extract the same phrase differently either side
+    // extractors mid-meeting would extract the same phrase differently either side
     // of a retry, and the pill would flicker.
     let calls = 0;
     const wrapped = withFallback({

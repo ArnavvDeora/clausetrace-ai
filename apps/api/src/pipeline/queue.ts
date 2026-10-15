@@ -14,7 +14,7 @@ export interface EnrichmentQueue {
   depth(): number;
   level(): number;
   /**
-   * Raises the floor for the rest of the incident — the extractor handing over to
+   * Raises the floor for the rest of the meeting — the extractor handing over to
    * regex (§5.4 level 3) is not a load condition and does not come back.
    */
   raiseFloor(level: number): void;
@@ -28,7 +28,7 @@ export interface EnrichmentQueueDeps {
   /**
    * A level the reported one never drops below. Regex is the live extractor on the
    * free tier — a real reduction in capability (§5.4 level 3) — and health that said
-   * OK would be a lie the status pill then tells the room for the whole incident.
+   * OK would be a lie the status pill then tells the room for the whole meeting.
    */
   floorLevel?: number;
   /** Called on a change of level, never per item. */

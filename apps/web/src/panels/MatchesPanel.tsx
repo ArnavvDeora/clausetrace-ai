@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import type { HistoricalMatch } from '@clausetrace/shared';
-import { useIncidentStore } from '../store/incidentStore.js';
+import { useMeetingStore } from '../store/meetingStore.js';
 import { PanelShell, type PanelStatus } from '../components/PanelShell.js';
 import { logStudyEvent } from '../study.js';
 
@@ -23,7 +23,7 @@ export function bandFor(match: HistoricalMatch): MatchBand {
 
 function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
   const band = bandFor(match);
-  const ours = match.source === 'INCIDENT';
+  const ours = match.source === 'MEETING';
 
   return (
     <article
@@ -54,7 +54,7 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
           {ours ? 'Ours' : 'Public'}
         </span>
         <span className="text-[11px] text-fg-faint">
-          {ours ? 'your own incident history' : 'mined post-mortem corpus'}
+          {ours ? 'your own meeting history' : 'mined post-mortem corpus'}
         </span>
         <span className="ml-auto font-mono text-[11px] text-fg-faint">{match.date}</span>
       </div>
@@ -112,7 +112,7 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
 }
 
 function MatchRow({ match }: { match: HistoricalMatch }): JSX.Element {
-  const ours = match.source === 'INCIDENT';
+  const ours = match.source === 'MEETING';
 
   return (
     <div
@@ -134,9 +134,9 @@ function MatchRow({ match }: { match: HistoricalMatch }): JSX.Element {
 }
 
 export function MatchesPanel(): JSX.Element {
-  const matches = useIncidentStore((s) => s.matches);
-  const connection = useIncidentStore((s) => s.connection);
-  const health = useIncidentStore((s) => s.health);
+  const matches = useMeetingStore((s) => s.matches);
+  const connection = useMeetingStore((s) => s.connection);
+  const health = useMeetingStore((s) => s.health);
 
   const retrievalDegraded =
     health !== null && health.stage === 'retrieval' && health.status !== 'OK';
@@ -152,12 +152,12 @@ export function MatchesPanel(): JSX.Element {
   return (
     <PanelShell
       title="Seen before"
-      subtitle="retrieved from incident memory"
+      subtitle="retrieved from meeting memory"
       prominent
       status={status}
       count={matches.length === 0 ? undefined : matches.length}
       degradedMessage="Keyword fallback"
-      emptyMessage="No similar incidents yet — matches appear on their own as the call names error codes, services and symptoms."
+      emptyMessage="No similar meetings yet — matches appear on their own as the call names error codes, services and symptoms."
     >
       {matches.slice(0, DETAILED).map((match) => (
         <MatchCard key={match.docId} match={match} />

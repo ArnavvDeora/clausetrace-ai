@@ -10,7 +10,7 @@ export const ASR_HEALTH_STREAM = 'health:asr';
  * failure worth being loud about.
  */
 export const AsrHealthSchema = z.object({
-  incidentId: z.string().min(1),
+  meetingId: z.string().min(1),
   status: z.enum(['OK', 'DOWN']),
   /** Why, for the log. Null when it recovered. */
   reason: z.string().nullable(),

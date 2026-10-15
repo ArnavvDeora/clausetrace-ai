@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TranscriptSegmentEvent } from '@clausetrace/shared';
-import { useIncidentStore } from '../src/store/incidentStore.js';
+import { useMeetingStore } from '../src/store/meetingStore.js';
 import { TranscriptPanel, MAX_RENDERED_SEGMENTS } from '../src/panels/TranscriptPanel.js';
 
 const ev = (
@@ -12,7 +12,7 @@ const ev = (
   isFinal: boolean,
 ): TranscriptSegmentEvent => ({
   type: 'transcript:segment',
-  incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+  meetingId: '3f8a1c2e-0000-4000-8000-000000000011',
   seq,
   segmentId,
   speaker: 'Priya',
@@ -22,7 +22,7 @@ const ev = (
 });
 
 beforeEach(() => {
-  useIncidentStore.getState().reset();
+  useMeetingStore.getState().reset();
 });
 
 describe('TranscriptPanel', () => {
@@ -32,16 +32,16 @@ describe('TranscriptPanel', () => {
   });
 
   it('renders segment text and speaker after a flush', () => {
-    useIncidentStore.getState().enqueue(ev('a', '100-0', 'checkout is down', true));
-    useIncidentStore.getState().flush();
+    useMeetingStore.getState().enqueue(ev('a', '100-0', 'checkout is down', true));
+    useMeetingStore.getState().flush();
     render(<TranscriptPanel />);
     expect(screen.getByText('checkout is down')).toBeInTheDocument();
     expect(screen.getByText('Priya')).toBeInTheDocument();
   });
 
   it('marks interim segments so they are visually distinguishable', () => {
-    useIncidentStore.getState().enqueue(ev('a', '100-0', 'chec…', false));
-    useIncidentStore.getState().flush();
+    useMeetingStore.getState().enqueue(ev('a', '100-0', 'chec…', false));
+    useMeetingStore.getState().flush();
     render(<TranscriptPanel />);
     // Highlighting wraps text in its own span, so the interim marker lives on the
     // enclosing segment rather than on the text node itself.
@@ -52,9 +52,9 @@ describe('TranscriptPanel', () => {
   });
 
   it('renders segments in seq order', () => {
-    useIncidentStore.getState().enqueue(ev('b', '102-0', 'second', true));
-    useIncidentStore.getState().enqueue(ev('a', '101-0', 'first', true));
-    useIncidentStore.getState().flush();
+    useMeetingStore.getState().enqueue(ev('b', '102-0', 'second', true));
+    useMeetingStore.getState().enqueue(ev('a', '101-0', 'first', true));
+    useMeetingStore.getState().flush();
     render(<TranscriptPanel />);
     const rendered = screen.getAllByTestId('segment-text').map((n) => n.textContent);
     expect(rendered).toEqual(['first', 'second']);
@@ -63,9 +63,9 @@ describe('TranscriptPanel', () => {
 
 describe('TranscriptPanel — highlighting and windowing', () => {
   it('highlights a mention the server reported', () => {
-    useIncidentStore.getState().enqueue(ev('s-1', '1-0', 'saw ERR_5011 today', true));
-    useIncidentStore.getState().flush();
-    useIncidentStore.setState({
+    useMeetingStore.getState().enqueue(ev('s-1', '1-0', 'saw ERR_5011 today', true));
+    useMeetingStore.getState().flush();
+    useMeetingStore.setState({
       mentionsBySegment: {
         's-1': [
           {
@@ -85,8 +85,8 @@ describe('TranscriptPanel — highlighting and windowing', () => {
   });
 
   it('renders a segment with no mentions as plain text', () => {
-    useIncidentStore.getState().enqueue(ev('s-1', '1-0', 'nothing notable here', true));
-    useIncidentStore.getState().flush();
+    useMeetingStore.getState().enqueue(ev('s-1', '1-0', 'nothing notable here', true));
+    useMeetingStore.getState().flush();
 
     render(<TranscriptPanel />);
 
@@ -96,9 +96,9 @@ describe('TranscriptPanel — highlighting and windowing', () => {
 
   it('renders at most the window size', () => {
     for (let i = 0; i < MAX_RENDERED_SEGMENTS + 25; i++) {
-      useIncidentStore.getState().enqueue(ev(`s-${i}`, `${1000 + i}-0`, `line ${i}`, true));
+      useMeetingStore.getState().enqueue(ev(`s-${i}`, `${1000 + i}-0`, `line ${i}`, true));
     }
-    useIncidentStore.getState().flush();
+    useMeetingStore.getState().flush();
 
     render(<TranscriptPanel />);
 
@@ -107,9 +107,9 @@ describe('TranscriptPanel — highlighting and windowing', () => {
 
   it('keeps the most recent segments, not the oldest', () => {
     for (let i = 0; i < MAX_RENDERED_SEGMENTS + 5; i++) {
-      useIncidentStore.getState().enqueue(ev(`s-${i}`, `${1000 + i}-0`, `line ${i}`, true));
+      useMeetingStore.getState().enqueue(ev(`s-${i}`, `${1000 + i}-0`, `line ${i}`, true));
     }
-    useIncidentStore.getState().flush();
+    useMeetingStore.getState().flush();
 
     render(<TranscriptPanel />);
 
@@ -118,8 +118,8 @@ describe('TranscriptPanel — highlighting and windowing', () => {
   });
 
   it('offers to load earlier lines only when some are hidden', () => {
-    useIncidentStore.getState().enqueue(ev('s-1', '1-0', 'only line', true));
-    useIncidentStore.getState().flush();
+    useMeetingStore.getState().enqueue(ev('s-1', '1-0', 'only line', true));
+    useMeetingStore.getState().flush();
 
     render(<TranscriptPanel />);
 
@@ -128,9 +128,9 @@ describe('TranscriptPanel — highlighting and windowing', () => {
 
   it('reveals the earlier lines when asked', async () => {
     for (let i = 0; i < MAX_RENDERED_SEGMENTS + 5; i++) {
-      useIncidentStore.getState().enqueue(ev(`s-${i}`, `${1000 + i}-0`, `line ${i}`, true));
+      useMeetingStore.getState().enqueue(ev(`s-${i}`, `${1000 + i}-0`, `line ${i}`, true));
     }
-    useIncidentStore.getState().flush();
+    useMeetingStore.getState().flush();
 
     render(<TranscriptPanel />);
     await userEvent.click(screen.getByRole('button', { name: /load earlier/i }));
@@ -141,7 +141,7 @@ describe('TranscriptPanel — highlighting and windowing', () => {
 
 describe('TranscriptPanel — under focus', () => {
   const withMentions = (): void => {
-    useIncidentStore.setState({
+    useMeetingStore.setState({
       segments: [
         ev('s1', '1-0', 'payment-svc is throwing ERR_5011', true),
         ev('s2', '2-0', 'can everyone hear me', true),
@@ -163,7 +163,7 @@ describe('TranscriptPanel — under focus', () => {
 
   it('dims a segment that does not mention the focused entity', () => {
     withMentions();
-    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    useMeetingStore.getState().focusEntity('ERROR_CODE:ERR_5011');
     render(<TranscriptPanel />);
 
     const rows = screen.getAllByTestId('segment-row');
@@ -184,7 +184,7 @@ describe('TranscriptPanel — under focus', () => {
     // Dimming rather than filtering: an engineer looking at ERR_5011 wants the line
     // before it, which a filter hides and a dim keeps one glance away.
     withMentions();
-    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    useMeetingStore.getState().focusEntity('ERROR_CODE:ERR_5011');
     render(<TranscriptPanel />);
 
     expect(screen.getAllByTestId('segment-text')).toHaveLength(2);
@@ -192,7 +192,7 @@ describe('TranscriptPanel — under focus', () => {
   });
 
   it('marks the mentions of the focused entity, and only those', () => {
-    useIncidentStore.setState({
+    useMeetingStore.setState({
       segments: [ev('s1', '1-0', 'payment-svc is throwing ERR_5011', true)],
       mentionsBySegment: {
         s1: [
@@ -213,7 +213,7 @@ describe('TranscriptPanel — under focus', () => {
         ],
       },
     });
-    useIncidentStore.getState().focusEntity('ERROR_CODE:ERR_5011');
+    useMeetingStore.getState().focusEntity('ERROR_CODE:ERR_5011');
     render(<TranscriptPanel />);
 
     const focused = screen.getAllByTestId('entity-mention').filter(
@@ -227,15 +227,15 @@ describe('TranscriptPanel — announced to a screen reader', () => {
   it('is a log, which is what a list that grows at the end is', () => {
     // Without a live region a screen-reader user learns nothing new arrived. role=log
     // is the one that means "additions at the end", which is exactly a transcript.
-    useIncidentStore.setState({ segments: [ev('s1', '1-0', 'checkout is down', true)] });
+    useMeetingStore.setState({ segments: [ev('s1', '1-0', 'checkout is down', true)] });
     render(<TranscriptPanel />);
     expect(screen.getByRole('log')).toBeInTheDocument();
   });
 
   it('announces politely, so a new segment never interrupts', () => {
     // assertive would talk over the engineer mid-sentence, every few seconds, for the
-    // length of the incident.
-    useIncidentStore.setState({ segments: [ev('s1', '1-0', 'checkout is down', true)] });
+    // length of the meeting.
+    useMeetingStore.setState({ segments: [ev('s1', '1-0', 'checkout is down', true)] });
     render(<TranscriptPanel />);
     expect(screen.getByRole('log')).toHaveAttribute('aria-live', 'polite');
   });

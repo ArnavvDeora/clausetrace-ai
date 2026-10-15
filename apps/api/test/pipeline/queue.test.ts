@@ -4,7 +4,7 @@ import { startEnrichmentQueue } from '../../src/pipeline/queue.js';
 
 const segment = (segmentId: string): TranscriptSegmentEvent => ({
   type: 'transcript:segment',
-  incidentId: '3f8a1c2e-0000-4000-8000-000000000010',
+  meetingId: '3f8a1c2e-0000-4000-8000-000000000010',
   seq: `1-${segmentId}`,
   segmentId,
   speaker: 'Priya',
@@ -231,7 +231,7 @@ describe('a floor level, for an extractor that is degraded by configuration', ()
   it('reports the floor rather than level 0', () => {
     // Regex is the live extractor on the free tier. That is a real reduction in
     // capability (§5.4 level 3), and health that said OK would be a lie the pill
-    // then tells the room for the whole incident.
+    // then tells the room for the whole meeting.
     const queue = startEnrichmentQueue({ enrich: async () => undefined, floorLevel: 3 });
     expect(queue.level()).toBe(3);
     void queue.stop();
@@ -302,7 +302,7 @@ describe('a floor level, for an extractor that is degraded by configuration', ()
 });
 
 describe('raiseFloor', () => {
-  it('lifts the reported level when the extractor hands over mid-incident', async () => {
+  it('lifts the reported level when the extractor hands over mid-meeting', async () => {
     const levels: number[] = [];
     const queue = startEnrichmentQueue({
       enrich: async () => undefined,

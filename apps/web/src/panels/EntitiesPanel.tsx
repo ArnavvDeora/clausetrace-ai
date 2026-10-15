@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import type { EntityType } from '@clausetrace/shared';
-import { useIncidentStore } from '../store/incidentStore.js';
+import { useMeetingStore } from '../store/meetingStore.js';
 import { PanelShell, type PanelStatus } from '../components/PanelShell.js';
 import { ENTITY_TYPE_STYLES, styleFor } from '../entityTypes.js';
 
@@ -23,11 +23,11 @@ function TypeRule({ type }: { type: EntityType }): JSX.Element {
 }
 
 export function EntitiesPanel(): JSX.Element {
-  const entities = useIncidentStore((s) => s.entities);
-  const connection = useIncidentStore((s) => s.connection);
-  const focusedEntityId = useIncidentStore((s) => s.focusedEntityId);
-  const focusEntity = useIncidentStore((s) => s.focusEntity);
-  const health = useIncidentStore((s) => s.health);
+  const entities = useMeetingStore((s) => s.entities);
+  const connection = useMeetingStore((s) => s.connection);
+  const focusedEntityId = useMeetingStore((s) => s.focusedEntityId);
+  const focusEntity = useMeetingStore((s) => s.focusEntity);
+  const health = useMeetingStore((s) => s.health);
 
   const nerDegraded = health !== null && health.stage === 'ner' && health.status !== 'OK';
   const status: PanelStatus =

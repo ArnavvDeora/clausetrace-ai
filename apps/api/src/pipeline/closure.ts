@@ -19,17 +19,17 @@ export interface ClosureDeps {
   onError?: (err: unknown) => void;
 }
 
-export async function runClosure(deps: ClosureDeps, incidentId: string): Promise<void> {
-  const incident = await deps.pool.query(
+export async function runClosure(deps: ClosureDeps, meetingId: string): Promise<void> {
+  const meeting = await deps.pool.query(
     `select title, severity, created_at, closed_at, mttr_seconds, org_id
-       from incidents where id = $1`,
-    [incidentId],
+       from meetings where id = $1`,
+    [meetingId],
   );
-  const row = incident.rows[0];
+  const row = meeting.rows[0];
   if (row === undefined) return;
 
-  const segments = await readSegmentsAfter(deps.pool, incidentId, null, TRANSCRIPT_LIMIT);
-  const entities = await activeEntities(deps.pool, incidentId);
+  const segments = await readSegmentsAfter(deps.pool, meetingId, null, TRANSCRIPT_LIMIT);
+  const entities = await activeEntities(deps.pool, meetingId);
   const matches = await deps.search({
     situationText: segments.map((s) => s.text).join(' '),
     entities: entities.map((e) => ({ type: e.type, canonicalValue: e.canonicalValue })),
@@ -68,7 +68,7 @@ export async function runClosure(deps: ClosureDeps, incidentId: string): Promise
   ).map((e) => ({ type: e.type, canonicalValue: e.canonicalValue }));
 
   const { postmortemId } = await writeClosure(deps.pool, {
-    incidentId,
+    meetingId,
     orgId: row.org_id as string,
     title: row.title as string,
     postmortem,
@@ -77,7 +77,7 @@ export async function runClosure(deps: ClosureDeps, incidentId: string): Promise
     entities: identifiers,
   });
 
-  deps.emit({ type: 'postmortem:ready', incidentId, seq: `${Date.now()}-0`, postmortemId });
+  deps.emit({ type: 'postmortem:ready', meetingId, seq: `${Date.now()}-0`, postmortemId });
 }
 
 export function startClosureConsumer(
@@ -96,15 +96,15 @@ export function startClosureConsumer(
       () => running,
     )) {
       try {
-        await runClosure(deps, entry.job.incidentId);
+        await runClosure(deps, entry.job.meetingId);
         await ackClosure(deps.redis, deps.group, entry.seq);
       } catch (err: unknown) {
         // Deliberately not acked: the job stays pending and is redelivered, which is
-        // the guarantee that a closed incident always ends up documented.
+        // the guarantee that a closed meeting always ends up documented.
         if (deps.onError) deps.onError(err);
         else {
           console.error(
-            JSON.stringify({ msg: 'closure failed', incidentId: entry.job.incidentId }),
+            JSON.stringify({ msg: 'closure failed', meetingId: entry.job.meetingId }),
             err,
           );
         }

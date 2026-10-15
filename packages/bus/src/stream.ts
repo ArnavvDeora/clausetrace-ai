@@ -16,8 +16,8 @@ export interface StreamEntry {
   segment: TranscriptSegment;
 }
 
-export function streamKey(incidentId: string): string {
-  return `incident:${incidentId}:events`;
+export function streamKey(meetingId: string): string {
+  return `meeting:${meetingId}:events`;
 }
 
 export function createRedis(): Redis {
@@ -29,7 +29,7 @@ export function createRedis(): Redis {
 export async function publishSegment(redis: Redis, seg: TranscriptSegment): Promise<string> {
   const minId = `${Date.now() - RETENTION_MS}-0`;
   const seq = await redis.xadd(
-    streamKey(seg.incidentId),
+    streamKey(seg.meetingId),
     'MINID',
     '~',
     minId,
@@ -52,20 +52,20 @@ function toEntries(raw: Array<[string, string[]]>): StreamEntry[] {
 
 export async function readRange(
   redis: Redis,
-  incidentId: string,
+  meetingId: string,
   afterSeq: string | null,
   count: number,
 ): Promise<StreamEntry[]> {
   const start = afterSeq === null ? '-' : `(${afterSeq}`;
-  const raw = (await redis.xrange(streamKey(incidentId), start, '+', 'COUNT', count)) as Array<
+  const raw = (await redis.xrange(streamKey(meetingId), start, '+', 'COUNT', count)) as Array<
     [string, string[]]
   >;
   return toEntries(raw);
 }
 
-export async function ensureGroup(redis: Redis, incidentId: string, group: string): Promise<void> {
+export async function ensureGroup(redis: Redis, meetingId: string, group: string): Promise<void> {
   try {
-    await redis.xgroup('CREATE', streamKey(incidentId), group, '$', 'MKSTREAM');
+    await redis.xgroup('CREATE', streamKey(meetingId), group, '$', 'MKSTREAM');
   } catch (err) {
     if (!(err instanceof Error) || !err.message.includes('BUSYGROUP')) throw err;
   }
@@ -80,13 +80,13 @@ export async function ensureGroup(redis: Redis, incidentId: string, group: strin
  */
 export async function* consumeGroup(
   redis: Redis,
-  incidentId: string,
+  meetingId: string,
   group: string,
   consumer: string,
   blockMs: number,
   shouldContinue: () => boolean = () => true,
 ): AsyncIterable<StreamEntry> {
-  const key = streamKey(incidentId);
+  const key = streamKey(meetingId);
   for (;;) {
     if (!shouldContinue()) return;
 
@@ -115,9 +115,9 @@ export async function* consumeGroup(
 
 export async function ackEntry(
   redis: Redis,
-  incidentId: string,
+  meetingId: string,
   group: string,
   seq: string,
 ): Promise<void> {
-  await redis.xack(streamKey(incidentId), group, seq);
+  await redis.xack(streamKey(meetingId), group, seq);
 }

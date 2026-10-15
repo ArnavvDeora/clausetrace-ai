@@ -4,13 +4,13 @@ import type { ServerEvent, StageLine, TranscriptSegmentEvent } from '@clausetrac
 import { RegexEntityExtractor } from '@clausetrace/nlp';
 import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
-import { createOrg, createIncident } from '../../src/db/incidents.js';
+import { createOrg, createMeeting } from '../../src/db/meetings.js';
 import { insertSegment } from '../../src/db/segments.js';
 import { createEnricher } from '../../src/pipeline/enrich.js';
 
 let pool: Pool;
 let orgId: string;
-let incidentId: string;
+let meetingId: string;
 let emitted: ServerEvent[];
 let stages: StageLine[];
 
@@ -18,7 +18,7 @@ const TEXT = 'payment-svc is throwing ERR_5011';
 
 const segment = (over: Partial<TranscriptSegmentEvent> = {}): TranscriptSegmentEvent => ({
   type: 'transcript:segment',
-  incidentId,
+  meetingId,
   seq: '1-0',
   segmentId: 'seg-1',
   speaker: 'Priya',
@@ -30,7 +30,7 @@ const segment = (over: Partial<TranscriptSegmentEvent> = {}): TranscriptSegmentE
 
 async function persistSegment(externalId = 'seg-1', seq = '1-0'): Promise<void> {
   await insertSegment(pool, {
-    incidentId,
+    meetingId,
     externalId,
     speaker: 'Priya',
     text: TEXT,
@@ -40,10 +40,10 @@ async function persistSegment(externalId = 'seg-1', seq = '1-0'): Promise<void> 
   });
 }
 
-function enricher(matches: Array<{ docId: string; source?: 'INCIDENT' | 'MINED_PUBLIC' }> = []) {
+function enricher(matches: Array<{ docId: string; source?: 'MEETING' | 'MINED_PUBLIC' }> = []) {
   return createEnricher({
     pool,
-    incidentId,
+    meetingId,
     extractor: new RegexEntityExtractor(),
     keyterms: ['payment-svc'],
     search: async () =>
@@ -70,7 +70,7 @@ afterAll(async () => {
   await pool.end();
 });
 beforeEach(async () => {
-  incidentId = await createIncident(pool, { orgId, title: 'Enrich', severity: 'SEV-1' });
+  meetingId = await createMeeting(pool, { orgId, title: 'Enrich', severity: 'SEV-1' });
   emitted = [];
   stages = [];
 });
@@ -152,7 +152,7 @@ describe('enrich', () => {
     await enricher([{ docId: 'd-1' }]).enrich([segment()]);
 
     expect(stages.map((s) => s.stage)).toEqual(['ner', 'retrieval']);
-    expect(stages.every((s) => s.incidentId === incidentId)).toBe(true);
+    expect(stages.every((s) => s.meetingId === meetingId)).toBe(true);
   });
 
   it('marks the ner stage degraded when the fallback extractor is in use', async () => {
@@ -169,7 +169,7 @@ describe('enrich', () => {
     const suggested = emitted.filter((e) => e.type === 'state:suggested');
     expect(suggested).toHaveLength(1);
     expect(suggested[0]).toMatchObject({
-      incidentId,
+      meetingId,
       suggestedState: 'MITIGATING',
       rationale: 'rolling back',
     });
@@ -188,9 +188,9 @@ describe('enrich', () => {
     await persistSegment();
     await enricher().enrich([segment({ text: 'okay, calling it resolved' })]);
 
-    // Appendix A: human-set, LLM-suggested. An enricher that emitted incident:state
+    // Appendix A: human-set, LLM-suggested. An enricher that emitted meeting:state
     // would be auto-inference, which was rejected because it fails visibly.
-    expect(emitted.some((e) => e.type === 'incident:state')).toBe(false);
+    expect(emitted.some((e) => e.type === 'meeting:state')).toBe(false);
   });
 
   it('extracts from a coalesced batch, keeping each mention on its own segment', async () => {
@@ -227,17 +227,17 @@ describe('enrich', () => {
     // the system's own memory came back looking like somebody else's blog post —
     // which is the one thing the whole loop exists to demonstrate.
     await persistSegment();
-    await enricher([{ docId: 'd-1', source: 'INCIDENT' }]).enrich([segment()]);
+    await enricher([{ docId: 'd-1', source: 'MEETING' }]).enrich([segment()]);
 
     const match = emitted.find((e) => e.type === 'match:historical');
-    expect(match?.type === 'match:historical' && match.matches[0]?.source).toBe('INCIDENT');
+    expect(match?.type === 'match:historical' && match.matches[0]?.source).toBe('MEETING');
   });
 
   it('survives a retrieval failure without losing the entities', async () => {
     await persistSegment();
     const e = createEnricher({
       pool,
-      incidentId,
+      meetingId,
       extractor: new RegexEntityExtractor(),
       keyterms: [],
       search: async () => {

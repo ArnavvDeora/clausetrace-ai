@@ -5,7 +5,7 @@ export const CONTROL_STREAM = 'control:ingest';
 
 export const ControlCommandSchema = z.object({
   type: z.enum(['join', 'leave']),
-  incidentId: z.string().min(1),
+  meetingId: z.string().min(1),
   channelId: z.string().nullable(),
 });
 export type ControlCommand = z.infer<typeof ControlCommandSchema>;

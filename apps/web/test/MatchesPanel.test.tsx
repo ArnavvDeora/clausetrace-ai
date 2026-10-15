@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { HistoricalMatch } from '@clausetrace/shared';
-import { useIncidentStore } from '../src/store/incidentStore.js';
+import { useMeetingStore } from '../src/store/meetingStore.js';
 import { MatchesPanel } from '../src/panels/MatchesPanel.js';
 
 const match = (docId: string, title: string, similarity: number): HistoricalMatch => ({
@@ -16,17 +16,17 @@ const match = (docId: string, title: string, similarity: number): HistoricalMatc
 });
 
 beforeEach(() => {
-  useIncidentStore.getState().reset();
+  useMeetingStore.getState().reset();
 });
 
 function seed(matches: HistoricalMatch[]): void {
-  useIncidentStore.setState({ matches, connection: 'live' });
+  useMeetingStore.setState({ matches, connection: 'live' });
 }
 
 describe('MatchesPanel', () => {
   it('says nothing has matched yet when the list is empty', () => {
     render(<MatchesPanel />);
-    expect(screen.getByText(/no similar incidents/i)).toBeInTheDocument();
+    expect(screen.getByText(/no similar meetings/i)).toBeInTheDocument();
   });
 
   it('renders a card per match', () => {
@@ -48,15 +48,15 @@ describe('MatchesPanel', () => {
     expect(screen.getByText('semantic')).toBeInTheDocument();
   });
 
-  it('marks a match that came from a previous incident, not the public corpus', () => {
-    seed([{ ...match('d-1', 'Our own outage', 0.9), source: 'INCIDENT' }]);
+  it('marks a match that came from a previous meeting, not the public corpus', () => {
+    seed([{ ...match('d-1', 'Our own outage', 0.9), source: 'MEETING' }]);
     render(<MatchesPanel />);
     expect(screen.getByTestId('match-provenance')).toHaveTextContent(/ours/i);
   });
 
   it('goes stale when the socket drops rather than implying the list is current', () => {
     seed([match('d-1', 'Checkout pool exhaustion', 0.82)]);
-    useIncidentStore.setState({ connection: 'offline' });
+    useMeetingStore.setState({ connection: 'offline' });
     render(<MatchesPanel />);
     expect(screen.getByTestId('panel-stale')).toBeInTheDocument();
     expect(screen.getAllByTestId('match-card')).toHaveLength(1);

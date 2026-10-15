@@ -27,7 +27,7 @@ describe('verifyJwt', () => {
 
   it('rejects a tampered payload', () => {
     // The attack this exists to stop: swap the org claim, keep the signature, and
-    // read another tenant's incident.
+    // read another tenant's meeting.
     const token = signJwt({ org: ORG, sub: 'priya' }, SECRET, 3600);
     const [header, , signature] = token.split('.');
     const forged = Buffer.from(

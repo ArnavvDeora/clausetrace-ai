@@ -4,11 +4,11 @@ import type { Pool } from 'pg';
 import { ENTITY_TYPES } from '@clausetrace/extract';
 import type { Match, SearchRequest } from './retrieval/search.js';
 import {
-  createIncident,
-  getIncident,
-  closeIncident,
+  createMeeting,
+  getMeeting,
+  closeMeeting,
   setConsentMessageId,
-} from './db/incidents.js';
+} from './db/meetings.js';
 import { readPostmortem } from './db/postmortems.js';
 import {
   createStudySession,
@@ -23,7 +23,7 @@ import { verifyJwt } from './auth/jwt.js';
  *  as an outage rather than as the bad request it is. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const CreateIncidentSchema = z.object({
+const CreateMeetingSchema = z.object({
   orgId: z.string().uuid(),
   title: z.string().min(1),
   severity: z.string().min(1).default('SEV-3'),
@@ -69,12 +69,12 @@ export interface ServerDeps {
   authSecret?: string;
   /** Origin permitted to call the api from a browser. Defaults to CORS_ORIGIN, then any. */
   corsOrigin?: string;
-  /** Starts (or no-ops on) a stream consumer for this incident. */
-  onConsume?: (incidentId: string) => void;
-  /** Notified after an incident is created, so ingestion can be provisioned. */
-  onIncidentOpened?: (incidentId: string, channelId: string | null) => void;
-  /** Notified after an incident is closed, so ingestion can be torn down. */
-  onIncidentClosed?: (incidentId: string, channelId: string | null) => void;
+  /** Starts (or no-ops on) a stream consumer for this meeting. */
+  onConsume?: (meetingId: string) => void;
+  /** Notified after a meeting is created, so ingestion can be provisioned. */
+  onMeetingOpened?: (meetingId: string, channelId: string | null) => void;
+  /** Notified after a meeting is closed, so ingestion can be torn down. */
+  onMeetingClosed?: (meetingId: string, channelId: string | null) => void;
   /** Runs hybrid retrieval. Absent in deployments with no corpus loaded. */
   search?: (req: SearchRequest) => Promise<Match[]>;
 }
@@ -135,9 +135,9 @@ export function createServer(deps: ServerDeps = {}): Express {
   const orgOf = (req: Request): string | null => (req as { orgId?: string }).orgId ?? null;
 
   /**
-   * 404 rather than 403 for another tenant's incident. A 403 confirms it exists, and
+   * 404 rather than 403 for another tenant's meeting. A 403 confirms it exists, and
    * a tenant that can tell "not yours" from "not there" can enumerate the other
-   * tenant's incident ids.
+   * tenant's meeting ids.
    */
   const visible = <T extends { orgId: string }>(req: Request, row: T | null): row is T => {
     const org = orgOf(req);
@@ -163,8 +163,8 @@ export function createServer(deps: ServerDeps = {}): Express {
   if (deps.pool) {
     const pool = deps.pool;
 
-    app.post('/api/incidents', (req, res) => {
-      const parsed = CreateIncidentSchema.safeParse(req.body);
+    app.post('/api/meetings', (req, res) => {
+      const parsed = CreateMeetingSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: 'invalid_body' });
         return;
@@ -172,16 +172,16 @@ export function createServer(deps: ServerDeps = {}): Express {
       // The token wins over the body: the body is attacker-controlled and the token
       // is not.
       const orgId = orgOf(req) ?? parsed.data.orgId;
-      void createIncident(pool, { ...parsed.data, orgId })
+      void createMeeting(pool, { ...parsed.data, orgId })
         .then((id) => {
-          deps.onIncidentOpened?.(id, parsed.data.channelId ?? null);
+          deps.onMeetingOpened?.(id, parsed.data.channelId ?? null);
           res.status(201).json({ id });
         })
         .catch(() => res.status(500).json({ error: 'create_failed' }));
     });
 
-    app.get('/api/incidents/:id', (req, res) => {
-      void getIncident(pool, req.params.id)
+    app.get('/api/meetings/:id', (req, res) => {
+      void getMeeting(pool, req.params.id)
         .then((row) =>
           visible(req, row) ? res.json(row) : res.status(404).json({ error: 'not_found' }),
         )
@@ -190,7 +190,7 @@ export function createServer(deps: ServerDeps = {}): Express {
 
     // The ingest worker posts the consent notice into the voice channel, so only it
     // knows the message id. Recording it here is what makes consent auditable later.
-    app.post('/api/incidents/:id/consent', (req, res) => {
+    app.post('/api/meetings/:id/consent', (req, res) => {
       const parsed = ConsentSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: 'invalid_body' });
@@ -198,7 +198,7 @@ export function createServer(deps: ServerDeps = {}): Express {
       }
       const id = req.params.id;
       void (async () => {
-        if (!visible(req, await getIncident(pool, id))) {
+        if (!visible(req, await getMeeting(pool, id))) {
           res.status(404).json({ error: 'not_found' });
           return;
         }
@@ -209,14 +209,14 @@ export function createServer(deps: ServerDeps = {}): Express {
 
     // The single most valuable artefact the system produces, which until now the
     // person who produced it could not read.
-    app.get('/api/incidents/:id/postmortem', (req, res) => {
+    app.get('/api/meetings/:id/postmortem', (req, res) => {
       if (!UUID.test(req.params.id)) {
         res.status(400).json({ error: 'invalid_id' });
         return;
       }
       void (async () => {
-        const incident = await getIncident(pool, req.params.id);
-        if (!visible(req, incident)) {
+        const meeting = await getMeeting(pool, req.params.id);
+        if (!visible(req, meeting)) {
           res.status(404).json({ error: 'not_found' });
           return;
         }
@@ -267,7 +267,7 @@ export function createServer(deps: ServerDeps = {}): Express {
         .catch(() => res.status(500).json({ error: 'finish_failed' }));
     });
 
-    app.post('/api/incidents/:id/consume', (req, res) => {
+    app.post('/api/meetings/:id/consume', (req, res) => {
       if (!deps.onConsume) {
         res.status(501).json({ error: 'consumer_not_available' });
         return;
@@ -276,20 +276,20 @@ export function createServer(deps: ServerDeps = {}): Express {
       res.status(202).json({ consuming: req.params.id });
     });
 
-    app.post('/api/incidents/:id/close', (req, res) => {
+    app.post('/api/meetings/:id/close', (req, res) => {
       const id = req.params.id;
       void (async () => {
-        const existing = await getIncident(pool, id);
+        const existing = await getMeeting(pool, id);
         if (!visible(req, existing)) {
           res.status(404).json({ error: 'not_found' });
           return;
         }
-        const closed = await closeIncident(pool, id);
+        const closed = await closeMeeting(pool, id);
         if (closed === null) {
           res.status(409).json({ error: 'already_closed' });
           return;
         }
-        deps.onIncidentClosed?.(id, existing.channelId);
+        deps.onMeetingClosed?.(id, existing.channelId);
         res.json({ id, state: 'RESOLVED', mttrSeconds: closed.mttrSeconds });
       })().catch(() => res.status(500).json({ error: 'close_failed' }));
     });

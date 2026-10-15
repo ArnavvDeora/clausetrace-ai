@@ -8,19 +8,19 @@ import type { LiveEntity, Redaction } from '@clausetrace/nlp';
  */
 export async function upsertEntities(
   pool: Pool,
-  incidentId: string,
+  meetingId: string,
   entities: LiveEntity[],
 ): Promise<LiveEntity[]> {
   const changed: LiveEntity[] = [];
 
   for (const entity of entities) {
     const { rows } = await pool.query(
-      `insert into entities (incident_id, type, canonical_value, raw_value, confidence)
+      `insert into entities (meeting_id, type, canonical_value, raw_value, confidence)
        values ($1,$2,$3,$4,$5)
-       on conflict (incident_id, type, canonical_value) do update
+       on conflict (meeting_id, type, canonical_value) do update
          set confidence = greatest(entities.confidence, excluded.confidence)
        returning id, (xmax = 0) as inserted`,
-      [incidentId, entity.type, entity.canonicalValue, entity.rawValue, entity.confidence],
+      [meetingId, entity.type, entity.canonicalValue, entity.rawValue, entity.confidence],
     );
 
     const row = rows[0];
@@ -34,9 +34,9 @@ export async function upsertEntities(
         `insert into entity_mentions (entity_id, segment_id, char_start, char_end)
          select $1, s.id, $3, $4
            from transcript_segments s
-          where s.incident_id = $5 and s.external_id = $2
+          where s.meeting_id = $5 and s.external_id = $2
          on conflict (entity_id, segment_id, char_start, char_end) do nothing`,
-        [row.id, mention.segmentId, mention.charStart, mention.charEnd, incidentId],
+        [row.id, mention.segmentId, mention.charStart, mention.charEnd, meetingId],
       );
       if ((inserted.rowCount ?? 0) > 0) touched = true;
     }
@@ -47,7 +47,7 @@ export async function upsertEntities(
   return changed;
 }
 
-export async function activeEntities(pool: Pool, incidentId: string): Promise<LiveEntity[]> {
+export async function activeEntities(pool: Pool, meetingId: string): Promise<LiveEntity[]> {
   const { rows } = await pool.query(
     `select e.type, e.canonical_value, e.raw_value, e.confidence,
             coalesce(
@@ -62,10 +62,10 @@ export async function activeEntities(pool: Pool, incidentId: string): Promise<Li
        from entities e
        left join entity_mentions m on m.entity_id = e.id
        left join transcript_segments s on s.id = m.segment_id
-      where e.incident_id = $1
+      where e.meeting_id = $1
       group by e.id
       order by e.created_at`,
-    [incidentId],
+    [meetingId],
   );
 
   return rows.map((r) => ({
@@ -79,12 +79,12 @@ export async function activeEntities(pool: Pool, incidentId: string): Promise<Li
 
 export async function logRedactions(
   pool: Pool,
-  incidentId: string,
+  meetingId: string,
   redactions: Redaction[],
 ): Promise<void> {
   for (const redaction of redactions) {
-    await pool.query('insert into redaction_log (incident_id, kind, count) values ($1,$2,$3)', [
-      incidentId,
+    await pool.query('insert into redaction_log (meeting_id, kind, count) values ($1,$2,$3)', [
+      meetingId,
       redaction.kind,
       redaction.count,
     ]);

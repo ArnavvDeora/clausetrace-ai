@@ -6,11 +6,11 @@ const ROOT = resolve(import.meta.dirname, '..');
 const API_URL = process.env.API_URL ?? 'http://localhost:8080';
 
 /** Shared across both tests — test 2 reloads the page seeded by test 1. */
-let incidentId = '';
+let meetingId = '';
 
 test.describe.serial('walking skeleton', () => {
   test('a replayed WAV appears as live transcript in the browser', async ({ page }) => {
-    incidentId = execFileSync(process.execPath, ['scripts/seed-demo-incident.mjs'], {
+    meetingId = execFileSync(process.execPath, ['scripts/seed-demo-meeting.mjs'], {
       encoding: 'utf8',
       cwd: ROOT,
     })
@@ -19,16 +19,16 @@ test.describe.serial('walking skeleton', () => {
       .pop()!
       .trim();
 
-    await page.goto(`/?incident=${incidentId}`);
+    await page.goto(`/?meeting=${meetingId}`);
     // Not "Live": the queue now announces the regex extractor as degraded the moment
     // the consumer starts, which resync does. The pill legitimately goes amber before
     // a word is transcribed, so what this asserts is that the socket is connected.
     await expect(page.getByTestId('status-pill')).not.toContainText('Offline');
     await expect(page.getByText(/no transcript yet/i)).toBeVisible();
 
-    // The browser's incident:resync already started the API consumer; this is belt
+    // The browser's meeting:resync already started the API consumer; this is belt
     // and braces for a headless run where no client has subscribed yet.
-    await fetch(`${API_URL}/api/incidents/${incidentId}/consume`, { method: 'POST' });
+    await fetch(`${API_URL}/api/meetings/${meetingId}/consume`, { method: 'POST' });
 
     // Run the built worker directly rather than via `pnpm --filter`, which would
     // set cwd to the package dir and break relative fixture paths. Paths are
@@ -37,7 +37,7 @@ test.describe.serial('walking skeleton', () => {
       cwd: ROOT,
       env: {
         ...process.env,
-        INCIDENT_ID: incidentId,
+        MEETING_ID: meetingId,
         REPLAY_WAV: resolve(ROOT, 'fixtures/incident-checkout.wav'),
         REPLAY_SCRIPT: resolve(ROOT, 'fixtures/incident-checkout.script.json'),
       },
@@ -60,7 +60,7 @@ test.describe.serial('walking skeleton', () => {
   });
 
   test('a reload replays history without duplicating segments', async ({ page }) => {
-    await page.goto(`/?incident=${incidentId}`);
+    await page.goto(`/?meeting=${meetingId}`);
     await expect(page.getByTestId('status-pill')).not.toContainText('Offline');
     await expect(page.getByText('pg-primary connections are pinned at max')).toBeVisible({
       timeout: 30_000,
@@ -76,7 +76,7 @@ test.describe.serial('walking skeleton', () => {
   // looks fine and is wrong.
   test('a forced disconnect and reconnect keeps the whole room', async ({ page }) => {
     test.setTimeout(150_000);
-    await page.goto(`/?incident=${incidentId}`);
+    await page.goto(`/?meeting=${meetingId}`);
     await expect(page.getByTestId('status-pill')).not.toContainText('Offline');
     await expect(page.getByTestId('entity-chip').first()).toBeVisible({ timeout: 30_000 });
 
@@ -106,7 +106,7 @@ test.describe.serial('walking skeleton', () => {
   });
 });
 
-// Deliberately outside the serial block and without an incident: the rail must
+// Deliberately outside the serial block and without a meeting: the rail must
 // render its empty states on their own, with no pipeline behind them.
 test('renders the layout B rail alongside the transcript', async ({ page }) => {
   await page.goto('/');
@@ -115,7 +115,7 @@ test('renders the layout B rail alongside the transcript', async ({ page }) => {
   await expect(page.getByLabel('Entities')).toBeVisible();
   // Nothing has run extraction or retrieval yet, so both rail panels say so plainly
   // rather than rendering an empty box.
-  await expect(page.getByText(/no similar incidents yet/i)).toBeVisible();
+  await expect(page.getByText(/no similar meetings yet/i)).toBeVisible();
   await expect(page.getByText(/no entities yet/i)).toBeVisible();
 });
 
@@ -157,7 +157,7 @@ test.describe.serial('the local asr path', () => {
   test('transcribes through a local server, with nothing hosted configured', async ({ page }) => {
     test.setTimeout(150_000);
 
-    const localIncident = execFileSync(process.execPath, ['scripts/seed-demo-incident.mjs'], {
+    const localMeeting = execFileSync(process.execPath, ['scripts/seed-demo-meeting.mjs'], {
       encoding: 'utf8',
       cwd: ROOT,
     })
@@ -166,14 +166,14 @@ test.describe.serial('the local asr path', () => {
       .pop()!
       .trim();
 
-    await page.goto(`/?incident=${localIncident}`);
-    await fetch(`${API_URL}/api/incidents/${localIncident}/consume`, { method: 'POST' });
+    await page.goto(`/?meeting=${localMeeting}`);
+    await fetch(`${API_URL}/api/meetings/${localMeeting}/consume`, { method: 'POST' });
 
     execFileSync(process.execPath, ['apps/ingest-worker/dist/index.js'], {
       cwd: ROOT,
       env: {
         ...process.env,
-        INCIDENT_ID: localIncident,
+        MEETING_ID: localMeeting,
         AUDIO_SOURCE: 'wav',
         REPLAY_WAV: resolve(ROOT, 'fixtures/incident-checkout.wav'),
         ASR_PROVIDER: 'faster-whisper',
@@ -192,17 +192,17 @@ test.describe.serial('the local asr path', () => {
 });
 
 /**
- * Acceptance criterion 6: a closed incident's post-mortem is retrievable as a match by
- * a subsequent incident. It has been implemented and unit-tested since Phase 5a; this
+ * Acceptance criterion 6: a closed meeting's post-mortem is retrievable as a match by
+ * a subsequent meeting. It has been implemented and unit-tested since Phase 5a; this
  * is the first time it is asserted through the product, which is the only place the
  * claim actually matters.
  */
 test.describe.serial('the loop', () => {
-  test('a second incident retrieves the post-mortem the first one wrote', async ({ page }) => {
+  test('a second meeting retrieves the post-mortem the first one wrote', async ({ page }) => {
     test.setTimeout(180_000);
 
     const seed = (): string =>
-      execFileSync(process.execPath, ['scripts/seed-demo-incident.mjs'], {
+      execFileSync(process.execPath, ['scripts/seed-demo-meeting.mjs'], {
         encoding: 'utf8',
         cwd: ROOT,
       })
@@ -216,7 +216,7 @@ test.describe.serial('the loop', () => {
         cwd: ROOT,
         env: {
           ...process.env,
-          INCIDENT_ID: id,
+          MEETING_ID: id,
           AUDIO_SOURCE: 'wav',
           REPLAY_WAV: resolve(ROOT, 'fixtures/incident-checkout.wav'),
           REPLAY_SCRIPT: resolve(ROOT, script),
@@ -226,12 +226,12 @@ test.describe.serial('the loop', () => {
 
     // First call: run it, then close it so a post-mortem is written and indexed.
     const first = seed();
-    await page.goto(`/?incident=${first}`);
-    await fetch(`${API_URL}/api/incidents/${first}/consume`, { method: 'POST' });
+    await page.goto(`/?meeting=${first}`);
+    await fetch(`${API_URL}/api/meetings/${first}/consume`, { method: 'POST' });
     replay(first, 'fixtures/incident-checkout.script.json');
     await expect(page.getByTestId('entity-chip').first()).toBeVisible({ timeout: 30_000 });
 
-    await page.getByRole('button', { name: /close incident/i }).click();
+    await page.getByRole('button', { name: /close meeting/i }).click();
     // Closure runs through a redis stream, so the document appears a moment later.
     await expect(page.getByRole('button', { name: /post-mortem ready/i })).toBeVisible({
       timeout: 60_000,
@@ -239,8 +239,8 @@ test.describe.serial('the loop', () => {
 
     // Second call: the same failure, different words.
     const second = seed();
-    await page.goto(`/?incident=${second}`);
-    await fetch(`${API_URL}/api/incidents/${second}/consume`, { method: 'POST' });
+    await page.goto(`/?meeting=${second}`);
+    await fetch(`${API_URL}/api/meetings/${second}/consume`, { method: 'POST' });
     replay(second, 'fixtures/incident-followup.script.json');
 
     const ours = page.getByTestId('match-provenance').filter({ hasText: 'Ours' });

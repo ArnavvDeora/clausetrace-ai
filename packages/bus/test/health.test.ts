@@ -23,7 +23,7 @@ beforeEach(async () => {
 describe('publishAsrHealth', () => {
   it('records that transcription stopped', async () => {
     const seq = await publishAsrHealth(redis, {
-      incidentId: '3f8a1c2e-0000-4000-8000-000000000010',
+      meetingId: '3f8a1c2e-0000-4000-8000-000000000010',
       status: 'DOWN',
       reason: 'deepgram socket closed',
     });
@@ -32,7 +32,7 @@ describe('publishAsrHealth', () => {
 
   it('records that it came back', async () => {
     const seq = await publishAsrHealth(redis, {
-      incidentId: '3f8a1c2e-0000-4000-8000-000000000010',
+      meetingId: '3f8a1c2e-0000-4000-8000-000000000010',
       status: 'OK',
       reason: null,
     });
@@ -42,7 +42,7 @@ describe('publishAsrHealth', () => {
   it('refuses a payload that is not a health report', async () => {
     await expect(
       publishAsrHealth(redis, {
-        incidentId: '3f8a1c2e-0000-4000-8000-000000000010',
+        meetingId: '3f8a1c2e-0000-4000-8000-000000000010',
         // @ts-expect-error deliberately wrong, which is the point
         status: 'ON_FIRE',
         reason: null,
@@ -54,14 +54,14 @@ describe('publishAsrHealth', () => {
 describe('consumeAsrHealth', () => {
   it('delivers a report published after it started listening', async () => {
     // The group starts at `$`, which is deliberate: health is live state, and an api
-    // restarting mid-incident replaying an old DOWN would tell the room its audio is
+    // restarting mid-meeting replaying an old DOWN would tell the room its audio is
     // gone when it is not. So the listener has to exist before the report.
-    const incidentId = '3f8a1c2e-0000-4000-8000-000000000011';
+    const meetingId = '3f8a1c2e-0000-4000-8000-000000000011';
     const reader = createRedis();
     await ensureAsrHealthGroup(reader, 'test-health');
 
     let running = true;
-    const seen: Array<{ incidentId: string; status: string }> = [];
+    const seen: Array<{ meetingId: string; status: string }> = [];
 
     const consuming = (async () => {
       for await (const entry of consumeAsrHealth(reader, 'test-health', 'c1', 200, () => running)) {
@@ -70,10 +70,10 @@ describe('consumeAsrHealth', () => {
       }
     })();
 
-    await publishAsrHealth(redis, { incidentId, status: 'DOWN', reason: 'socket closed' });
+    await publishAsrHealth(redis, { meetingId, status: 'DOWN', reason: 'socket closed' });
     await consuming;
     await reader.quit();
 
-    expect(seen[0]).toMatchObject({ incidentId, status: 'DOWN' });
+    expect(seen[0]).toMatchObject({ meetingId, status: 'DOWN' });
   }, 20000);
 });

@@ -21,6 +21,6 @@ export {
   defaultOllamaBaseUrl,
 } from './postmortem/generate.js';
 export { assembleInput } from './postmortem/assemble.js';
-export type { ClosedIncident } from './postmortem/assemble.js';
+export type { ClosedMeeting } from './postmortem/assemble.js';
 export { suggestStateFromTranscript } from './state-suggest.js';
 export type { StateSuggestion } from './state-suggest.js';

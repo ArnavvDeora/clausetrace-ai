@@ -8,7 +8,7 @@ import { insertSegment } from '../db/segments.js';
 export interface ConsumerDeps {
   redis: RedisClient;
   pool: Pool;
-  incidentId: string;
+  meetingId: string;
   group: string;
   consumer: string;
   onEvent: (event: TranscriptSegmentEvent) => void;
@@ -21,7 +21,7 @@ export interface ConsumerDeps {
    */
   enrich?: (event: TranscriptSegmentEvent) => void | Promise<void>;
   /** Records that a secret was removed. Kind and count only, never the value. */
-  onRedactions?: (incidentId: string, redactions: Redaction[]) => Promise<void>;
+  onRedactions?: (meetingId: string, redactions: Redaction[]) => Promise<void>;
   /** Called if the consume loop dies. Defaults to logging — never silent. */
   onError?: (err: unknown) => void;
 }
@@ -35,11 +35,11 @@ export function startConsumer(deps: ConsumerDeps): ConsumerHandle {
   let running = true;
 
   const done = (async () => {
-    await ensureGroup(deps.redis, deps.incidentId, deps.group);
+    await ensureGroup(deps.redis, deps.meetingId, deps.group);
 
     for await (const entry of consumeGroup(
       deps.redis,
-      deps.incidentId,
+      deps.meetingId,
       deps.group,
       deps.consumer,
       200,
@@ -54,13 +54,13 @@ export function startConsumer(deps: ConsumerDeps): ConsumerHandle {
       const text = prepared?.text ?? segment.text;
 
       if (prepared !== undefined && prepared.redactions.length > 0) {
-        await deps.onRedactions?.(segment.incidentId, prepared.redactions);
+        await deps.onRedactions?.(segment.meetingId, prepared.redactions);
       }
 
       // Interim segments are display-only: never persisted.
       if (segment.isFinal) {
         await insertSegment(deps.pool, {
-          incidentId: segment.incidentId,
+          meetingId: segment.meetingId,
           externalId: segment.externalId,
           speaker: segment.speaker,
           text,
@@ -72,7 +72,7 @@ export function startConsumer(deps: ConsumerDeps): ConsumerHandle {
 
       const event = TranscriptSegmentEventSchema.parse({
         type: 'transcript:segment',
-        incidentId: segment.incidentId,
+        meetingId: segment.meetingId,
         seq,
         segmentId: segment.externalId,
         speaker: segment.speaker,
@@ -89,13 +89,13 @@ export function startConsumer(deps: ConsumerDeps): ConsumerHandle {
       if (handoff instanceof Promise) {
         handoff.catch((err: unknown) => {
           if (deps.onError) deps.onError(err);
-          else console.error(JSON.stringify({ msg: 'enrichment failed', incidentId: deps.incidentId }), err);
+          else console.error(JSON.stringify({ msg: 'enrichment failed', meetingId: deps.meetingId }), err);
         });
       }
 
       // Acked once the segment is persisted and broadcast. Enrichment is derived
       // from a row that is already durable, so redelivering it would add nothing.
-      await ackEntry(deps.redis, deps.incidentId, deps.group, seq);
+      await ackEntry(deps.redis, deps.meetingId, deps.group, seq);
     }
 
     await deps.redis.quit();
@@ -103,7 +103,7 @@ export function startConsumer(deps: ConsumerDeps): ConsumerHandle {
     // A rejection here would otherwise vanish into an unobserved promise and
     // present as "the consumer silently stopped receiving events".
     if (deps.onError) deps.onError(err);
-    else console.error(JSON.stringify({ msg: 'consumer failed', incidentId: deps.incidentId }), err);
+    else console.error(JSON.stringify({ msg: 'consumer failed', meetingId: deps.meetingId }), err);
   });
 
   return {

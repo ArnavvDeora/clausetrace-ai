@@ -20,7 +20,7 @@ export interface DiscordVoiceOptions {
 export class DiscordVoiceSource implements AudioSource {
   constructor(private readonly opts: DiscordVoiceOptions) {}
 
-  async *subscribe(incidentId: string): AsyncIterable<PcmChunk> {
+  async *subscribe(meetingId: string): AsyncIterable<PcmChunk> {
     const out = new AsyncQueue<PcmChunk>();
     const useVad = this.opts.vad ?? true;
 
@@ -41,7 +41,7 @@ export class DiscordVoiceSource implements AudioSource {
                 const chunkMs = pcm.length / BYTES_PER_MS;
                 if (useVad && !gate(pcm, chunkMs)) continue;
                 out.push({
-                  incidentId,
+                  meetingId,
                   speaker: speaker.displayName,
                   pcm: new Uint8Array(pcm),
                   ts: new Date().toISOString(),

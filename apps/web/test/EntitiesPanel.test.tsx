@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { EntityExtractedEvent } from '@clausetrace/shared';
-import { useIncidentStore } from '../src/store/incidentStore.js';
+import { useMeetingStore } from '../src/store/meetingStore.js';
 import { EntitiesPanel } from '../src/panels/EntitiesPanel.js';
 
 const entity = (
@@ -11,7 +11,7 @@ const entity = (
   value: string,
 ): EntityExtractedEvent => ({
   type: 'entity:extracted',
-  incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+  meetingId: '3f8a1c2e-0000-4000-8000-000000000011',
   seq: '1-0',
   entityId,
   entityType,
@@ -21,7 +21,7 @@ const entity = (
 });
 
 beforeEach(() => {
-  useIncidentStore.getState().reset();
+  useMeetingStore.getState().reset();
 });
 
 describe('EntitiesPanel', () => {
@@ -31,7 +31,7 @@ describe('EntitiesPanel', () => {
   });
 
   it('renders a chip per entity', () => {
-    useIncidentStore.setState({
+    useMeetingStore.setState({
       entities: [
         entity('e-1', 'ERROR_CODE', 'ERR_5011'),
         entity('e-2', 'SERVICE_NAME', 'payment-svc'),
@@ -42,7 +42,7 @@ describe('EntitiesPanel', () => {
   });
 
   it('groups chips by type', () => {
-    useIncidentStore.setState({
+    useMeetingStore.setState({
       entities: [entity('e-1', 'ERROR_CODE', 'ERR_5011'), entity('e-2', 'ERROR_CODE', 'HTTP-503')],
     });
     render(<EntitiesPanel />);
@@ -50,13 +50,13 @@ describe('EntitiesPanel', () => {
   });
 
   it('carries a glyph on every chip, never colour alone', () => {
-    useIncidentStore.setState({ entities: [entity('e-1', 'ERROR_CODE', 'ERR_5011')] });
+    useMeetingStore.setState({ entities: [entity('e-1', 'ERROR_CODE', 'ERR_5011')] });
     render(<EntitiesPanel />);
     expect(screen.getByTestId('entity-chip')).toHaveTextContent('!');
   });
 
   it('counts the entities in the panel header', () => {
-    useIncidentStore.setState({
+    useMeetingStore.setState({
       entities: [
         entity('e-1', 'ERROR_CODE', 'ERR_5011'),
         entity('e-2', 'FILE_PATH', 'src/db/pool.ts'),
@@ -67,9 +67,9 @@ describe('EntitiesPanel', () => {
   });
 
   it('keeps a stable group order as entities arrive', () => {
-    useIncidentStore.setState({ entities: [entity('e-1', 'SERVICE_NAME', 'payment-svc')] });
+    useMeetingStore.setState({ entities: [entity('e-1', 'SERVICE_NAME', 'payment-svc')] });
     const { rerender } = render(<EntitiesPanel />);
-    useIncidentStore.setState({
+    useMeetingStore.setState({
       entities: [entity('e-1', 'SERVICE_NAME', 'payment-svc'), entity('e-2', 'ERROR_CODE', 'ERR_1')],
     });
     rerender(<EntitiesPanel />);
@@ -81,8 +81,8 @@ describe('EntitiesPanel', () => {
 
 describe('EntitiesPanel — focus', () => {
   beforeEach(() => {
-    useIncidentStore.getState().reset();
-    useIncidentStore.setState({
+    useMeetingStore.getState().reset();
+    useMeetingStore.setState({
       entities: [
         entity('ERROR_CODE:ERR_5011', 'ERROR_CODE', 'ERR_5011'),
         entity('SERVICE_NAME:payment-svc', 'SERVICE_NAME', 'payment-svc'),
@@ -98,7 +98,7 @@ describe('EntitiesPanel — focus', () => {
   it('focuses the entity that was clicked', async () => {
     render(<EntitiesPanel />);
     await userEvent.click(screen.getByRole('button', { name: /ERR_5011/ }));
-    expect(useIncidentStore.getState().focusedEntityId).toBe('ERROR_CODE:ERR_5011');
+    expect(useMeetingStore.getState().focusedEntityId).toBe('ERROR_CODE:ERR_5011');
   });
 
   it('marks the focused chip as pressed, so the state is visible', async () => {
@@ -113,7 +113,7 @@ describe('EntitiesPanel — focus', () => {
     const chip = screen.getByRole('button', { name: /ERR_5011/ });
     await userEvent.click(chip);
     await userEvent.click(chip);
-    expect(useIncidentStore.getState().focusedEntityId).toBeNull();
+    expect(useMeetingStore.getState().focusedEntityId).toBeNull();
   });
 
   it('leaves the other chips unpressed', async () => {

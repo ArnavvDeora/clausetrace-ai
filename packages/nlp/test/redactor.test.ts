@@ -59,7 +59,7 @@ describe('redact — no known secret shape survives', () => {
 });
 
 describe('redact', () => {
-  it('leaves ordinary incident chatter untouched', () => {
+  it('leaves ordinary meeting chatter untouched', () => {
     const text = 'checkout-api is throwing ERR_5011 and the pool in src/db/pool.ts is exhausted';
     expect(redact(text).clean).toBe(text);
   });

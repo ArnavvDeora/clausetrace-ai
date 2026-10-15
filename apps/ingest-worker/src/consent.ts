@@ -6,10 +6,10 @@
  */
 export async function reportConsent(
   apiUrl: string,
-  incidentId: string,
+  meetingId: string,
   messageId: string,
 ): Promise<void> {
-  const res = await fetch(`${apiUrl}/api/incidents/${incidentId}/consent`, {
+  const res = await fetch(`${apiUrl}/api/meetings/${meetingId}/consent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ messageId }),

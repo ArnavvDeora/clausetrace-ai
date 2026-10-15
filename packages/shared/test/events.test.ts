@@ -13,7 +13,7 @@ import {
 
 const valid = {
   type: 'transcript:segment' as const,
-  incidentId: '3f8a1c2e-0000-4000-8000-000000000001',
+  meetingId: '3f8a1c2e-0000-4000-8000-000000000001',
   seq: '1718040000123-0',
   segmentId: 'stub-0',
   speaker: 'Priya',
@@ -53,7 +53,7 @@ describe('ServerEventSchema', () => {
 
 const entityEvent = {
   type: 'entity:extracted' as const,
-  incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+  meetingId: '3f8a1c2e-0000-4000-8000-000000000011',
   seq: '1718040000123-0',
   entityId: 'e-1',
   entityType: 'ERROR_CODE' as const,
@@ -87,7 +87,7 @@ describe('EntityExtractedEventSchema', () => {
 
 const matchEvent = {
   type: 'match:historical' as const,
-  incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+  meetingId: '3f8a1c2e-0000-4000-8000-000000000011',
   seq: '1718040000124-0',
   queryId: 'q-1',
   matches: [
@@ -126,8 +126,8 @@ describe('MatchHistoricalEventSchema', () => {
 describe('IncidentStateEventSchema', () => {
   it('accepts an authoritative state change', () => {
     const parsed = IncidentStateEventSchema.parse({
-      type: 'incident:state',
-      incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+      type: 'meeting:state',
+      meetingId: '3f8a1c2e-0000-4000-8000-000000000011',
       seq: '1718040000125-0',
       state: 'MITIGATING',
       since: '2026-08-21T14:40:00.000Z',
@@ -138,8 +138,8 @@ describe('IncidentStateEventSchema', () => {
 
   it('allows a null actor, for a system-recorded transition', () => {
     const parsed = IncidentStateEventSchema.parse({
-      type: 'incident:state',
-      incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+      type: 'meeting:state',
+      meetingId: '3f8a1c2e-0000-4000-8000-000000000011',
       seq: '1718040000125-0',
       state: 'DETECTED',
       since: '2026-08-21T14:40:00.000Z',
@@ -153,7 +153,7 @@ describe('PipelineHealthEventSchema', () => {
   it('accepts a degraded stage', () => {
     const parsed = PipelineHealthEventSchema.parse({
       type: 'pipeline:health',
-      incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+      meetingId: '3f8a1c2e-0000-4000-8000-000000000011',
       seq: '1718040000126-0',
       stage: 'ner',
       status: 'DEGRADED',
@@ -166,7 +166,7 @@ describe('PipelineHealthEventSchema', () => {
     expect(() =>
       PipelineHealthEventSchema.parse({
         type: 'pipeline:health',
-        incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+        meetingId: '3f8a1c2e-0000-4000-8000-000000000011',
         seq: '1718040000126-0',
         stage: 'telepathy',
         status: 'OK',
@@ -189,7 +189,7 @@ describe('ServerEventSchema — the full union', () => {
 describe('PostmortemReadyEventSchema', () => {
   const ready = {
     type: 'postmortem:ready',
-    incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+    meetingId: '3f8a1c2e-0000-4000-8000-000000000011',
     seq: '1718040000900-0',
     postmortemId: '9f8a1c2e-0000-4000-8000-0000000000aa',
   };
@@ -210,7 +210,7 @@ describe('PostmortemReadyEventSchema', () => {
 describe('StateSuggestedEventSchema', () => {
   const suggested = {
     type: 'state:suggested',
-    incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+    meetingId: '3f8a1c2e-0000-4000-8000-000000000011',
     seq: '1718040000950-0',
     suggestedState: 'MITIGATING',
     rationale: 'rolling back',
@@ -230,7 +230,7 @@ describe('StateSuggestedEventSchema', () => {
     expect(() => StateSuggestedEventSchema.parse({ ...suggested, rationale: '' })).toThrow();
   });
 
-  it('rejects a state that is not an incident state', () => {
+  it('rejects a state that is not a meeting state', () => {
     expect(() =>
       StateSuggestedEventSchema.parse({ ...suggested, suggestedState: 'ON_FIRE' }),
     ).toThrow();
@@ -239,7 +239,7 @@ describe('StateSuggestedEventSchema', () => {
 
 describe('SetStateRequestSchema', () => {
   const request = {
-    incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+    meetingId: '3f8a1c2e-0000-4000-8000-000000000011',
     state: 'MITIGATING',
     actor: 'priya',
   };
@@ -256,7 +256,7 @@ describe('SetStateRequestSchema', () => {
     expect(() => SetStateRequestSchema.parse({ ...request, state: 'ON_FIRE' })).toThrow();
   });
 
-  it('rejects a non-uuid incident id', () => {
-    expect(() => SetStateRequestSchema.parse({ ...request, incidentId: 'nope' })).toThrow();
+  it('rejects a non-uuid meeting id', () => {
+    expect(() => SetStateRequestSchema.parse({ ...request, meetingId: 'nope' })).toThrow();
   });
 });

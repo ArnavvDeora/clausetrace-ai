@@ -9,7 +9,7 @@ export interface ClosureChunk {
 }
 
 export interface ClosureWrite {
-  incidentId: string;
+  meetingId: string;
   orgId: string;
   title: string;
   postmortem: Postmortem;
@@ -19,12 +19,12 @@ export interface ClosureWrite {
 }
 
 /** Synthetic but honest: knowledge_docs.source_url is unique and drives upsert. */
-export function incidentSourceUrl(incidentId: string): string {
-  return `incident://${incidentId}`;
+export function meetingSourceUrl(meetingId: string): string {
+  return `meeting://${meetingId}`;
 }
 
 /**
- * One transaction. A closed incident is retrievable by the next one, or it is not
+ * One transaction. A closed meeting is retrievable by the next one, or it is not
  * stored at all — the state worth preventing is a post-mortem that exists while being
  * unfindable, because nothing downstream would report it.
  *
@@ -44,8 +44,8 @@ export async function writeClosure(
       `select p.id as postmortem_id, d.id as doc_id
          from postmortems p
          left join knowledge_docs d on d.source_url = $2
-        where p.incident_id = $1`,
-      [write.incidentId, incidentSourceUrl(write.incidentId)],
+        where p.meeting_id = $1`,
+      [write.meetingId, meetingSourceUrl(write.meetingId)],
     );
     const already = existing.rows[0];
     if (already !== undefined) {
@@ -59,12 +59,12 @@ export async function writeClosure(
 
     const pm = await client.query(
       `insert into postmortems
-         (incident_id, summary, symptoms, root_cause, resolution, timeline,
+         (meeting_id, summary, symptoms, root_cause, resolution, timeline,
           action_items, affected_services, generated_by)
        values ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8::jsonb,$9)
        returning id`,
       [
-        write.incidentId,
+        write.meetingId,
         write.postmortem.summary,
         write.postmortem.symptoms,
         write.postmortem.rootCause,
@@ -79,8 +79,8 @@ export async function writeClosure(
     const doc = await client.query(
       `insert into knowledge_docs
          (org_id, source, title, symptoms, root_cause, resolution, timeline,
-          affected_services, source_url, content_hash, incident_id)
-       values ($1,'INCIDENT',$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10)
+          affected_services, source_url, content_hash, meeting_id)
+       values ($1,'MEETING',$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10)
        returning id`,
       [
         write.orgId,
@@ -90,9 +90,9 @@ export async function writeClosure(
         write.postmortem.resolution,
         JSON.stringify(write.postmortem.timeline),
         JSON.stringify(write.postmortem.affectedServices),
-        incidentSourceUrl(write.incidentId),
-        write.incidentId,
-        write.incidentId,
+        meetingSourceUrl(write.meetingId),
+        write.meetingId,
+        write.meetingId,
       ],
     );
     const docId = doc.rows[0].id as string;
@@ -145,13 +145,13 @@ export interface StoredPostmortem extends Postmortem {
 
 export async function readPostmortem(
   pool: Pool,
-  incidentId: string,
+  meetingId: string,
 ): Promise<StoredPostmortem | null> {
   const { rows } = await pool.query(
     `select summary, symptoms, root_cause, resolution, timeline, action_items,
             affected_services, generated_by, generated_at
-       from postmortems where incident_id = $1`,
-    [incidentId],
+       from postmortems where meeting_id = $1`,
+    [meetingId],
   );
 
   const row = rows[0];

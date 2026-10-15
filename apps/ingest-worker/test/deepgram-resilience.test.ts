@@ -96,9 +96,9 @@ describe('DeepgramConnection', () => {
   });
 });
 
-const incidentId = '3f8a1c2e-0000-4000-8000-000000000030';
+const meetingId = '3f8a1c2e-0000-4000-8000-000000000030';
 const chunk = (speaker: string): PcmChunk => ({
-  incidentId,
+  meetingId,
   speaker,
   pcm: new Uint8Array(20 * BYTES_PER_MS),
   ts: '2026-10-15T10:00:00.000Z',

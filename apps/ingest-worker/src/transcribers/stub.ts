@@ -30,28 +30,28 @@ export class StubTranscriber implements AudioTranscriber {
   async *stream(chunks: AsyncIterable<PcmChunk>): AsyncIterable<TranscriptSegment> {
     let elapsedMs = 0;
     let next = 0;
-    let incidentId = '';
+    let meetingId = '';
 
     for await (const chunk of chunks) {
-      incidentId = chunk.incidentId;
+      meetingId = chunk.meetingId;
       elapsedMs += chunk.pcm.byteLength / BYTES_PER_MS;
 
       while (next < this.lines.length && this.lines[next]!.atMs <= elapsedMs) {
-        yield this.toSegment(this.lines[next]!, incidentId);
+        yield this.toSegment(this.lines[next]!, meetingId);
         next++;
       }
     }
 
     // Audio ended before the script did — flush the remainder so no line is lost.
     while (next < this.lines.length) {
-      yield this.toSegment(this.lines[next]!, incidentId);
+      yield this.toSegment(this.lines[next]!, meetingId);
       next++;
     }
   }
 
-  private toSegment(line: ScriptedLine, incidentId: string): TranscriptSegment {
+  private toSegment(line: ScriptedLine, meetingId: string): TranscriptSegment {
     return {
-      incidentId,
+      meetingId,
       externalId: line.externalId,
       speaker: line.speaker,
       text: line.text,

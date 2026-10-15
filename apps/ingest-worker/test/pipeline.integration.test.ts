@@ -9,13 +9,13 @@ import { runIngest } from '../src/pipeline.js';
 import { buildWav } from './helpers/wav.js';
 
 const wavPath = join(tmpdir(), 'clausetrace-pipeline.wav');
-const incidentId = '3f8a1c2e-0000-4000-8000-00000000000e';
+const meetingId = '3f8a1c2e-0000-4000-8000-00000000000e';
 let redis: RedisClient;
 
 beforeAll(async () => {
   await writeFile(wavPath, buildWav(2000)); // 2s of audio
   redis = createRedis();
-  await redis.del(streamKey(incidentId));
+  await redis.del(streamKey(meetingId));
 });
 
 afterAll(async () => {
@@ -24,7 +24,7 @@ afterAll(async () => {
 });
 
 describe('runIngest', () => {
-  it('publishes every scripted segment to the incident stream in order', async () => {
+  it('publishes every scripted segment to the meeting stream in order', async () => {
     const published = await runIngest({
       source: new WavReplaySource({ filePath: wavPath, speaker: 'Priya', realtime: false }),
       transcriber: new StubTranscriber([
@@ -32,12 +32,12 @@ describe('runIngest', () => {
         { atMs: 1000, externalId: 'p2', speaker: 'Dev', text: 'after the deploy', isFinal: true },
       ]),
       redis,
-      incidentId,
+      meetingId,
     });
 
     expect(published).toBe(2);
 
-    const entries = await readRange(redis, incidentId, null, 100);
+    const entries = await readRange(redis, meetingId, null, 100);
     expect(entries.map((e) => e.segment.externalId)).toEqual(['p1', 'p2']);
     expect(entries.every((e) => /^\d+-\d+$/.test(e.seq))).toBe(true);
   });

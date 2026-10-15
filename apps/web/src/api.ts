@@ -1,4 +1,4 @@
-import type { IncidentMeta } from './store/incidentStore.js';
+import type { MeetingMeta } from './store/meetingStore.js';
 
 export interface StoredPostmortem {
   summary: string;
@@ -17,15 +17,15 @@ async function expectOk(res: Response, what: string): Promise<void> {
   if (!res.ok) throw new Error(`${what} failed: ${res.status}`);
 }
 
-export async function fetchIncident(apiUrl: string, id: string): Promise<IncidentMeta> {
-  const res = await fetch(`${apiUrl}/api/incidents/${id}`);
-  await expectOk(res, 'fetch incident');
-  return (await res.json()) as IncidentMeta;
+export async function fetchMeeting(apiUrl: string, id: string): Promise<MeetingMeta> {
+  const res = await fetch(`${apiUrl}/api/meetings/${id}`);
+  await expectOk(res, 'fetch meeting');
+  return (await res.json()) as MeetingMeta;
 }
 
-export async function closeIncident(apiUrl: string, id: string): Promise<{ mttrSeconds: number }> {
-  const res = await fetch(`${apiUrl}/api/incidents/${id}/close`, { method: 'POST' });
-  await expectOk(res, 'close incident');
+export async function closeMeeting(apiUrl: string, id: string): Promise<{ mttrSeconds: number }> {
+  const res = await fetch(`${apiUrl}/api/meetings/${id}/close`, { method: 'POST' });
+  await expectOk(res, 'close meeting');
   const body = (await res.json()) as { mttrSeconds: number };
   return { mttrSeconds: body.mttrSeconds };
 }
@@ -39,12 +39,12 @@ export function elapsedLabel(fromIso: string, nowMs: number): string {
   return hours === 0 ? `${minutes}:${seconds}` : `${hours}:${minutes}:${seconds}`;
 }
 
-/** Null when the incident has not been closed yet — which is not an error. */
+/** Null when the meeting has not been closed yet — which is not an error. */
 export async function fetchPostmortem(
   apiUrl: string,
   id: string,
 ): Promise<StoredPostmortem | null> {
-  const res = await fetch(`${apiUrl}/api/incidents/${id}/postmortem`);
+  const res = await fetch(`${apiUrl}/api/meetings/${id}/postmortem`);
   if (res.status === 404) return null;
   await expectOk(res, 'fetch post-mortem');
   return (await res.json()) as StoredPostmortem;

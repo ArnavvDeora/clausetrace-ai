@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useIncidentStore } from '../src/store/incidentStore.js';
-import { IncidentHeader } from '../src/components/IncidentHeader.js';
+import { useMeetingStore } from '../src/store/meetingStore.js';
+import { MeetingHeader } from '../src/components/MeetingHeader.js';
 
 const meta = {
   id: 'i-1',
@@ -13,7 +13,7 @@ const meta = {
 };
 
 beforeEach(() => {
-  useIncidentStore.getState().reset();
+  useMeetingStore.getState().reset();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -49,37 +49,37 @@ function stubFetch({ postmortem = null }: { postmortem?: typeof doc | null } = {
   return spy;
 }
 
-describe('IncidentHeader', () => {
+describe('MeetingHeader', () => {
   it('shows the severity and title once loaded', async () => {
     stubFetch();
-    render(<IncidentHeader apiUrl="http://api.test" incidentId="i-1" />);
+    render(<MeetingHeader apiUrl="http://api.test" meetingId="i-1" />);
     expect(await screen.findByText('SEV-1')).toBeInTheDocument();
     expect(screen.getByText('Checkout failures — payment-svc')).toBeInTheDocument();
   });
 
   it('shows the elapsed clock', async () => {
     stubFetch();
-    render(<IncidentHeader apiUrl="http://api.test" incidentId="i-1" />);
+    render(<MeetingHeader apiUrl="http://api.test" meetingId="i-1" />);
     expect(await screen.findByTestId('elapsed')).toHaveTextContent(/^0[01]:\d\d$/);
   });
 
   it('shows the current state in the stepper', async () => {
     stubFetch();
-    render(<IncidentHeader apiUrl="http://api.test" incidentId="i-1" />);
+    render(<MeetingHeader apiUrl="http://api.test" meetingId="i-1" />);
     expect(await screen.findByRole('listitem', { current: 'step' })).toHaveTextContent(
       'INVESTIGATING',
     );
   });
 
-  it('closes the incident when Close is pressed', async () => {
+  it('closes the meeting when Close is pressed', async () => {
     const spy = stubFetch();
-    render(<IncidentHeader apiUrl="http://api.test" incidentId="i-1" />);
+    render(<MeetingHeader apiUrl="http://api.test" meetingId="i-1" />);
     await screen.findByText('SEV-1');
 
-    await userEvent.click(screen.getByRole('button', { name: /close incident/i }));
+    await userEvent.click(screen.getByRole('button', { name: /close meeting/i }));
 
     await waitFor(() =>
-      expect(spy).toHaveBeenCalledWith('http://api.test/api/incidents/i-1/close', {
+      expect(spy).toHaveBeenCalledWith('http://api.test/api/meetings/i-1/close', {
         method: 'POST',
       }),
     );
@@ -90,23 +90,23 @@ describe('IncidentHeader', () => {
       'fetch',
       vi.fn(async () => new Response('{}', { status: 500 })),
     );
-    render(<IncidentHeader apiUrl="http://api.test" incidentId="i-1" />);
-    expect(await screen.findByTestId('incident-error')).toBeInTheDocument();
+    render(<MeetingHeader apiUrl="http://api.test" meetingId="i-1" />);
+    expect(await screen.findByTestId('meeting-error')).toBeInTheDocument();
   });
 });
 
-describe('IncidentHeader — the post-mortem', () => {
+describe('MeetingHeader — the post-mortem', () => {
   beforeEach(() => {
-    useIncidentStore.getState().reset();
+    useMeetingStore.getState().reset();
     HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
       this.setAttribute('open', '');
     });
     HTMLDialogElement.prototype.close = vi.fn();
   });
 
-  it('offers nothing while the incident is open', async () => {
+  it('offers nothing while the meeting is open', async () => {
     stubFetch();
-    render(<IncidentHeader apiUrl="http://api" incidentId={meta.id} />);
+    render(<MeetingHeader apiUrl="http://api" meetingId={meta.id} />);
 
     await screen.findByText(meta.title);
     expect(screen.queryByRole('button', { name: /post-mortem/i })).toBeNull();
@@ -114,7 +114,7 @@ describe('IncidentHeader — the post-mortem', () => {
 
   it('offers the document once one exists on load', async () => {
     stubFetch({ postmortem: doc });
-    render(<IncidentHeader apiUrl="http://api" incidentId={meta.id} />);
+    render(<MeetingHeader apiUrl="http://api" meetingId={meta.id} />);
 
     expect(await screen.findByRole('button', { name: /post-mortem/i })).toBeInTheDocument();
   });
@@ -123,12 +123,12 @@ describe('IncidentHeader — the post-mortem', () => {
     // postmortem:ready arrives over the socket minutes after the page loaded, so the
     // header cannot rely on its one fetch at mount.
     stubFetch();
-    render(<IncidentHeader apiUrl="http://api" incidentId={meta.id} />);
+    render(<MeetingHeader apiUrl="http://api" meetingId={meta.id} />);
     await screen.findByText(meta.title);
 
     stubFetch({ postmortem: doc });
     act(() => {
-      useIncidentStore.setState({ postmortemId: 'pm-1' });
+      useMeetingStore.setState({ postmortemId: 'pm-1' });
     });
 
     expect(await screen.findByRole('button', { name: /post-mortem/i })).toBeInTheDocument();
@@ -136,7 +136,7 @@ describe('IncidentHeader — the post-mortem', () => {
 
   it('opens the document when the button is pressed', async () => {
     stubFetch({ postmortem: doc });
-    render(<IncidentHeader apiUrl="http://api" incidentId={meta.id} />);
+    render(<MeetingHeader apiUrl="http://api" meetingId={meta.id} />);
 
     await userEvent.click(await screen.findByRole('button', { name: /post-mortem/i }));
 

@@ -17,7 +17,7 @@ export interface StateSuggestion {
 
 export type ConnectionStatus = 'connecting' | 'live' | 'offline';
 
-export interface IncidentMeta {
+export interface MeetingMeta {
   id: string;
   title: string;
   severity: string;
@@ -37,13 +37,13 @@ export interface IncidentState {
   entities: EntityExtractedEvent[];
   matches: HistoricalMatch[];
   mentionsBySegment: Record<string, IndexedMention[]>;
-  incident: IncidentMeta | null;
+  meeting: MeetingMeta | null;
   health: PipelineHealthEvent | null;
   /** Set when closure finishes. Phase 7's viewer links to it; until then it marks
-   *  that the incident is documented. */
+   *  that the meeting is documented. */
   postmortemId: string | null;
   /**
-   * The authoritative lifecycle state, held outside `incident` because the socket
+   * The authoritative lifecycle state, held outside `meeting` because the socket
    * delivers it before the HTTP metadata fetch resolves — and a state dropped for
    * arriving early is the silent context loss acceptance criterion 8 is about.
    */
@@ -67,7 +67,7 @@ export function emptyState(): IncidentState {
     entities: [],
     matches: [],
     mentionsBySegment: {},
-    incident: null,
+    meeting: null,
     health: null,
     postmortemId: null,
     lifecycleState: null,
@@ -127,11 +127,11 @@ export function applyEvent(state: IncidentState, event: ServerEvent): IncidentSt
       // Replace semantics (§5.3): each query supersedes the previous results.
       return { ...state, matches: event.matches, lastSeq };
 
-    case 'incident:state':
+    case 'meeting:state':
       return {
         ...state,
         lifecycleState: event.state,
-        incident: state.incident === null ? null : { ...state.incident, state: event.state },
+        meeting: state.meeting === null ? null : { ...state.meeting, state: event.state },
         // The click landed, so the pending marker has done its job.
         pendingState: state.pendingState === event.state ? null : state.pendingState,
         // A suggestion the room has acted on is no longer a suggestion.
@@ -154,11 +154,11 @@ export function applyEvent(state: IncidentState, event: ServerEvent): IncidentSt
   }
 }
 
-interface IncidentStore extends IncidentState {
+interface MeetingStore extends IncidentState {
   enqueue(event: ServerEvent): void;
   flush(): void;
   setConnection(status: ConnectionStatus): void;
-  setIncident(meta: IncidentMeta): void;
+  setMeeting(meta: MeetingMeta): void;
   markPending(state: IncidentLifecycleState): void;
   dismissSuggestion(): void;
   focusEntity(entityId: string | null): void;
@@ -168,7 +168,7 @@ interface IncidentStore extends IncidentState {
 /** Events accumulate here between flushes — never in React state. */
 const buffer: ServerEvent[] = [];
 
-export const useIncidentStore = create<IncidentStore>((set) => ({
+export const useMeetingStore = create<MeetingStore>((set) => ({
   ...emptyState(),
 
   enqueue(event) {
@@ -185,11 +185,11 @@ export const useIncidentStore = create<IncidentStore>((set) => ({
     set({ connection: status });
   },
 
-  setIncident(meta) {
+  setMeeting(meta) {
     // A socket state event is fresher than an HTTP response that may have been in
     // flight while it arrived, so an already-known state wins over the fetched one.
     set((state) => ({
-      incident: { ...meta, state: state.lifecycleState ?? meta.state },
+      meeting: { ...meta, state: state.lifecycleState ?? meta.state },
     }));
   },
 
@@ -198,7 +198,7 @@ export const useIncidentStore = create<IncidentStore>((set) => ({
   },
 
   // Local and advisory: dismissing says "not now" for this reader, and nothing about
-  // the incident changed, so nothing is sent. The next suggestion still arrives.
+  // the meeting changed, so nothing is sent. The next suggestion still arrives.
   dismissSuggestion() {
     set({ suggestion: null });
   },
@@ -219,6 +219,6 @@ export const useIncidentStore = create<IncidentStore>((set) => ({
 
 /** Starts the flush loop. Returns a stop function. */
 export function startFlushLoop(intervalMs = 100): () => void {
-  const id = setInterval(() => useIncidentStore.getState().flush(), intervalMs);
+  const id = setInterval(() => useMeetingStore.getState().flush(), intervalMs);
   return () => clearInterval(id);
 }

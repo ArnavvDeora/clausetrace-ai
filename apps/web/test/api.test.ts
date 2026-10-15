@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { fetchIncident, closeIncident, elapsedLabel } from '../src/api.js';
+import { fetchMeeting, closeMeeting, elapsedLabel } from '../src/api.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -25,34 +25,34 @@ const meta = {
   createdAt: '2026-08-21T14:30:00.000Z',
 };
 
-describe('fetchIncident', () => {
-  it('returns the incident metadata', async () => {
+describe('fetchMeeting', () => {
+  it('returns the meeting metadata', async () => {
     stubFetch({ status: 200, body: meta });
-    const incident = await fetchIncident('http://api.test', 'i-1');
-    expect(incident.title).toBe('Checkout failures');
+    const meeting = await fetchMeeting('http://api.test', 'i-1');
+    expect(meeting.title).toBe('Checkout failures');
   });
 
-  it('calls the incident endpoint', async () => {
+  it('calls the meeting endpoint', async () => {
     const spy = stubFetch({ status: 200, body: meta });
-    await fetchIncident('http://api.test', 'i-1');
-    expect(spy).toHaveBeenCalledWith('http://api.test/api/incidents/i-1');
+    await fetchMeeting('http://api.test', 'i-1');
+    expect(spy).toHaveBeenCalledWith('http://api.test/api/meetings/i-1');
   });
 
-  it('throws on a missing incident', async () => {
+  it('throws on a missing meeting', async () => {
     stubFetch({ status: 404, body: { error: 'not_found' } });
-    await expect(fetchIncident('http://api.test', 'nope')).rejects.toThrow(/404/);
+    await expect(fetchMeeting('http://api.test', 'nope')).rejects.toThrow(/404/);
   });
 });
 
-describe('closeIncident', () => {
+describe('closeMeeting', () => {
   it('returns the mttr the api reports', async () => {
     stubFetch({ status: 200, body: { id: 'i-1', state: 'RESOLVED', mttrSeconds: 612 } });
-    expect(await closeIncident('http://api.test', 'i-1')).toEqual({ mttrSeconds: 612 });
+    expect(await closeMeeting('http://api.test', 'i-1')).toEqual({ mttrSeconds: 612 });
   });
 
-  it('throws when the incident is already closed', async () => {
+  it('throws when the meeting is already closed', async () => {
     stubFetch({ status: 409, body: { error: 'already_closed' } });
-    await expect(closeIncident('http://api.test', 'i-1')).rejects.toThrow(/409/);
+    await expect(closeMeeting('http://api.test', 'i-1')).rejects.toThrow(/409/);
   });
 });
 

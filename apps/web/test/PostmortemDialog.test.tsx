@@ -54,7 +54,7 @@ describe('PostmortemDialog', () => {
     expect(screen.getByTestId('generated-by')).toHaveTextContent(/model/i);
   });
 
-  it('is a modal dialog, because a post-mortem is read after the incident', () => {
+  it('is a modal dialog, because a post-mortem is read after the meeting', () => {
     render(<PostmortemDialog postmortem={doc} onClose={() => undefined} />);
     expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
   });

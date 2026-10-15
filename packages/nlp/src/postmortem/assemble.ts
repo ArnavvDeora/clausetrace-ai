@@ -1,7 +1,7 @@
 import type { LiveEntity } from '../normalizer.js';
 import type { PostmortemInput } from './types.js';
 
-export interface ClosedIncident {
+export interface ClosedMeeting {
   title: string;
   severity: string;
   createdAt: string;
@@ -15,7 +15,7 @@ export interface ClosedIncident {
  * document that later incidents will retrieve.
  */
 export function assembleInput(
-  incident: ClosedIncident,
+  incident: ClosedMeeting,
   segments: Array<{ speaker: string | null; text: string; isFinal: boolean }>,
   entities: LiveEntity[],
   matches: Array<{ title: string; resolution: string }>,

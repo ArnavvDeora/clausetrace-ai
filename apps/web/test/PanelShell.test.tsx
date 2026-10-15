@@ -14,11 +14,11 @@ describe('PanelShell', () => {
 
   it('shows the empty message instead of children when empty', () => {
     render(
-      <PanelShell title="Seen before" status="empty" emptyMessage="No similar incidents yet.">
+      <PanelShell title="Seen before" status="empty" emptyMessage="No similar meetings yet.">
         <p>a match</p>
       </PanelShell>,
     );
-    expect(screen.getByText('No similar incidents yet.')).toBeInTheDocument();
+    expect(screen.getByText('No similar meetings yet.')).toBeInTheDocument();
     expect(screen.queryByText('a match')).not.toBeInTheDocument();
   });
 

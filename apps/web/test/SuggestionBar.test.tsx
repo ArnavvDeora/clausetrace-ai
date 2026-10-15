@@ -14,7 +14,7 @@ describe('SuggestionBar', () => {
   });
 
   it('says out loud that it has not been applied', () => {
-    // The one thing this must never be mistaken for is the incident's actual state.
+    // The one thing this must never be mistaken for is the meeting's actual state.
     render(<SuggestionBar suggestion={SUGGESTION} onAccept={() => undefined} />);
     expect(screen.getByTestId('state-suggestion')).toHaveTextContent(/advice only/i);
   });

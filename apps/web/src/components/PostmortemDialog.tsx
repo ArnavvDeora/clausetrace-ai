@@ -52,7 +52,7 @@ function Prose({ children }: { children: string }): JSX.Element {
 }
 
 /**
- * A modal, deliberately: a post-mortem is read after the incident rather than
+ * A modal, deliberately: a post-mortem is read after the meeting rather than
  * alongside it, and this is the one place in the product where taking the whole
  * screen is the right call.
  */

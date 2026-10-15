@@ -55,7 +55,7 @@ function parseWav(buf: Buffer): WavInfo {
 export class WavReplaySource implements AudioSource {
   constructor(private readonly opts: WavReplayOptions) {}
 
-  async *subscribe(incidentId: string): AsyncIterable<PcmChunk> {
+  async *subscribe(meetingId: string): AsyncIterable<PcmChunk> {
     const { sampleRate, channels, bitsPerSample, data } = parseWav(
       await readFile(this.opts.filePath),
     );
@@ -73,7 +73,7 @@ export class WavReplaySource implements AudioSource {
 
     for (let off = 0; off + chunkBytes <= data.length; off += chunkBytes) {
       yield {
-        incidentId,
+        meetingId,
         speaker: this.opts.speaker,
         pcm: new Uint8Array(data.subarray(off, off + chunkBytes)),
         ts: new Date().toISOString(),

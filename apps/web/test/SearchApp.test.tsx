@@ -62,7 +62,7 @@ describe('SearchApp — the study control condition', () => {
   });
 
   it('reports which result was opened, which is the primary measure', async () => {
-    // Time-to-first-relevant-prior-incident is timestamped from this event.
+    // Time-to-first-relevant-prior-meeting is timestamped from this event.
     const onOpen = vi.fn();
     stubSearch();
     render(<SearchApp apiUrl="http://api" onOpen={onOpen} />);

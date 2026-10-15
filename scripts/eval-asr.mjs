@@ -43,7 +43,7 @@ async function transcribe(clipPath) {
   const wav = await readFile(join(ROOT, clipPath));
   const queue = new AsyncQueue();
   queue.push({
-    incidentId: '00000000-0000-4000-8000-000000000000',
+    meetingId: '00000000-0000-4000-8000-000000000000',
     speaker: null,
     pcm: new Uint8Array(wav.subarray(WAV_HEADER_BYTES)),
     ts: new Date(0).toISOString(),

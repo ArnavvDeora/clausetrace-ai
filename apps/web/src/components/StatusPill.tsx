@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import type { PipelineHealthEvent } from '@clausetrace/shared';
-import type { ConnectionStatus } from '../store/incidentStore.js';
+import type { ConnectionStatus } from '../store/meetingStore.js';
 
 const STYLES = {
   Live: 'border-signal-ok/35 bg-signal-ok/5 text-signal-ok',
@@ -23,14 +23,14 @@ const STAGE_LABELS: Record<PipelineHealthEvent['stage'], string> = {
 
 /**
  * The two degraded situations worth telling apart: a queue that will clear on its
- * own, and a fallback that is now in force for the rest of the incident. One pill
+ * own, and a fallback that is now in force for the rest of the meeting. One pill
  * either way, but an operator should never have to guess which one they have.
  */
 export function degradedDetail(health: PipelineHealthEvent): string {
   if (health.status === 'DOWN') return 'stage is down — the rest of the pipeline continues';
   return health.degradeLevel <= 1
     ? 'queue is behind · clears on its own, no loss of quality'
-    : 'running on a fallback method for the rest of the incident';
+    : 'running on a fallback method for the rest of the meeting';
 }
 
 /**
@@ -52,7 +52,7 @@ export function StatusPill({
         : 'Live';
 
   // Level 1 is a busy queue that will clear; level 3 is the fallback extractor for
-  // the rest of the incident. One pill, two situations worth telling apart.
+  // the rest of the meeting. One pill, two situations worth telling apart.
   const title =
     label === 'Degraded' && health !== null
       ? `${health.stage}: ${health.status} (level ${health.degradeLevel})`

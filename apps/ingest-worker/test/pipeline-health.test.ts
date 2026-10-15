@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { AsyncQueue, type AudioSource, type AudioTranscriber, type PcmChunk, type TranscriptSegment } from '@clausetrace/shared';
 import { runIngest } from '../src/pipeline.js';
 
-const incidentId = '3f8a1c2e-0000-4000-8000-000000000030';
+const meetingId = '3f8a1c2e-0000-4000-8000-000000000030';
 
 const source: AudioSource = {
   subscribe: () => {
@@ -13,7 +13,7 @@ const source: AudioSource = {
 };
 
 const segment: TranscriptSegment = {
-  incidentId,
+  meetingId,
   externalId: 's1',
   speaker: 'Priya',
   text: 'checkout is down',
@@ -43,7 +43,7 @@ describe('runIngest — asr health', () => {
       source,
       transcriber: working,
       redis,
-      incidentId,
+      meetingId,
       onAsrHealth: async (r) => {
         reports.push(r);
       },
@@ -63,7 +63,7 @@ describe('runIngest — asr health', () => {
         source,
         transcriber: broken,
         redis,
-        incidentId,
+        meetingId,
         onAsrHealth: async (r) => {
           reports.push(r);
         },
@@ -77,11 +77,11 @@ describe('runIngest — asr health', () => {
 
   it('still propagates the failure, so the caller is not told it succeeded', async () => {
     await expect(
-      runIngest({ source, transcriber: broken, redis, incidentId }),
+      runIngest({ source, transcriber: broken, redis, meetingId }),
     ).rejects.toThrow();
   });
 
   it('does not require a health reporter', async () => {
-    await expect(runIngest({ source, transcriber: working, redis, incidentId })).resolves.toBe(1);
+    await expect(runIngest({ source, transcriber: working, redis, meetingId })).resolves.toBe(1);
   });
 });

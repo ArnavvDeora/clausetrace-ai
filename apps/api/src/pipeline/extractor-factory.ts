@@ -44,8 +44,8 @@ function resolve(env: NodeJS.ProcessEnv): Chosen | null {
 }
 
 /**
- * Built per incident (§5.4 level 3): the handover to regex is permanent once it
- * happens, and a provider outage during one incident should not condemn the next.
+ * Built per meeting (§5.4 level 3): the handover to regex is permanent once it
+ * happens, and a provider outage during one meeting should not condemn the next.
  */
 export function chooseExtractor(
   env: NodeJS.ProcessEnv,

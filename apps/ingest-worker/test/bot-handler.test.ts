@@ -20,7 +20,7 @@ let api: FakeMeetingsApi;
 beforeEach(async () => {
   gateway = new FakeDiscordGateway();
   api = new FakeMeetingsApi();
-  await startBot(gateway, { api, dashboardLink: (id) => `http://dash/?incident=${id}` });
+  await startBot(gateway, { api, dashboardLink: (id) => `http://dash/?meeting=${id}` });
 });
 
 describe('the ClauseTrace bot', () => {
@@ -34,7 +34,7 @@ describe('the ClauseTrace bot', () => {
     expect(reply.ephemeral).toBe(false);
     expect(reply.text).toContain('<#v1>');
     expect(reply.text).toContain('Sprint planning');
-    expect(reply.text).toContain('http://dash/?incident=meeting-1');
+    expect(reply.text).toContain('http://dash/?meeting=meeting-1');
   });
 
   it('names an untitled meeting after its channel', async () => {
@@ -55,7 +55,7 @@ describe('the ClauseTrace bot', () => {
     expect(api.opened).toHaveLength(1);
     expect(reply.ephemeral).toBe(true);
     expect(reply.text).toContain('Already taking notes');
-    expect(reply.text).toContain('http://dash/?incident=meeting-1');
+    expect(reply.text).toContain('http://dash/?meeting=meeting-1');
   });
 
   it('opens a new meeting when the previous one was closed from the dashboard', async () => {
@@ -89,7 +89,7 @@ describe('the ClauseTrace bot', () => {
     expect(api.closed).toEqual(['meeting-1']);
     expect(reply.ephemeral).toBe(false);
     expect(reply.text).toContain('Meeting ended');
-    expect(reply.text).toContain('http://dash/?incident=meeting-1');
+    expect(reply.text).toContain('http://dash/?meeting=meeting-1');
   });
 
   it('ends the only running meeting when the caller has left voice', async () => {

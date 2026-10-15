@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { HighlightedText, splitByMentions } from '../src/components/HighlightedText.js';
-import type { IndexedMention } from '../src/store/incidentStore.js';
+import type { IndexedMention } from '../src/store/meetingStore.js';
 
 const mention = (
   charStart: number,

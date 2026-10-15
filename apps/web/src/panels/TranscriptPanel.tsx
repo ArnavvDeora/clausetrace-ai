@@ -1,21 +1,21 @@
 import { useState, type JSX } from 'react';
-import { useIncidentStore } from '../store/incidentStore.js';
+import { useMeetingStore } from '../store/meetingStore.js';
 import { HighlightedText } from '../components/HighlightedText.js';
 import { PanelShell, type PanelStatus } from '../components/PanelShell.js';
 
 /**
- * A thirty-minute incident is roughly 400 segments. Rendering the last 300 with a
+ * A thirty-minute meeting is roughly 400 segments. Rendering the last 300 with a
  * control to reveal the rest is enough, and a virtualiser would be real complexity
  * for a problem that is not present (§8.3).
  */
 export const MAX_RENDERED_SEGMENTS = 300;
 
 export function TranscriptPanel(): JSX.Element {
-  const segments = useIncidentStore((s) => s.segments);
-  const mentionsBySegment = useIncidentStore((s) => s.mentionsBySegment);
-  const connection = useIncidentStore((s) => s.connection);
-  const focusedEntityId = useIncidentStore((s) => s.focusedEntityId);
-  const health = useIncidentStore((s) => s.health);
+  const segments = useMeetingStore((s) => s.segments);
+  const mentionsBySegment = useMeetingStore((s) => s.mentionsBySegment);
+  const connection = useMeetingStore((s) => s.connection);
+  const focusedEntityId = useMeetingStore((s) => s.focusedEntityId);
+  const health = useMeetingStore((s) => s.health);
   const [showAll, setShowAll] = useState(false);
 
   const hidden = Math.max(0, segments.length - MAX_RENDERED_SEGMENTS);
@@ -40,7 +40,7 @@ export function TranscriptPanel(): JSX.Element {
     >
       {/* A transcript is a list that grows at the end, which is exactly what role=log
           means. Polite, because assertive would talk over the engineer mid-sentence
-          every few seconds for the length of the incident. */}
+          every few seconds for the length of the meeting. */}
       <div role="log" aria-live="polite" className="flex flex-col gap-2.5 px-4 py-3">
         {hidden > 0 && !showAll && (
           <div className="flex items-center gap-3 pb-1">

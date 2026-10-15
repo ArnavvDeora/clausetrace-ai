@@ -4,7 +4,7 @@ import type {
   IncidentStateEvent,
   MatchHistoricalEvent,
 } from '@clausetrace/shared';
-import type { IncidentSnapshot } from '../socket/gateway.js';
+import type { MeetingSnapshot } from '../socket/gateway.js';
 import { activeEntities } from './entities.js';
 import { currentState } from './state.js';
 
@@ -25,27 +25,27 @@ const SNAPSHOT_SEQ = (n: number): string => `0-${n}`;
  * restart drops it and the rail fills again on the next query rather than showing
  * context that no longer holds.
  */
-export async function incidentSnapshot(
+export async function meetingSnapshot(
   pool: Pool,
-  incidentId: string,
+  meetingId: string,
   lastMatches: MatchHistoricalEvent | null,
-): Promise<IncidentSnapshot> {
-  const state = await currentState(pool, incidentId);
+): Promise<MeetingSnapshot> {
+  const state = await currentState(pool, meetingId);
   if (state === null) return { state: null, entities: [], matches: null };
 
   const stateEvent: IncidentStateEvent = {
-    type: 'incident:state',
-    incidentId,
+    type: 'meeting:state',
+    meetingId,
     seq: SNAPSHOT_SEQ(0),
     state: state.state,
     since: state.since,
     actor: state.actor,
   };
 
-  const live = await activeEntities(pool, incidentId);
+  const live = await activeEntities(pool, meetingId);
   const entities: EntityExtractedEvent[] = live.map((entity, index) => ({
     type: 'entity:extracted',
-    incidentId,
+    meetingId,
     seq: SNAPSHOT_SEQ(index + 1),
     entityId: `${entity.type}:${entity.canonicalValue}`,
     entityType: entity.type,

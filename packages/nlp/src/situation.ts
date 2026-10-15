@@ -1,7 +1,7 @@
 import type { EntityType } from '@clausetrace/extract';
 import type { LiveEntity } from './normalizer.js';
 
-/** §4.4: the query is the last minute of talk, not the whole incident. */
+/** §4.4: the query is the last minute of talk, not the whole meeting. */
 export const SITUATION_WINDOW_MS = 60_000;
 
 const CEILING_MS = 15_000;

@@ -3,12 +3,12 @@ import type { Pool } from 'pg';
 import type { Postmortem } from '@clausetrace/nlp';
 import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
-import { createOrg, createIncident } from '../../src/db/incidents.js';
-import { writeClosure, incidentSourceUrl } from '../../src/db/postmortems.js';
+import { createOrg, createMeeting } from '../../src/db/meetings.js';
+import { writeClosure, meetingSourceUrl } from '../../src/db/postmortems.js';
 
 let pool: Pool;
 let orgId: string;
-let incidentId: string;
+let meetingId: string;
 
 const postmortem: Postmortem = {
   summary: 'Checkout failed for thirty two minutes.',
@@ -25,7 +25,7 @@ const vector = (seed: number): Float32Array =>
 
 function write(over: Partial<Parameters<typeof writeClosure>[1]> = {}) {
   return writeClosure(pool, {
-    incidentId,
+    meetingId,
     orgId,
     title: 'Checkout failures',
     postmortem,
@@ -46,11 +46,11 @@ beforeAll(async () => {
   orgId = await createOrg(pool, 'closure-org');
 });
 afterAll(async () => {
-  await pool.query("delete from knowledge_docs where source_url like 'incident://%'");
+  await pool.query("delete from knowledge_docs where source_url like 'meeting://%'");
   await pool.end();
 });
 beforeEach(async () => {
-  incidentId = await createIncident(pool, { orgId, title: 'Closure', severity: 'SEV-1' });
+  meetingId = await createMeeting(pool, { orgId, title: 'Closure', severity: 'SEV-1' });
 });
 
 describe('writeClosure', () => {
@@ -64,20 +64,20 @@ describe('writeClosure', () => {
     expect(rows[0].generated_by).toBe('llm');
   });
 
-  it('writes an INCIDENT knowledge document in the same call', async () => {
+  it('writes a MEETING knowledge document in the same call', async () => {
     const { docId } = await write();
     const { rows } = await pool.query(
       'select source, symptoms, resolution, source_url from knowledge_docs where id=$1',
       [docId],
     );
-    expect(rows[0].source).toBe('INCIDENT');
+    expect(rows[0].source).toBe('MEETING');
     expect(rows[0].symptoms).toBe(postmortem.symptoms);
     expect(rows[0].resolution).toBe(postmortem.resolution);
-    expect(rows[0].source_url).toBe(incidentSourceUrl(incidentId));
+    expect(rows[0].source_url).toBe(meetingSourceUrl(meetingId));
   });
 
-  it('keeps the incident document private to its organisation', async () => {
-    // The mined corpus is globally readable at org_id IS NULL; an incident-derived
+  it('keeps the meeting document private to its organisation', async () => {
+    // The mined corpus is globally readable at org_id IS NULL; a meeting-derived
     // document must not be.
     const { docId } = await write();
     const { rows } = await pool.query('select org_id from knowledge_docs where id=$1', [docId]);
@@ -109,8 +109,8 @@ describe('writeClosure', () => {
     expect(second.alreadyWritten).toBe(true);
     expect(second.postmortemId).toBe(first.postmortemId);
     const { rows } = await pool.query(
-      'select count(*)::int as n from postmortems where incident_id=$1',
-      [incidentId],
+      'select count(*)::int as n from postmortems where meeting_id=$1',
+      [meetingId],
     );
     expect(rows[0].n).toBe(1);
   });
@@ -120,7 +120,7 @@ describe('writeClosure', () => {
     await write();
     const { rows } = await pool.query(
       'select count(*)::int as n from knowledge_docs where source_url=$1',
-      [incidentSourceUrl(incidentId)],
+      [meetingSourceUrl(meetingId)],
     );
     expect(rows[0].n).toBe(1);
   });
@@ -133,8 +133,8 @@ describe('writeClosure', () => {
     ).rejects.toThrow();
 
     const { rows } = await pool.query(
-      'select count(*)::int as n from postmortems where incident_id=$1',
-      [incidentId],
+      'select count(*)::int as n from postmortems where meeting_id=$1',
+      [meetingId],
     );
     expect(rows[0].n).toBe(0);
   });

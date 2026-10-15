@@ -2,15 +2,15 @@
 //
 // A live demo that needs eight manual steps is a demo that fails, so this does the
 // eight: checks the services, migrates, seeds the corpus if it is empty, starts the
-// api and the dashboard, opens an incident, and replays the recorded call into it.
+// api and the dashboard, opens a meeting, and replays the recorded call into it.
 //
 // Usage:
 //   pnpm demo              # replay the fixture call, then hold the room open
 //   pnpm demo --no-replay  # open an empty room and drive it yourself
-//   pnpm demo --keep       # reuse the last incident instead of opening a new one
-//   pnpm demo --reset      # clear previous demo incidents first, so a rehearsal does
+//   pnpm demo --keep       # reuse the last meeting instead of opening a new one
+//   pnpm demo --reset      # clear previous demo meetings first, so a rehearsal does
 //                          # not leave five copies of itself in the rail
-//   pnpm demo --second     # a *new* incident describing the same failure in other
+//   pnpm demo --second     # a *new* meeting describing the same failure in other
 //                          # words, so the post-mortem the first one wrote comes back
 //                          # in the rail labelled "Ours" (acceptance criterion 6)
 //
@@ -26,7 +26,7 @@ const API_PORT = Number(process.env.PORT ?? 8080);
 const WEB_PORT = Number(process.env.WEB_PORT ?? 5173);
 const API_URL = `http://localhost:${API_PORT}`;
 const WEB_URL = `http://localhost:${WEB_PORT}`;
-const LAST_INCIDENT = join(ROOT, '.demo-incident');
+const LAST_MEETING = join(ROOT, '.demo-meeting');
 
 const argv = process.argv.slice(2);
 const replay = !argv.includes('--no-replay');
@@ -55,7 +55,7 @@ function shutdown(code) {
 }
 
 process.on('SIGINT', () => {
-  console.log('\n\nStopping the demo. The incident stays in the database.');
+  console.log('\n\nStopping the demo. The meeting stays in the database.');
   shutdown(0);
 });
 
@@ -130,7 +130,7 @@ if (!existsSync(join(ROOT, 'models'))) {
 
 const { createPool } = await import('../apps/api/dist/db/pool.js');
 const { runMigrations } = await import('../apps/api/dist/db/migrate.js');
-const { createOrg, createIncident } = await import('../apps/api/dist/db/incidents.js');
+const { createOrg, createMeeting } = await import('../apps/api/dist/db/meetings.js');
 
 const pool = createPool();
 try {
@@ -157,21 +157,21 @@ if (rows[0].n < onDisk) {
   console.log(`  ${rows[0].n} corpus documents indexed`);
 }
 
-// Every rehearsal closes an incident, and every close writes a document the next run
+// Every rehearsal closes a meeting, and every close writes a document the next run
 // retrieves. Five identical matches in the rail reads as a broken system rather than
 // as five faithful runs, so a rehearsal can clear what it left behind.
 if (reset) {
   const { rowCount } = await pool.query(
     `delete from knowledge_docs
-      where source = 'INCIDENT'
+      where source = 'MEETING'
         and source_url in (
-          select 'incident://' || i.id from incidents i
+          select 'meeting://' || i.id from meetings i
           join orgs o on o.id = i.org_id
          where o.name = 'demo-org'
         )`,
   );
   await pool.query(
-    `delete from incidents where org_id in (select id from orgs where name = 'demo-org')`,
+    `delete from meetings where org_id in (select id from orgs where name = 'demo-org')`,
   );
   say('1/6', `Cleared ${rowCount} document(s) from previous demo runs`);
 }
@@ -191,26 +191,26 @@ start('web', 'pnpm', ['--filter', '@clausetrace/web', 'dev', '--port', String(WE
 });
 await waitFor('the dashboard', () => reachable(WEB_URL));
 
-say('4/6', 'Opening an incident');
-let incidentId;
-if (keep && existsSync(LAST_INCIDENT)) {
-  incidentId = (await readFile(LAST_INCIDENT, 'utf8')).trim();
-  console.log(`  reusing ${incidentId}`);
+say('4/6', 'Opening a meeting');
+let meetingId;
+if (keep && existsSync(LAST_MEETING)) {
+  meetingId = (await readFile(LAST_MEETING, 'utf8')).trim();
+  console.log(`  reusing ${meetingId}`);
 } else {
   const orgId = await createOrg(pool, 'demo-org');
-  incidentId = await createIncident(pool, {
+  meetingId = await createMeeting(pool, {
     orgId,
     title: second ? 'Checkout errors again — payment-svc' : 'Checkout failures — payment-svc',
     severity: 'SEV-1',
   });
-  await writeFile(LAST_INCIDENT, incidentId, 'utf8');
+  await writeFile(LAST_MEETING, meetingId, 'utf8');
 }
 
 // Starts the stream consumer even if no browser has subscribed yet, so the replay
 // below never races a room nobody has opened.
-await fetch(`${API_URL}/api/incidents/${incidentId}/consume`, { method: 'POST' });
+await fetch(`${API_URL}/api/meetings/${meetingId}/consume`, { method: 'POST' });
 
-const url = `${WEB_URL}/?incident=${incidentId}`;
+const url = `${WEB_URL}/?meeting=${meetingId}`;
 console.log(`\n[32m  ▶ ${url}[0m\n`);
 
 const opener =
@@ -225,7 +225,7 @@ if (!replay) {
 
   say('6/6', 'Replaying the recorded call — watch the transcript and the rail');
   await run(process.execPath, ['apps/ingest-worker/dist/index.js'], {
-    INCIDENT_ID: incidentId,
+    MEETING_ID: meetingId,
     AUDIO_SOURCE: 'wav',
     REPLAY_WAV: resolve(ROOT, 'fixtures/incident-checkout.wav'),
     REPLAY_SCRIPT: resolve(
@@ -240,7 +240,7 @@ if (!replay) {
 [32m  The second call has finished playing.[0m
 
   Look at "Seen before". A match labelled [1mOurs[0m is the post-mortem the first
-  incident wrote minutes ago, retrieved because this call described the same failure
+  meeting wrote minutes ago, retrieved because this call described the same failure
   in different words. That is the loop.
 
   Ctrl-C when you are done.
@@ -252,7 +252,7 @@ if (!replay) {
     1. Click an entity chip — its mentions ring, everything else dims
     2. Click MITIGATING on the stepper — the state moves once the server confirms
     3. Turn wi-fi off and on — the pill goes Offline, then the room comes back whole
-    4. Click "Close incident", then "Post-mortem ready" — read what it wrote
+    4. Click "Close meeting", then "Post-mortem ready" — read what it wrote
     5. Leave this running, and in another terminal: [1mpnpm demo --second[0m
 
   Ctrl-C when you are done.

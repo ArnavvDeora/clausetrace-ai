@@ -17,12 +17,12 @@ const REPLAY_LIMIT = 300;
 
 /**
  * The context a reconnecting client needs before the transcript means anything.
- * Sent whole regardless of `lastSeq`: it is bounded by the incident rather than by
+ * Sent whole regardless of `lastSeq`: it is bounded by the meeting rather than by
  * the length of the call, and every piece is an upsert or a replace on the client,
  * so sending it again is free — while sending it conditionally would mean a second,
  * subtler correctness argument for the case where the client already has some of it.
  */
-export interface IncidentSnapshot {
+export interface MeetingSnapshot {
   state: IncidentStateEvent | null;
   entities: EntityExtractedEvent[];
   matches: MatchHistoricalEvent | null;
@@ -30,17 +30,17 @@ export interface IncidentSnapshot {
 
 export interface GatewayDeps {
   pool: Pool;
-  /** Called with an incident id whenever a client subscribes or resyncs. */
-  onSubscribe?: (incidentId: string) => void;
+  /** Called with a meeting id whenever a client subscribes or resyncs. */
+  onSubscribe?: (meetingId: string) => void;
   /** Persists and broadcasts the change. Throwing rejects it for that one client. */
   onSetState?: (req: SetStateRequest) => Promise<void>;
-  snapshot?: (incidentId: string) => Promise<IncidentSnapshot>;
+  snapshot?: (meetingId: string) => Promise<MeetingSnapshot>;
   /**
-   * Whether this client may touch this incident. The socket is the other door into an
-   * incident, and an api that scopes its http endpoints and not this one is not
+   * Whether this client may touch this meeting. The socket is the other door into an
+   * meeting, and an api that scopes its http endpoints and not this one is not
    * scoped. Absent means development: everything is permitted.
    */
-  authorise?: (incidentId: string, token: string | null) => Promise<boolean>;
+  authorise?: (meetingId: string, token: string | null) => Promise<boolean>;
 }
 
 export interface Gateway {
@@ -58,7 +58,7 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
   // Defaults are a 25 s ping every 20 s of grace, so a client whose network dies
   // keeps showing "Live" for the better part of a minute. The status pill is a truth
   // claim about whether the room is still receiving context, and 45 s of a confident
-  // lie during an incident is worse than a brief flicker of "Offline".
+  // lie during a meeting is worse than a brief flicker of "Offline".
   const io = new Server(httpServer, {
     cors: { origin: '*' },
     pingInterval: 10_000,
@@ -71,10 +71,10 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
     const token =
       typeof socket.handshake.auth?.token === 'string' ? socket.handshake.auth.token : null;
 
-    const permitted = async (incidentId: string): Promise<boolean> => {
+    const permitted = async (meetingId: string): Promise<boolean> => {
       if (deps.authorise === undefined) return true;
       try {
-        return await deps.authorise(incidentId, token);
+        return await deps.authorise(meetingId, token);
       } catch {
         // A failed check is a refusal. Failing open here would make an outage in the
         // auth path into a tenancy breach.
@@ -82,81 +82,81 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
       }
     };
 
-    socket.on('incident:subscribe', (payload: unknown) => {
+    socket.on('meeting:subscribe', (payload: unknown) => {
       const parsed = ResyncRequestSchema.safeParse({
-        incidentId: (payload as { incidentId?: unknown })?.incidentId,
+        meetingId: (payload as { meetingId?: unknown })?.meetingId,
         lastSeq: null,
       });
       if (!parsed.success) {
-        socket.emit('incident:error', { error: 'invalid_subscribe' });
+        socket.emit('meeting:error', { error: 'invalid_subscribe' });
         return;
       }
       void (async () => {
-        if (!(await permitted(parsed.data.incidentId))) {
-          socket.emit('incident:error', { error: 'forbidden' });
+        if (!(await permitted(parsed.data.meetingId))) {
+          socket.emit('meeting:error', { error: 'forbidden' });
           return;
         }
-        await socket.join(parsed.data.incidentId);
-        deps.onSubscribe?.(parsed.data.incidentId);
+        await socket.join(parsed.data.meetingId);
+        deps.onSubscribe?.(parsed.data.meetingId);
         // Acknowledge, so a client knows when it is actually in the room.
         // Without this, callers can only guess with a timer.
-        socket.emit('incident:subscribed', { incidentId: parsed.data.incidentId });
+        socket.emit('meeting:subscribed', { meetingId: parsed.data.meetingId });
       })();
     });
 
-    socket.on('incident:setState', (payload: unknown) => {
+    socket.on('meeting:setState', (payload: unknown) => {
       const parsed = SetStateRequestSchema.safeParse(payload);
       if (!parsed.success) {
-        socket.emit('incident:error', { error: 'invalid_set_state' });
+        socket.emit('meeting:error', { error: 'invalid_set_state' });
         return;
       }
 
       void (async () => {
-        if (!(await permitted(parsed.data.incidentId))) {
-          socket.emit('incident:error', { error: 'forbidden' });
+        if (!(await permitted(parsed.data.meetingId))) {
+          socket.emit('meeting:error', { error: 'forbidden' });
           return;
         }
         try {
           await deps.onSetState?.(parsed.data);
-          // The change itself arrives as a broadcast incident:state, through the same
+          // The change itself arrives as a broadcast meeting:state, through the same
           // reducer as every other client's. This only says the request was accepted.
-          socket.emit('incident:state:ack', { incidentId: parsed.data.incidentId });
+          socket.emit('meeting:state:ack', { meetingId: parsed.data.meetingId });
         } catch {
           // A rejected state change is a message to one commander, not a reason to
           // drop every other client in the room.
-          socket.emit('incident:error', { error: 'set_state_failed' });
+          socket.emit('meeting:error', { error: 'set_state_failed' });
         }
       })();
     });
 
-    socket.on('incident:resync', (payload: unknown) => {
+    socket.on('meeting:resync', (payload: unknown) => {
       const parsed = ResyncRequestSchema.safeParse(payload);
       if (!parsed.success) {
-        socket.emit('incident:error', { error: 'invalid_resync' });
+        socket.emit('meeting:error', { error: 'invalid_resync' });
         return;
       }
-      const { incidentId, lastSeq } = parsed.data;
+      const { meetingId, lastSeq } = parsed.data;
 
       void (async () => {
-        if (!(await permitted(incidentId))) {
-          socket.emit('incident:error', { error: 'forbidden' });
+        if (!(await permitted(meetingId))) {
+          socket.emit('meeting:error', { error: 'forbidden' });
           return;
         }
-        await socket.join(incidentId);
-        deps.onSubscribe?.(incidentId);
+        await socket.join(meetingId);
+        deps.onSubscribe?.(meetingId);
 
         // Context first: a transcript replayed into an empty context rail is exactly
         // the failure acceptance criterion 8 describes — it looks fine and is wrong.
-        const snapshot = await deps.snapshot?.(incidentId);
-        if (snapshot?.state) socket.emit('incident:state', snapshot.state);
+        const snapshot = await deps.snapshot?.(meetingId);
+        if (snapshot?.state) socket.emit('meeting:state', snapshot.state);
         for (const entity of snapshot?.entities ?? []) socket.emit('entity:extracted', entity);
         if (snapshot?.matches) socket.emit('match:historical', snapshot.matches);
 
-        const rows = await readSegmentsAfter(deps.pool, incidentId, lastSeq, REPLAY_LIMIT);
+        const rows = await readSegmentsAfter(deps.pool, meetingId, lastSeq, REPLAY_LIMIT);
         for (const row of rows) {
           const event: TranscriptSegmentEvent = {
             type: 'transcript:segment',
-            incidentId: row.incidentId,
+            meetingId: row.meetingId,
             seq: row.seq,
             segmentId: row.externalId,
             speaker: row.speaker,
@@ -166,7 +166,7 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
           };
           socket.emit('transcript:segment', event);
         }
-        socket.emit('incident:replay:done', { incidentId, count: rows.length });
+        socket.emit('meeting:replay:done', { meetingId, count: rows.length });
       })();
     });
   });
@@ -174,7 +174,7 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
   return {
     io,
     broadcast(event) {
-      io.to(event.incidentId).emit(event.type, event);
+      io.to(event.meetingId).emit(event.type, event);
     },
     async close() {
       await io.close();

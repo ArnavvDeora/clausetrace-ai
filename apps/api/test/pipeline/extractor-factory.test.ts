@@ -37,7 +37,7 @@ describe('extractorEndpoint — the egress claim, as a test', () => {
   });
 
   it('is loopback for the local provider', () => {
-    // §6 claims that with the local providers set, no incident content leaves the
+    // §6 claims that with the local providers set, no meeting content leaves the
     // deployment. That is a claim about where bytes go, so it is checkable.
     expect(extractorEndpoint({ NER_PROVIDER: 'ollama' })).toMatch(
       /^http:\/\/(127\.0\.0\.1|localhost):/,

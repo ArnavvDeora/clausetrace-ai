@@ -43,20 +43,20 @@ afterEach(async () => {
 });
 
 describe('reportConsent', () => {
-  it('posts the consent message id to the incident consent endpoint', async () => {
+  it('posts the consent message id to the meeting consent endpoint', async () => {
     const { baseUrl, received } = await listen(() => ({ status: 204 }));
 
     await reportConsent(baseUrl, 'a1b2c3d4-0000-4000-8000-00000000beef', 'msg-42');
 
     expect(received).toHaveLength(1);
     expect(received[0].method).toBe('POST');
-    expect(received[0].url).toBe('/api/incidents/a1b2c3d4-0000-4000-8000-00000000beef/consent');
+    expect(received[0].url).toBe('/api/meetings/a1b2c3d4-0000-4000-8000-00000000beef/consent');
     expect(JSON.parse(received[0].body)).toEqual({ messageId: 'msg-42' });
   });
 
   it('rejects when the api refuses the report', async () => {
     const { baseUrl } = await listen(() => ({ status: 404 }));
 
-    await expect(reportConsent(baseUrl, 'missing-incident', 'msg-1')).rejects.toThrow(/404/);
+    await expect(reportConsent(baseUrl, 'missing-meeting', 'msg-1')).rejects.toThrow(/404/);
   });
 });

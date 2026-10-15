@@ -1,11 +1,11 @@
 import type { JSX } from 'react';
 import type { IncidentState } from '@clausetrace/shared';
-import type { StateSuggestion } from '../store/incidentStore.js';
+import type { StateSuggestion } from '../store/meetingStore.js';
 
 /**
  * Advisory only (§5.3). A strip of its own rather than a note beside the stepper:
  * advice rendered inside the authoritative control reads as part of it, and the one
- * thing this must never be mistaken for is the incident's actual state.
+ * thing this must never be mistaken for is the meeting's actual state.
  *
  * The rationale is always shown, because a suggestion the commander cannot judge is
  * an oracle. Accepting it is an ordinary state change and travels the same path as

@@ -16,12 +16,12 @@ function fakeFetch(responses: Array<{ status: number; body?: unknown }>) {
 const ORG = '11111111-1111-4111-8111-111111111111';
 
 describe('HttpMeetingsApi', () => {
-  it('opens a meeting by creating an incident bound to the voice channel', async () => {
+  it('opens a meeting bound to the voice channel', async () => {
     const f = fakeFetch([{ status: 201, body: { id: 'm1' } }]);
     const api = new HttpMeetingsApi({ apiUrl: 'http://api', orgId: ORG, token: 't', fetchImpl: f.impl });
 
     expect(await api.open({ title: 'Standup', channelId: 'v1' })).toBe('m1');
-    expect(f.calls[0]!.url).toBe('http://api/api/incidents');
+    expect(f.calls[0]!.url).toBe('http://api/api/meetings');
     expect(JSON.parse(String(f.calls[0]!.init.body))).toEqual({
       orgId: ORG,
       title: 'Standup',
@@ -41,7 +41,7 @@ describe('HttpMeetingsApi', () => {
     const f = fakeFetch([{ status: 409 }]);
     const api = new HttpMeetingsApi({ apiUrl: 'http://api', orgId: ORG, fetchImpl: f.impl });
     await expect(api.close('m1')).resolves.toBeUndefined();
-    expect(f.calls[0]!.url).toBe('http://api/api/incidents/m1/close');
+    expect(f.calls[0]!.url).toBe('http://api/api/meetings/m1/close');
   });
 
   it('reports open only while closedAt is null', async () => {

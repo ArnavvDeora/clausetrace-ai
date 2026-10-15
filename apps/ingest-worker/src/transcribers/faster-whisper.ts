@@ -51,7 +51,7 @@ export class FasterWhisperTranscriber implements AudioTranscriber {
   async *stream(chunks: AsyncIterable<PcmChunk>): AsyncIterable<TranscriptSegment> {
     let buffered: Uint8Array[] = [];
     let bufferedBytes = 0;
-    let window: { incidentId: string; speaker: string | null; ts: string } | null = null;
+    let window: { meetingId: string; speaker: string | null; ts: string } | null = null;
 
     const flush = async (): Promise<TranscriptSegment | null> => {
       if (window === null || bufferedBytes === 0) return null;
@@ -68,7 +68,7 @@ export class FasterWhisperTranscriber implements AudioTranscriber {
       if (text === null || text.trim() === '') return null;
 
       return {
-        incidentId: current.incidentId,
+        meetingId: current.meetingId,
         externalId: `fw-${randomUUID()}`,
         speaker: current.speaker,
         text: text.trim(),
@@ -79,7 +79,7 @@ export class FasterWhisperTranscriber implements AudioTranscriber {
 
     for await (const chunk of chunks) {
       // The window is stamped with the time and speaker of the audio that opened it.
-      window ??= { incidentId: chunk.incidentId, speaker: chunk.speaker, ts: chunk.ts };
+      window ??= { meetingId: chunk.meetingId, speaker: chunk.speaker, ts: chunk.ts };
       buffered.push(chunk.pcm);
       bufferedBytes += chunk.pcm.length;
 

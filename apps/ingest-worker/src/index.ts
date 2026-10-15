@@ -20,11 +20,11 @@ if (discord) await discord.connect();
 
 const active = new Set<string>();
 
-async function startCapture(incidentId: string, channelId: string | null): Promise<void> {
-  if (active.has(incidentId)) return;
-  active.add(incidentId);
+async function startCapture(meetingId: string, channelId: string | null): Promise<void> {
+  if (active.has(meetingId)) return;
+  active.add(meetingId);
 
-  const source = makeSource({ env, incidentId, channelId, discord });
+  const source = makeSource({ env, meetingId, channelId, discord });
   const transcriber = await makeTranscriber(env);
   const redis = createRedis();
 
@@ -32,46 +32,46 @@ async function startCapture(incidentId: string, channelId: string | null): Promi
     source,
     transcriber,
     redis,
-    incidentId,
+    meetingId,
     onAsrHealth: (report) => publishAsrHealth(redis, report).then(() => undefined),
   })
     .then((published) =>
-      console.log(JSON.stringify({ msg: 'capture finished', incidentId, published })),
+      console.log(JSON.stringify({ msg: 'capture finished', meetingId, published })),
     )
     .catch((err: unknown) =>
-      console.error(JSON.stringify({ msg: 'capture failed', incidentId }), err),
+      console.error(JSON.stringify({ msg: 'capture failed', meetingId }), err),
     )
     .finally(() => {
-      active.delete(incidentId);
+      active.delete(meetingId);
       void redis.quit();
     });
 }
 
-async function stopCapture(incidentId: string): Promise<void> {
-  active.delete(incidentId);
+async function stopCapture(meetingId: string): Promise<void> {
+  active.delete(meetingId);
   // Leaving the voice channel ends the speaker streams, which ends runIngest.
   if (discord) await discord.leave();
 }
 
 /**
- * One-shot mode: replay a finite source for a single incident, then exit.
+ * One-shot mode: replay a finite source for a single meeting, then exit.
  * This is how the e2e drives the worker, and it must NOT start the control
  * loop — a daemon that never exits would hang any caller that waits on the
  * process (which is exactly what a naive rewrite here broke).
  */
-if (env.INCIDENT_ID && !useDiscord) {
-  const source = makeSource({ env, incidentId: env.INCIDENT_ID, channelId: null, discord });
+if (env.MEETING_ID && !useDiscord) {
+  const source = makeSource({ env, meetingId: env.MEETING_ID, channelId: null, discord });
   const transcriber = await makeTranscriber(env);
   const redis = createRedis();
   const published = await runIngest({
     source,
     transcriber,
     redis,
-    incidentId: env.INCIDENT_ID,
+    meetingId: env.MEETING_ID,
     onAsrHealth: (report) => publishAsrHealth(redis, report).then(() => undefined),
   });
   console.log(
-    JSON.stringify({ msg: 'ingest complete', incidentId: env.INCIDENT_ID, published }),
+    JSON.stringify({ msg: 'ingest complete', meetingId: env.MEETING_ID, published }),
   );
   await redis.quit();
   process.exit(0);
@@ -89,7 +89,7 @@ if (discord) {
       orgId,
       ...(env.API_TOKEN ? { token: env.API_TOKEN } : {}),
     }),
-    dashboardLink: (id) => `${webUrl}/?incident=${id}`,
+    dashboardLink: (id) => `${webUrl}/?meeting=${id}`,
   });
 }
 
@@ -99,7 +99,7 @@ const loop = startControlLoop({
   group: 'ingest',
   consumer: `worker-${process.pid}`,
   announcer: discord,
-  onConsent: (incidentId, messageId) => reportConsent(apiUrl, incidentId, messageId),
+  onConsent: (meetingId, messageId) => reportConsent(apiUrl, meetingId, messageId),
   startCapture,
   stopCapture,
 });

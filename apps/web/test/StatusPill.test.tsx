@@ -8,7 +8,7 @@ const health = (
   status: PipelineHealthEvent['status'],
 ): PipelineHealthEvent => ({
   type: 'pipeline:health',
-  incidentId: '3f8a1c2e-0000-4000-8000-000000000011',
+  meetingId: '3f8a1c2e-0000-4000-8000-000000000011',
   seq: '1-0',
   stage,
   status,
@@ -59,13 +59,13 @@ describe('StatusPill', () => {
 describe('StatusPill — the degrade level', () => {
   it('names the level in the tooltip, because 1 and 3 mean different things', () => {
     // Level 1 is a busy queue that will clear; level 3 is the fallback extractor for
-    // the rest of the incident. One pill, two situations worth telling apart.
+    // the rest of the meeting. One pill, two situations worth telling apart.
     render(
       <StatusPill
         connection="live"
         health={{
           type: 'pipeline:health',
-          incidentId: '3f8a1c2e-0000-4000-8000-000000000010',
+          meetingId: '3f8a1c2e-0000-4000-8000-000000000010',
           seq: '1-0',
           stage: 'ner',
           status: 'DEGRADED',

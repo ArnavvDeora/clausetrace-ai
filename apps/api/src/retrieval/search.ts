@@ -22,8 +22,8 @@ export interface Match {
   docId: string;
   title: string;
   resolution: string;
-  /** Where the document came from. The rail says "Ours" for INCIDENT. */
-  source: 'MINED_PUBLIC' | 'SYNTHETIC' | 'AUTHORED' | 'INCIDENT';
+  /** Where the document came from. The rail says "Ours" for MEETING. */
+  source: 'MINED_PUBLIC' | 'SYNTHETIC' | 'AUTHORED' | 'MEETING';
   sourceUrl: string | null;
   score: number;
   signals: Record<ArmName, number | null>;

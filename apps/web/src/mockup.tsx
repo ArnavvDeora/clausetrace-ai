@@ -2,7 +2,7 @@
  * Figure harness — NOT part of the shipped app.
  *
  * Renders the real dashboard (same components, same store, same stylesheet) against
- * a scripted incident, so the report can carry a screenshot of the actual interface
+ * a scripted meeting, so the report can carry a screenshot of the actual interface
  * rather than a redrawing of it. No socket, no api: the store is seeded through the
  * same reducer the socket would have used, and `fetch` is stubbed for the header's
  * metadata call.
@@ -12,14 +12,14 @@
 import { StrictMode, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { EntityType, ServerEvent } from '@clausetrace/shared';
-import { IncidentHeader } from './components/IncidentHeader.js';
+import { MeetingHeader } from './components/MeetingHeader.js';
 import { TranscriptPanel } from './panels/TranscriptPanel.js';
 import { MatchesPanel } from './panels/MatchesPanel.js';
 import { EntitiesPanel } from './panels/EntitiesPanel.js';
-import { useIncidentStore } from './store/incidentStore.js';
+import { useMeetingStore } from './store/meetingStore.js';
 import './index.css';
 
-const INCIDENT_ID = '7f3a91c4-2d18-4b6e-9c05-1ea7d8b30f42';
+const MEETING_ID = '7f3a91c4-2d18-4b6e-9c05-1ea7d8b30f42';
 const OPENED_AT = new Date(Date.now() - 22 * 60_000 - 41_000).toISOString();
 
 // ── the call ────────────────────────────────────────────────────────────────────
@@ -128,7 +128,7 @@ const MATCHES = [
       'Rolled payment-svc back to the previous release, then re-shipped the pool change with the size raised from 8 to 32. Error rate fell to zero within four minutes of the rollback.',
     date: '2024-11-19',
     signals: ['entity:ERR_5011', 'entity:payment-svc', 'semantic'],
-    source: 'INCIDENT' as const,
+    source: 'MEETING' as const,
   },
   {
     docId: 'inc-2025-03-checkout-acquirer',
@@ -140,7 +140,7 @@ const MATCHES = [
       'Raised the gateway timeout to 6s and shed non-essential retries. The permanent fix was a circuit breaker around PaymentGateway.confirm.',
     date: '2025-03-07',
     signals: ['entity:/api/v2/checkout/confirm', 'lexical'],
-    source: 'INCIDENT' as const,
+    source: 'MEETING' as const,
   },
   {
     docId: 'pub-gitlab-2023-pgbouncer',
@@ -172,14 +172,14 @@ const MATCHES = [
     resolution: '',
     date: '2024-06-02',
     signals: ['entity:payment-svc'],
-    source: 'INCIDENT' as const,
+    source: 'MEETING' as const,
   },
 ];
 
 // ── seeding ─────────────────────────────────────────────────────────────────────
 
 const params = new URLSearchParams(window.location.search);
-/** The post-mortem figure: the incident is closed and the document exists. */
+/** The post-mortem figure: the meeting is closed and the document exists. */
 const CLOSED = params.get('postmortem') === '1';
 
 let seq = 0;
@@ -188,7 +188,7 @@ const nextSeq = (): string => String(++seq).padStart(6, '0');
 function buildEvents(): ServerEvent[] {
   const segments = SCRIPT.map((line, i) => ({
     type: 'transcript:segment' as const,
-    incidentId: INCIDENT_ID,
+    meetingId: MEETING_ID,
     seq: nextSeq(),
     segmentId: `seg-${String(i).padStart(3, '0')}`,
     speaker: line.speaker,
@@ -201,7 +201,7 @@ function buildEvents(): ServerEvent[] {
   // exact words even when the script above is edited.
   const entities = ENTITY_VALUES.map((entity) => ({
     type: 'entity:extracted' as const,
-    incidentId: INCIDENT_ID,
+    meetingId: MEETING_ID,
     seq: nextSeq(),
     entityId: entity.id,
     entityType: entity.type,
@@ -227,14 +227,14 @@ function buildEvents(): ServerEvent[] {
     ...entities,
     {
       type: 'match:historical',
-      incidentId: INCIDENT_ID,
+      meetingId: MEETING_ID,
       seq: nextSeq(),
       queryId: 'q-0007',
       matches: MATCHES,
     },
     {
-      type: 'incident:state',
-      incidentId: INCIDENT_ID,
+      type: 'meeting:state',
+      meetingId: MEETING_ID,
       seq: nextSeq(),
       state: CLOSED ? 'RESOLVED' : 'INVESTIGATING',
       since: OPENED_AT,
@@ -242,18 +242,18 @@ function buildEvents(): ServerEvent[] {
     },
     {
       type: 'pipeline:health',
-      incidentId: INCIDENT_ID,
+      meetingId: MEETING_ID,
       seq: nextSeq(),
       stage: 'asr',
       status: 'OK',
       degradeLevel: 0,
     },
-    // Advice belongs to a live incident; a closed one has nowhere left to be advised to.
+    // Advice belongs to a live meeting; a closed one has nowhere left to be advised to.
     ...(CLOSED
       ? ([
           {
             type: 'postmortem:ready',
-            incidentId: INCIDENT_ID,
+            meetingId: MEETING_ID,
             seq: nextSeq(),
             postmortemId: 'pm-7f3a91c4',
           },
@@ -261,7 +261,7 @@ function buildEvents(): ServerEvent[] {
       : ([
           {
             type: 'state:suggested',
-            incidentId: INCIDENT_ID,
+            meetingId: MEETING_ID,
             seq: nextSeq(),
             suggestedState: 'MITIGATING',
             rationale: 'The call has moved from diagnosis to a rollback of payment-svc 4.8.1.',
@@ -283,7 +283,7 @@ window.fetch = (async (input: RequestInfo | URL) => {
   }
   return new Response(
     JSON.stringify({
-      id: INCIDENT_ID,
+      id: MEETING_ID,
       title: 'Checkout failures — payment-svc',
       severity: 'SEV-1',
       state: CLOSED ? 'RESOLVED' : 'INVESTIGATING',
@@ -293,7 +293,7 @@ window.fetch = (async (input: RequestInfo | URL) => {
   );
 }) as typeof window.fetch;
 
-const store = useIncidentStore.getState();
+const store = useMeetingStore.getState();
 for (const event of buildEvents()) store.enqueue(event);
 store.flush();
 store.setConnection('live');
@@ -305,7 +305,7 @@ if (params.get('focus') === 'on') store.focusEntity('e-err-5011');
 function Mockup(): JSX.Element {
   return (
     <div className="flex h-screen flex-col bg-ink text-fg">
-      <IncidentHeader apiUrl="http://localhost:8080" incidentId={INCIDENT_ID} />
+      <MeetingHeader apiUrl="http://localhost:8080" meetingId={MEETING_ID} />
       <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto px-5 pb-4 pt-3 xl:grid-cols-[1.45fr_1fr_18rem] xl:overflow-hidden">
         <div className="min-h-[24rem] xl:min-h-0">
           <MatchesPanel />

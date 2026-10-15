@@ -2,13 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { BYTES_PER_MS, type PcmChunk, type TranscriptSegment } from '@clausetrace/shared';
 import { StubTranscriber, type ScriptedLine } from '../src/transcribers/stub.js';
 
-const incidentId = '3f8a1c2e-0000-4000-8000-00000000000d';
+const meetingId = '3f8a1c2e-0000-4000-8000-00000000000d';
 
 /** Yields `count` chunks of 20 ms each — i.e. `count * 20` ms of audio. */
 async function* chunks(count: number): AsyncIterable<PcmChunk> {
   for (let i = 0; i < count; i++) {
     yield {
-      incidentId,
+      meetingId,
       speaker: 'Priya',
       pcm: new Uint8Array(20 * BYTES_PER_MS),
       ts: '2026-08-09T14:32:10.000Z',
@@ -64,8 +64,8 @@ describe('StubTranscriber', () => {
     expect(out.map((s) => s.externalId)).toEqual(['l1', 'l1', 'l2']);
   });
 
-  it('stamps the incident id from the incoming chunks', async () => {
+  it('stamps the meeting id from the incoming chunks', async () => {
     const out = await take(new StubTranscriber(script).stream(chunks(15)), 1);
-    expect(out[0]!.incidentId).toBe(incidentId);
+    expect(out[0]!.meetingId).toBe(meetingId);
   });
 });

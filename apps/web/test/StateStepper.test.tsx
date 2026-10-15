@@ -43,7 +43,7 @@ describe('StateStepper — as a control', () => {
     expect(onSelect).toHaveBeenCalledWith('MITIGATING');
   });
 
-  it('lets the commander move backwards, because incidents do', async () => {
+  it('lets the commander move backwards, because meetings do', async () => {
     const onSelect = vi.fn();
     render(<StateStepper current="MONITORING" onSelect={onSelect} />);
 

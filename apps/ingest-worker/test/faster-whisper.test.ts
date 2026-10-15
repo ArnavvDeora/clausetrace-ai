@@ -3,7 +3,7 @@ import { AsyncQueue, BYTES_PER_MS, type PcmChunk, type TranscriptSegment } from 
 import { FasterWhisperTranscriber } from '../src/transcribers/faster-whisper.js';
 import { startFakeWhisper, type FakeWhisper } from './fakes/whisper-server.js';
 
-const incidentId = '3f8a1c2e-0000-4000-8000-000000000020';
+const meetingId = '3f8a1c2e-0000-4000-8000-000000000020';
 let fake: FakeWhisper | undefined;
 
 afterEach(async () => {
@@ -13,7 +13,7 @@ afterEach(async () => {
 
 /** `ms` of silence from one speaker — the transcriber only cares about the length. */
 const chunk = (ms: number, speaker: string | null = 'Priya'): PcmChunk => ({
-  incidentId,
+  meetingId,
   speaker,
   pcm: new Uint8Array(ms * BYTES_PER_MS),
   ts: '2026-08-10T10:00:00.000Z',

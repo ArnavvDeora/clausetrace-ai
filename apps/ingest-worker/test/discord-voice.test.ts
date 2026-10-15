@@ -3,7 +3,7 @@ import { BYTES_PER_MS, type PcmChunk } from '@clausetrace/shared';
 import { DiscordVoiceSource } from '../src/sources/discord-voice.js';
 import { FakeVoiceReceiver, stereo48 } from './fakes/discord.js';
 
-const incidentId = '3f8a1c2e-0000-4000-8000-000000000021';
+const meetingId = '3f8a1c2e-0000-4000-8000-000000000021';
 
 async function take(src: AsyncIterable<PcmChunk>, n: number): Promise<PcmChunk[]> {
   const out: PcmChunk[] = [];
@@ -28,7 +28,7 @@ describe('DiscordVoiceSource', () => {
   it('joins the configured channel before yielding audio', async () => {
     const receiver = new FakeVoiceReceiver();
     const src = new DiscordVoiceSource({ receiver, channelId: 'chan-1', vad: false });
-    const collected = take(src.subscribe(incidentId), 1);
+    const collected = take(src.subscribe(meetingId), 1);
     await untilJoined(receiver);
     expect(receiver.joined).toBe('chan-1');
     receiver.speak('u1', 'Priya', stereo48(20, 4000));
@@ -39,7 +39,7 @@ describe('DiscordVoiceSource', () => {
   it('converts 48 kHz stereo to 16 kHz mono at 32 bytes per ms', async () => {
     const receiver = new FakeVoiceReceiver();
     const src = new DiscordVoiceSource({ receiver, channelId: 'c', vad: false });
-    const collected = take(src.subscribe(incidentId), 1);
+    const collected = take(src.subscribe(meetingId), 1);
     await untilJoined(receiver);
     receiver.speak('u1', 'Priya', stereo48(20, 4000)); // 20 ms
     const [chunk] = await collected;
@@ -50,19 +50,19 @@ describe('DiscordVoiceSource', () => {
   it('labels each chunk with the speaker display name', async () => {
     const receiver = new FakeVoiceReceiver();
     const src = new DiscordVoiceSource({ receiver, channelId: 'c', vad: false });
-    const collected = take(src.subscribe(incidentId), 1);
+    const collected = take(src.subscribe(meetingId), 1);
     await untilJoined(receiver);
     receiver.speak('u1', 'Priya', stereo48(20, 4000));
     const [chunk] = await collected;
     expect(chunk!.speaker).toBe('Priya');
-    expect(chunk!.incidentId).toBe(incidentId);
+    expect(chunk!.meetingId).toBe(meetingId);
     receiver.end();
   });
 
   it('interleaves audio from multiple concurrent speakers', async () => {
     const receiver = new FakeVoiceReceiver();
     const src = new DiscordVoiceSource({ receiver, channelId: 'c', vad: false });
-    const collected = take(src.subscribe(incidentId), 2);
+    const collected = take(src.subscribe(meetingId), 2);
     await untilJoined(receiver);
     receiver.speak('u1', 'Priya', stereo48(20, 4000));
     receiver.speak('u2', 'Dev', stereo48(20, 4000));
@@ -74,7 +74,7 @@ describe('DiscordVoiceSource', () => {
   it('drops silent chunks when the vad gate is enabled', async () => {
     const receiver = new FakeVoiceReceiver();
     const src = new DiscordVoiceSource({ receiver, channelId: 'c', vad: true });
-    const collected = take(src.subscribe(incidentId), 1);
+    const collected = take(src.subscribe(meetingId), 1);
     await untilJoined(receiver);
     receiver.speak('u1', 'Priya', stereo48(20, 0)); // silence — must be dropped
     receiver.speak('u1', 'Priya', stereo48(20, 6000)); // speech — must pass
@@ -87,7 +87,7 @@ describe('DiscordVoiceSource', () => {
   it('leaves the channel when iteration ends', async () => {
     const receiver = new FakeVoiceReceiver();
     const src = new DiscordVoiceSource({ receiver, channelId: 'c', vad: false });
-    const collected = take(src.subscribe(incidentId), 1);
+    const collected = take(src.subscribe(meetingId), 1);
     await untilJoined(receiver);
     receiver.speak('u1', 'Priya', stereo48(20, 4000));
     await collected;

@@ -27,7 +27,7 @@ export interface PreparedSegment {
 
 export interface EnricherDeps {
   pool: Pool;
-  incidentId: string;
+  meetingId: string;
   extractor: EntityExtractor;
   keyterms: string[];
   search: (req: SearchRequest) => Promise<Match[]>;
@@ -56,7 +56,7 @@ export function createEnricher(deps: EnricherDeps): Enricher {
   let lastQueryAt: number | null = null;
   let lastTriggerAt: number | null = null;
 
-  /** The socket contract wants a monotonic per-incident seq on every event. */
+  /** The socket contract wants a monotonic per-meeting seq on every event. */
   const nextSeq = (): string => `${Date.now()}-${counter++}`;
 
   async function runSearch(active: LiveEntity[], nowMs: number): Promise<Match[]> {
@@ -90,7 +90,7 @@ export function createEnricher(deps: EnricherDeps): Enricher {
           if (suggestion) {
             deps.emit({
               type: 'state:suggested',
-              incidentId: deps.incidentId,
+              meetingId: deps.meetingId,
               seq: nextSeq(),
               suggestedState: suggestion.state,
               rationale: suggestion.rationale,
@@ -101,7 +101,7 @@ export function createEnricher(deps: EnricherDeps): Enricher {
         const found = await timeStage(
           {
             stage: 'ner',
-            incidentId: deps.incidentId,
+            meetingId: deps.meetingId,
             degradeLevel: deps.extractor.degraded ? 1 : 0,
             log: deps.logStage,
           },
@@ -110,12 +110,12 @@ export function createEnricher(deps: EnricherDeps): Enricher {
               final.map((s) => ({ segmentId: s.segmentId, text: s.text })),
             ),
         );
-        const changed = await upsertEntities(deps.pool, deps.incidentId, found);
+        const changed = await upsertEntities(deps.pool, deps.meetingId, found);
 
         for (const entity of changed) {
           deps.emit({
             type: 'entity:extracted',
-            incidentId: deps.incidentId,
+            meetingId: deps.meetingId,
             seq: nextSeq(),
             entityId: `${entity.type}:${entity.canonicalValue}`,
             entityType: entity.type,
@@ -137,16 +137,16 @@ export function createEnricher(deps: EnricherDeps): Enricher {
         if (!policy.retrieval) return;
 
         lastTriggerAt = nowMs;
-        const active = await activeEntities(deps.pool, deps.incidentId);
+        const active = await activeEntities(deps.pool, deps.meetingId);
         const matches = await timeStage(
-          { stage: 'retrieval', incidentId: deps.incidentId, log: deps.logStage },
+          { stage: 'retrieval', meetingId: deps.meetingId, log: deps.logStage },
           () => runSearch(active, nowMs),
         );
         lastQueryAt = nowMs;
 
         deps.emit({
           type: 'match:historical',
-          incidentId: deps.incidentId,
+          meetingId: deps.meetingId,
           seq: nextSeq(),
           queryId: randomUUID(),
           matches: matches.map((m) => ({
@@ -159,7 +159,7 @@ export function createEnricher(deps: EnricherDeps): Enricher {
             signals: Object.entries(m.signals)
               .filter(([, v]) => v !== null)
               .map(([k]) => k),
-            // Not hardcoded: a document written by a previous incident comes back
+            // Not hardcoded: a document written by a previous meeting comes back
             // labelled "Ours", which is the loop this product exists to close.
             source: m.source,
           })),
@@ -170,7 +170,7 @@ export function createEnricher(deps: EnricherDeps): Enricher {
         if (deps.onError) deps.onError(err);
         else {
           console.error(
-            JSON.stringify({ msg: 'enrichment failed', incidentId: deps.incidentId }),
+            JSON.stringify({ msg: 'enrichment failed', meetingId: deps.meetingId }),
             err,
           );
         }

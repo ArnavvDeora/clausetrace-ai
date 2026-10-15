@@ -36,7 +36,7 @@ describe('makeTranscriber', () => {
   });
 
   it('points the local transcriber at loopback by default', async () => {
-    // §6 claims no incident content leaves the deployment. That claim is about where
+    // §6 claims no meeting content leaves the deployment. That claim is about where
     // the bytes go, so it is a test rather than a paragraph.
     const t = (await makeTranscriber({
       ASR_PROVIDER: 'faster-whisper',
@@ -57,32 +57,32 @@ describe('makeSource', () => {
   it('defaults to the wav replay source', () => {
     const s = makeSource({
       env: { REPLAY_WAV: 'fixtures/incident-checkout.wav' },
-      incidentId: 'i1',
+      meetingId: 'i1',
       channelId: null,
     });
     expect(s).toBeInstanceOf(WavReplaySource);
   });
 
   it('requires REPLAY_WAV for the wav source', () => {
-    expect(() => makeSource({ env: {}, incidentId: 'i1', channelId: null })).toThrow(/REPLAY_WAV/);
+    expect(() => makeSource({ env: {}, meetingId: 'i1', channelId: null })).toThrow(/REPLAY_WAV/);
   });
 
   it('requires a channelId for the discord source', () => {
     expect(() =>
-      makeSource({ env: { AUDIO_SOURCE: 'discord' }, incidentId: 'i1', channelId: null }),
+      makeSource({ env: { AUDIO_SOURCE: 'discord' }, meetingId: 'i1', channelId: null }),
     ).toThrow(/channelId/);
   });
 
   it('requires a discord client for the discord source', () => {
     expect(() =>
-      makeSource({ env: { AUDIO_SOURCE: 'discord' }, incidentId: 'i1', channelId: 'c1' }),
+      makeSource({ env: { AUDIO_SOURCE: 'discord' }, meetingId: 'i1', channelId: 'c1' }),
     ).toThrow(/discord client/i);
   });
 
   it('builds a DiscordVoiceSource when both are supplied', () => {
     const s = makeSource({
       env: { AUDIO_SOURCE: 'discord' },
-      incidentId: 'i1',
+      meetingId: 'i1',
       channelId: 'c1',
       discord: new FakeVoiceReceiver(),
     });
@@ -91,7 +91,7 @@ describe('makeSource', () => {
 
   it('rejects an unknown source kind', () => {
     expect(() =>
-      makeSource({ env: { AUDIO_SOURCE: 'zoom' }, incidentId: 'i1', channelId: 'c1' }),
+      makeSource({ env: { AUDIO_SOURCE: 'zoom' }, meetingId: 'i1', channelId: 'c1' }),
     ).toThrow(/zoom/);
   });
 });

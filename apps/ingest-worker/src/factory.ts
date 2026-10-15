@@ -44,7 +44,7 @@ export async function makeTranscriber(
 
 export interface MakeSourceOptions {
   env?: NodeJS.ProcessEnv;
-  incidentId: string;
+  meetingId: string;
   channelId: string | null;
   /** Typed as the port, not the concrete client, so tests can supply a fake. */
   discord?: VoiceReceiverPort;

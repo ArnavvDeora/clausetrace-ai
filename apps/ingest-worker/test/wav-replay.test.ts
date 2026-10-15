@@ -7,7 +7,7 @@ import { WavReplaySource } from '../src/sources/wav-replay.js';
 import { buildWav } from './helpers/wav.js';
 
 const wavPath = join(tmpdir(), 'clausetrace-test-1s.wav');
-const incidentId = '3f8a1c2e-0000-4000-8000-00000000000c';
+const meetingId = '3f8a1c2e-0000-4000-8000-00000000000c';
 
 beforeAll(async () => {
   await writeFile(wavPath, buildWav(1000));
@@ -18,7 +18,7 @@ afterAll(async () => {
 
 async function collect(src: WavReplaySource) {
   const out = [];
-  for await (const chunk of src.subscribe(incidentId)) out.push(chunk);
+  for await (const chunk of src.subscribe(meetingId)) out.push(chunk);
   return out;
 }
 
@@ -37,11 +37,11 @@ describe('WavReplaySource', () => {
     expect(chunks[0]!.pcm.byteLength).toBe(20 * BYTES_PER_MS); // 640
   });
 
-  it('stamps every chunk with the incident id and speaker', async () => {
+  it('stamps every chunk with the meeting id and speaker', async () => {
     const chunks = await collect(
       new WavReplaySource({ filePath: wavPath, speaker: 'Priya', chunkMs: 20, realtime: false }),
     );
-    expect(chunks[0]!.incidentId).toBe(incidentId);
+    expect(chunks[0]!.meetingId).toBe(meetingId);
     expect(chunks[0]!.speaker).toBe('Priya');
     expect(() => new Date(chunks[0]!.ts).toISOString()).not.toThrow();
   });
