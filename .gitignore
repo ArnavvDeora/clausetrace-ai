@@ -22,3 +22,4 @@ fixtures/*.wav
 e2e/test-results/
 e2e/playwright-report/
 .demo-incident
+.worktrees/
