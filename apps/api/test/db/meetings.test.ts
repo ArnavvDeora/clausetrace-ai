@@ -37,6 +37,31 @@ describe('createMeeting', () => {
     const id = await createMeeting(pool, { orgId, title: 'No channel', severity: 'SEV-3' });
     expect((await getMeeting(pool, id))!.channelId).toBeNull();
   });
+
+  it('records a type given at creation as chosen by a user', async () => {
+    const id = await createMeeting(pool, {
+      orgId,
+      title: 'Sprint planning',
+      severity: 'SEV-3',
+      type: 'planning',
+    });
+    const row = await getMeeting(pool, id);
+    expect(row?.type).toBe('planning');
+    expect(row?.typeSource).toBe('user');
+  });
+
+  it('leaves an untyped meeting as brainstorm for the classifier to decide', async () => {
+    const id = await createMeeting(pool, { orgId, title: 'Untitled', severity: 'SEV-3' });
+    const row = await getMeeting(pool, id);
+    expect(row?.type).toBe('brainstorm');
+    expect(row?.typeSource).toBe('ai');
+  });
+
+  it('rejects a type no playbook declares', async () => {
+    await expect(
+      pool.query(`insert into meetings (org_id, title, type) values ($1, 'x', 'retro')`, [orgId]),
+    ).rejects.toThrow();
+  });
 });
 
 describe('setConsentMessageId', () => {

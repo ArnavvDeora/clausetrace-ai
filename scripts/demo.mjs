@@ -202,6 +202,7 @@ if (keep && existsSync(LAST_MEETING)) {
     orgId,
     title: second ? 'Checkout errors again — payment-svc' : 'Checkout failures — payment-svc',
     severity: 'SEV-1',
+    type: 'incident',
   });
   await writeFile(LAST_MEETING, meetingId, 'utf8');
 }

@@ -35,6 +35,9 @@ importers:
       '@clausetrace/nlp':
         specifier: workspace:*
         version: link:../../packages/nlp
+      '@clausetrace/playbooks':
+        specifier: workspace:*
+        version: link:../../packages/playbooks
       '@clausetrace/shared':
         specifier: workspace:*
         version: link:../../packages/shared

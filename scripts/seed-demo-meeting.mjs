@@ -13,6 +13,7 @@ const meetingId = await createMeeting(pool, {
   orgId,
   title: 'Checkout failures — payment-svc',
   severity: 'SEV-1',
+  type: 'incident',
 });
 console.log(meetingId);
 await pool.end();

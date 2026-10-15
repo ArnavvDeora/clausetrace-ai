@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import type { IncidentState } from '@clausetrace/shared';
+import type { PlaybookId } from '@clausetrace/playbooks';
 
 export interface MeetingRow {
   id: string;
@@ -7,6 +8,8 @@ export interface MeetingRow {
   title: string;
   severity: string;
   state: IncidentState;
+  type: PlaybookId;
+  typeSource: 'ai' | 'user';
   channelId: string | null;
   createdAt: string;
   closedAt: string | null;
@@ -22,19 +25,33 @@ export async function createOrg(pool: Pool, name: string): Promise<string> {
 
 export async function createMeeting(
   pool: Pool,
-  input: { orgId: string; title: string; severity: string; channelId?: string | null },
+  input: {
+    orgId: string;
+    title: string;
+    severity: string;
+    channelId?: string | null;
+    type?: PlaybookId;
+  },
 ): Promise<string> {
+  // A type given up front was chosen by a person; without one the column defaults
+  // stand, and the classifier decides once it has heard the meeting.
   const { rows } = await pool.query<{ id: string }>(
-    `insert into meetings (org_id, title, severity, channel_id)
-     values ($1,$2,$3,$4) returning id`,
-    [input.orgId, input.title, input.severity, input.channelId ?? null],
+    input.type === undefined
+      ? `insert into meetings (org_id, title, severity, channel_id)
+         values ($1,$2,$3,$4) returning id`
+      : `insert into meetings (org_id, title, severity, channel_id, type, type_source)
+         values ($1,$2,$3,$4,$5,'user') returning id`,
+    input.type === undefined
+      ? [input.orgId, input.title, input.severity, input.channelId ?? null]
+      : [input.orgId, input.title, input.severity, input.channelId ?? null, input.type],
   );
   return rows[0]!.id;
 }
 
 export async function getMeeting(pool: Pool, id: string): Promise<MeetingRow | null> {
   const { rows } = await pool.query(
-    `select id, org_id, title, severity, state, channel_id, created_at, closed_at
+    `select id, org_id, title, severity, state, type, type_source, channel_id,
+            created_at, closed_at
        from meetings where id = $1`,
     [id],
   );
@@ -46,6 +63,8 @@ export async function getMeeting(pool: Pool, id: string): Promise<MeetingRow | n
     title: r.title,
     severity: r.severity,
     state: r.state,
+    type: r.type,
+    typeSource: r.type_source,
     channelId: r.channel_id,
     createdAt: new Date(r.created_at).toISOString(),
     closedAt: r.closed_at === null ? null : new Date(r.closed_at).toISOString(),

@@ -2,6 +2,7 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import { z } from 'zod';
 import type { Pool } from 'pg';
 import { ENTITY_TYPES } from '@clausetrace/extract';
+import { PLAYBOOK_IDS } from '@clausetrace/playbooks';
 import type { Match, SearchRequest } from './retrieval/search.js';
 import {
   createMeeting,
@@ -28,6 +29,7 @@ const CreateMeetingSchema = z.object({
   title: z.string().min(1),
   severity: z.string().min(1).default('SEV-3'),
   channelId: z.string().min(1).nullish(),
+  type: z.enum(PLAYBOOK_IDS).optional(),
 });
 
 const StudySessionSchema = z.object({

@@ -10,6 +10,7 @@
   "dependencies": {
     "@clausetrace/shared": "workspace:*",
     "@clausetrace/extract": "workspace:*",
+    "@clausetrace/playbooks": "workspace:*",
     "@clausetrace/embed": "workspace:*",
     "@clausetrace/nlp": "workspace:*",
     "express": "4.19.2",
