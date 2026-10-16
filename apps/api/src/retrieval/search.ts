@@ -2,7 +2,9 @@ import type { Pool } from 'pg';
 import { entityArm, lexicalArm, semanticArm } from './arms.js';
 import { fuse, type Ranking } from './rrf.js';
 import { timeArms, type ArmTimings } from './timing.js';
-import type { ArmName, QueryEntity, RankedDoc } from './types.js';
+import type { ArmName, DocSource, QueryEntity, RankedDoc, SearchScope } from './types.js';
+
+export type { DocSource, SearchScope } from './types.js';
 
 export interface RetrievalConfig {
   entity: boolean;
@@ -16,15 +18,21 @@ export interface SearchRequest {
   situationText: string;
   entities: QueryEntity[];
   limit?: number;
+  /** Omitted by the eval harness and /api/search, which search everything. */
+  scope?: SearchScope;
 }
 
 export interface Match {
   docId: string;
   title: string;
   resolution: string;
+  rootCause: string;
   /** Where the document came from. The rail says "Ours" for MEETING. */
-  source: 'MINED_PUBLIC' | 'SYNTHETIC' | 'AUTHORED' | 'MEETING';
+  source: DocSource;
   sourceUrl: string | null;
+  /** The meeting that wrote it, for a team's own memory; null for the public corpus. */
+  meetingId: string | null;
+  createdAt: string;
   score: number;
   signals: Record<ArmName, number | null>;
 }
@@ -123,16 +131,20 @@ export async function search(deps: SearchDeps, req: SearchRequest): Promise<Matc
 
   const timed = await timeArms<RankedDoc[]>({
     entity: () =>
-      config.entity ? entityArm(deps.pool, req.entities, CANDIDATES_PER_ARM) : Promise.resolve([]),
+      config.entity
+        ? entityArm(deps.pool, req.entities, CANDIDATES_PER_ARM, req.scope)
+        : Promise.resolve([]),
     lexical: () =>
-      config.lexical ? lexicalArm(deps.pool, lexicalText, CANDIDATES_PER_ARM) : Promise.resolve([]),
+      config.lexical
+        ? lexicalArm(deps.pool, lexicalText, CANDIDATES_PER_ARM, req.scope)
+        : Promise.resolve([]),
     // The embed is inside the semantic arm's timing on purpose: it is work that arm
     // requires, and attributing it elsewhere would flatter the number.
     semantic: () =>
       config.semantic
         ? deps.embedder
             .embed(req.situationText)
-            .then((v) => semanticArm(deps.pool, v, CANDIDATES_PER_ARM))
+            .then((v) => semanticArm(deps.pool, v, CANDIDATES_PER_ARM, req.scope))
         : Promise.resolve([]),
   });
 
@@ -148,32 +160,23 @@ export async function search(deps: SearchDeps, req: SearchRequest): Promise<Matc
   if (fused.length === 0) return [];
 
   const { rows } = await deps.pool.query(
-    `select id, title, resolution, source, source_url from knowledge_docs where id = any($1::uuid[])`,
+    `select id, title, resolution, root_cause, source, source_url, meeting_id, created_at
+       from knowledge_docs where id = any($1::uuid[])`,
     [fused.map((f) => f.docId)],
   );
-  const meta = new Map<
-    string,
-    { title: string; resolution: string; source: Match['source']; source_url: string | null }
-  >(
-    rows.map((r) => [
-      r.id as string,
-      {
-        title: r.title as string,
-        resolution: r.resolution as string,
-        source: r.source as Match['source'],
-        source_url: r.source_url,
-      },
-    ]),
-  );
+  const meta = new Map(rows.map((r) => [r.id as string, r]));
 
   return fused.map((f) => {
     const row = meta.get(f.docId);
     return {
       docId: f.docId,
-      title: row?.title ?? '',
-      resolution: row?.resolution ?? '',
-      source: row?.source ?? 'MINED_PUBLIC',
-      sourceUrl: row?.source_url ?? null,
+      title: (row?.title as string | undefined) ?? '',
+      resolution: (row?.resolution as string | undefined) ?? '',
+      rootCause: (row?.root_cause as string | undefined) ?? '',
+      source: (row?.source as DocSource | undefined) ?? 'MINED_PUBLIC',
+      sourceUrl: (row?.source_url as string | null | undefined) ?? null,
+      meetingId: (row?.meeting_id as string | null | undefined) ?? null,
+      createdAt: row ? new Date(row.created_at as string).toISOString() : '',
       score: f.score,
       signals: f.signals,
     };
