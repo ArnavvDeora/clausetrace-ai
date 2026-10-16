@@ -252,3 +252,35 @@ describe('TranscriptPanel citations', () => {
     expect(rows.map((r) => r.getAttribute('data-highlighted'))).toEqual(['false', 'true']);
   });
 });
+
+describe('TranscriptPanel follows the conversation', () => {
+  function geometry(el: HTMLElement, g: { scrollHeight: number; clientHeight: number; scrollTop: number }) {
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: g.scrollHeight });
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: g.clientHeight });
+    el.scrollTop = g.scrollTop;
+  }
+
+  it('scrolls to the newest line when the reader is at the bottom', () => {
+    useMeetingStore.getState().enqueue(ev('s1', '100-0', 'first', true));
+    useMeetingStore.getState().flush();
+    const { rerender } = render(<TranscriptPanel />);
+    const scroller = screen.getByRole('log').parentElement!;
+    geometry(scroller, { scrollHeight: 1000, clientHeight: 400, scrollTop: 590 });
+    useMeetingStore.getState().enqueue(ev('s2', '101-0', 'second', true));
+    useMeetingStore.getState().flush();
+    rerender(<TranscriptPanel />);
+    expect(scroller.scrollTop).toBe(1000);
+  });
+
+  it('leaves the reader alone when they have scrolled up to reread', () => {
+    useMeetingStore.getState().enqueue(ev('s1', '100-0', 'first', true));
+    useMeetingStore.getState().flush();
+    const { rerender } = render(<TranscriptPanel />);
+    const scroller = screen.getByRole('log').parentElement!;
+    geometry(scroller, { scrollHeight: 1000, clientHeight: 400, scrollTop: 100 });
+    useMeetingStore.getState().enqueue(ev('s2', '101-0', 'second', true));
+    useMeetingStore.getState().flush();
+    rerender(<TranscriptPanel />);
+    expect(scroller.scrollTop).toBe(100);
+  });
+});
