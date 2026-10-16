@@ -33,3 +33,23 @@ describe('NotesPanel', () => {
     expect(screen.getByText(/notes appear here as the meeting talks/i)).toBeInTheDocument();
   });
 });
+
+describe('NotesPanel citations', () => {
+  it('lights up the lines a bullet came from when it is pressed', async () => {
+    useMeetingStore.setState({
+      meetingType: { type: 'planning', source: 'ai', confidence: 0.9, reason: null },
+      notes: {
+        version: 1,
+        sections: { decisions: [{ text: 'Use Postgres', segmentIds: ['s1'] }] },
+      },
+    });
+    render(<NotesPanel />);
+    const bullet = screen.getByRole('button', { name: /use postgres/i });
+    bullet.click();
+    expect(useMeetingStore.getState().highlightedSegmentIds).toEqual(['s1']);
+    expect(await screen.findByRole('button', { name: /use postgres/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+});

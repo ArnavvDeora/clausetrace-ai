@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { useMeetingStore } from '../store/meetingStore.js';
 import { HighlightedText } from '../components/HighlightedText.js';
 import { PanelShell, type PanelStatus } from '../components/PanelShell.js';
@@ -16,7 +16,18 @@ export function TranscriptPanel(): JSX.Element {
   const connection = useMeetingStore((s) => s.connection);
   const focusedEntityId = useMeetingStore((s) => s.focusedEntityId);
   const health = useMeetingStore((s) => s.health);
+  const highlighted = useMeetingStore((s) => s.highlightedSegmentIds);
   const [showAll, setShowAll] = useState(false);
+
+  // A pressed note brings the first line it cites into view, so checking a note is
+  // one click rather than a scroll through the whole call.
+  const firstHighlighted = highlighted[0];
+  useEffect(() => {
+    if (firstHighlighted === undefined) return;
+    document
+      .querySelector(`[data-segment-id="${firstHighlighted}"]`)
+      ?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, [firstHighlighted]);
 
   const hidden = Math.max(0, segments.length - MAX_RENDERED_SEGMENTS);
   const visible = showAll || hidden === 0 ? segments : segments.slice(hidden);
@@ -63,6 +74,7 @@ export function TranscriptPanel(): JSX.Element {
           // Dimmed, not filtered: an engineer looking at an error wants the sentence
           // before it, which a filter hides and a dim keeps one glance away — and
           // nothing moves, so the reader's place on screen survives the click.
+          const lit = highlighted.includes(s.segmentId);
           const dimmed =
             focusedEntityId !== null && !mentions.some((m) => m.entityId === focusedEntityId);
 
@@ -70,10 +82,12 @@ export function TranscriptPanel(): JSX.Element {
             <div
               key={s.segmentId}
               data-testid="segment-row"
+              data-segment-id={s.segmentId}
               data-dimmed={String(dimmed)}
+              data-highlighted={String(lit)}
               className={`grid grid-cols-[4.5rem_1fr] items-baseline gap-3 ${
                 dimmed ? 'opacity-30' : ''
-              }`}
+              } ${lit ? 'rounded bg-signal-info/10 ring-1 ring-signal-info/40' : ''}`}
             >
               <span className="truncate text-right font-mono text-[10.5px] font-semibold uppercase tracking-wide text-fg-ghost">
                 {s.speaker ?? '—'}

@@ -240,3 +240,15 @@ describe('TranscriptPanel — announced to a screen reader', () => {
     expect(screen.getByRole('log')).toHaveAttribute('aria-live', 'polite');
   });
 });
+
+describe('TranscriptPanel citations', () => {
+  it('marks the lines a note cites', () => {
+    useMeetingStore.getState().enqueue(ev('s1', '100-0', 'first line', true));
+    useMeetingStore.getState().enqueue(ev('s2', '101-0', 'second line', true));
+    useMeetingStore.getState().flush();
+    useMeetingStore.setState({ highlightedSegmentIds: ['s2'] });
+    render(<TranscriptPanel />);
+    const rows = screen.getAllByTestId('segment-row');
+    expect(rows.map((r) => r.getAttribute('data-highlighted'))).toEqual(['false', 'true']);
+  });
+});
