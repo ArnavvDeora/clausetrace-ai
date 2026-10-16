@@ -15,6 +15,7 @@ export { loadKeyterms } from './keyterms.js';
 export { TemplateGenerator } from './postmortem/template.js';
 export type { Postmortem, PostmortemInput, PostmortemGenerator } from './postmortem/types.js';
 export { OpenAiCompatiblePostmortemGenerator } from './postmortem/openai-compatible.js';
+export { LlmPostmortemGenerator } from './postmortem/llm-generator.js';
 export {
   generateWithFallback,
   chooseGenerator,

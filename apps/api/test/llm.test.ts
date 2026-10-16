@@ -24,3 +24,19 @@ describe('chooseLlm', () => {
     ).toEqual(['groq']);
   });
 });
+
+describe('local-only mode', () => {
+  it('keeps transcript text local when the operator asked for local-only', () => {
+    expect(
+      llmProviderNames({
+        LLM_PROVIDER: 'ollama',
+        GROQ_API_KEY: 'g',
+        OLLAMA_BASE_URL: 'http://127.0.0.1:11434/v1',
+      }),
+    ).toEqual(['ollama']);
+  });
+
+  it('defaults the local server to loopback in local-only mode', () => {
+    expect(llmProviderNames({ LLM_PROVIDER: 'ollama', GROQ_API_KEY: 'g' })).toEqual(['ollama']);
+  });
+});

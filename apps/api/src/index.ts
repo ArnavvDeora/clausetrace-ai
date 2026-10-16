@@ -13,7 +13,7 @@ import { chooseLlm, llmProviderNames } from './llm.js';
 import { createNotesEngine, type NotesEngine } from './pipeline/notes.js';
 import { createClassifier, type Classifier } from './pipeline/classify.js';
 import { loadEmbedder } from '@clausetrace/embed';
-import { chooseGenerator, loadKeyterms } from '@clausetrace/nlp';
+import { chooseGenerator, loadKeyterms, LlmPostmortemGenerator } from '@clausetrace/nlp';
 import { search } from './retrieval/search.js';
 import { createEnricher } from './pipeline/enrich.js';
 import { startClosureConsumer } from './pipeline/closure.js';
@@ -49,16 +49,18 @@ console.log(
 
 const keyterms = await loadKeyterms();
 
-// Falls back to the deterministic template when no key is configured, so a closed
-// meeting is documented whether or not a provider is reachable.
-const postmortemGenerator = chooseGenerator(process.env);
-
 // Notes and the meeting type need a model; without one a meeting still runs with
 // transcript, entities and matches, which is announced here rather than discovered.
 const llm = chooseLlm(process.env, (provider, err) =>
   console.error(JSON.stringify({ msg: 'llm provider failed', provider }), err),
 );
 console.log(JSON.stringify({ msg: 'llm configured', providers: llmProviderNames(process.env) }));
+
+// Through the router when a model is configured: the same timeouts, fallback and egress
+// rule as the live features. Without one, the deterministic template, so a closed
+// meeting is documented whether or not a provider is reachable.
+const postmortemGenerator =
+  llm !== null ? new LlmPostmortemGenerator(llm) : chooseGenerator(process.env);
 
 // A promise per meeting, because the engine starts from the stored notes: lines that
 // arrive while those load are chained on behind it, in order, rather than dropped.

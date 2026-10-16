@@ -6,6 +6,18 @@ import {
 } from '@clausetrace/llm';
 
 function providers(env: NodeJS.ProcessEnv): LlmProvider[] {
+  // An egress decision, checked before any key: a Groq key left in the environment
+  // must not quietly send the transcript somewhere the operator said it must not go.
+  if (env.LLM_PROVIDER === 'ollama') {
+    return [
+      new OpenAiCompatibleProvider({
+        name: 'ollama',
+        baseUrl: env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434/v1',
+        model: env.OLLAMA_MODEL ?? 'llama3.1:8b',
+      }),
+    ];
+  }
+
   const list: LlmProvider[] = [];
   if (env.GROQ_API_KEY) {
     list.push(

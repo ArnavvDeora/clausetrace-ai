@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Postmortem, PostmortemGenerator, PostmortemInput } from './types.js';
 
-const PostmortemSchema = z.object({
+export const PostmortemSchema = z.object({
   summary: z.string().min(1),
   symptoms: z.string().min(1),
   rootCause: z.string().min(1),
@@ -15,7 +15,7 @@ const ChatCompletionSchema = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string() }) })).min(1),
 });
 
-const SYSTEM_PROMPT = [
+export const SYSTEM_PROMPT = [
   'You write an incident post-mortem from a war-room transcript.',
   'Reply with a JSON object and nothing else, with keys: summary, symptoms, rootCause,',
   'resolution, timeline (array of {ts,text}), actionItems (array of strings) and',
@@ -37,7 +37,7 @@ export interface OpenAiCompatibleGeneratorOptions {
   fetchImpl?: typeof fetch;
 }
 
-function render(input: PostmortemInput): string {
+export function render(input: PostmortemInput): string {
   const transcript = input.transcript
     .map((t) => (t.speaker === null ? t.text : `${t.speaker}: ${t.text}`))
     .join('\n')

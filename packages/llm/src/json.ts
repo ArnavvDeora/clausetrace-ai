@@ -3,7 +3,7 @@ import { LlmInvalidOutputError, type Llm, type LlmRequest } from './types.js';
 
 type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };
 
-function parse<T>(text: string, schema: z.ZodType<T>): Parsed<T> {
+function parse<S extends z.ZodTypeAny>(text: string, schema: S): Parsed<z.output<S>> {
   let json: unknown;
   try {
     json = JSON.parse(text);
@@ -21,12 +21,15 @@ function parse<T>(text: string, schema: z.ZodType<T>): Parsed<T> {
       };
 }
 
-/** One repair round: models fix a shown mistake far more reliably than they avoid it. */
-export async function completeJson<T>(
+/**
+ * One repair round: models fix a shown mistake far more reliably than they avoid it.
+ * Typed by the schema's *output*, so fields with defaults come back as present.
+ */
+export async function completeJson<S extends z.ZodTypeAny>(
   llm: Llm,
   req: Omit<LlmRequest, 'json'>,
-  schema: z.ZodType<T>,
-): Promise<{ value: T; provider: string }> {
+  schema: S,
+): Promise<{ value: z.output<S>; provider: string }> {
   const first = await llm.complete({ ...req, json: true });
   const parsed = parse(first.text, schema);
   if (parsed.ok) return { value: parsed.value, provider: first.provider };

@@ -12,6 +12,7 @@
   "dependencies": {
     "@clausetrace/shared": "workspace:*",
     "@clausetrace/extract": "workspace:*",
+    "@clausetrace/llm": "workspace:*",
     "zod": "3.23.8"
   }
 }

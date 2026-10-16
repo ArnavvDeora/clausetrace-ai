@@ -237,6 +237,9 @@ importers:
       '@clausetrace/extract':
         specifier: workspace:*
         version: link:../extract
+      '@clausetrace/llm':
+        specifier: workspace:*
+        version: link:../llm
       '@clausetrace/shared':
         specifier: workspace:*
         version: link:../shared
