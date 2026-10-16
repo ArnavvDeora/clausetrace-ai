@@ -109,6 +109,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@clausetrace/playbooks':
+        specifier: workspace:*
+        version: link:../../packages/playbooks
       '@clausetrace/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -245,6 +248,9 @@ importers:
 
   packages/shared:
     dependencies:
+      '@clausetrace/playbooks':
+        specifier: workspace:*
+        version: link:../playbooks
       zod:
         specifier: 3.23.8
         version: 3.23.8

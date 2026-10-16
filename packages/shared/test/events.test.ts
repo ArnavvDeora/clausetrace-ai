@@ -260,3 +260,44 @@ describe('SetStateRequestSchema', () => {
     expect(() => SetStateRequestSchema.parse({ ...request, meetingId: 'nope' })).toThrow();
   });
 });
+
+describe('notes and meeting type events', () => {
+  const ID = '3f8a1c2e-0000-4000-8000-000000000401';
+
+  it('accepts a notes update whose bullets cite the transcript', () => {
+    expect(
+      ServerEventSchema.safeParse({
+        type: 'notes:update',
+        meetingId: ID,
+        seq: '1-0',
+        version: 3,
+        notes: { decisions: [{ text: 'Use Postgres', segmentIds: ['s1'] }] },
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects a bullet with no citation', () => {
+    expect(
+      ServerEventSchema.safeParse({
+        type: 'notes:update',
+        meetingId: ID,
+        seq: '1-0',
+        version: 1,
+        notes: { decisions: [{ text: 'Use Postgres', segmentIds: [] }] },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts a meeting type only from the playbooks', () => {
+    const event = {
+      type: 'meeting:type',
+      meetingId: ID,
+      seq: '1-0',
+      source: 'ai',
+      confidence: 0.8,
+      reason: 'r',
+    };
+    expect(ServerEventSchema.safeParse({ ...event, meetingType: 'planning' }).success).toBe(true);
+    expect(ServerEventSchema.safeParse({ ...event, meetingType: 'retro' }).success).toBe(false);
+  });
+});

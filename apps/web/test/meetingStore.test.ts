@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import type { TranscriptSegmentEvent } from '@clausetrace/shared';
+import type { ServerEvent, TranscriptSegmentEvent } from '@clausetrace/shared';
 import { applyEvent, emptyState, useMeetingStore } from '../src/store/meetingStore.js';
 
 const ev = (
@@ -356,5 +356,39 @@ describe('entity focus', () => {
     useMeetingStore.getState().focusEntity('ERROR_CODE:ERR_5011');
     useMeetingStore.getState().reset();
     expect(useMeetingStore.getState().focusedEntityId).toBeNull();
+  });
+});
+
+describe('notes and meeting type', () => {
+  const ID = '3f8a1c2e-0000-4000-8000-000000000010';
+
+  it('keeps the newest notes and ignores an older version arriving late', () => {
+    const update = (version: number, text: string): ServerEvent => ({
+      type: 'notes:update',
+      meetingId: ID,
+      seq: `${version}-0`,
+      version,
+      notes: { decisions: [{ text, segmentIds: ['s1'] }] },
+    });
+    const state = [update(2, 'newer'), update(1, 'older')].reduce(applyEvent, emptyState());
+    expect(state.notes?.sections.decisions?.[0]?.text).toBe('newer');
+  });
+
+  it('records the meeting type with its source and confidence', () => {
+    const state = applyEvent(emptyState(), {
+      type: 'meeting:type',
+      meetingId: ID,
+      seq: '1-0',
+      meetingType: 'standup',
+      source: 'ai',
+      confidence: 0.9,
+      reason: 'round of updates',
+    });
+    expect(state.meetingType).toEqual({
+      type: 'standup',
+      source: 'ai',
+      confidence: 0.9,
+      reason: 'round of updates',
+    });
   });
 });

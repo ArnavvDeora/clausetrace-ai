@@ -5,10 +5,12 @@ import type {
   EntityType,
   HistoricalMatch,
   IncidentState as IncidentLifecycleState,
+  MeetingNotes,
   PipelineHealthEvent,
   ServerEvent,
   TranscriptSegmentEvent,
 } from '@clausetrace/shared';
+import type { PlaybookId } from '@clausetrace/playbooks';
 
 export interface StateSuggestion {
   state: IncidentLifecycleState;
@@ -57,6 +59,14 @@ export interface IncidentState {
    * state because the transcript and the rail both need it and are not neighbours.
    */
   focusedEntityId: string | null;
+  /** The latest whole notes. Replace semantics, newest version wins. */
+  notes: { version: number; sections: MeetingNotes } | null;
+  meetingType: {
+    type: PlaybookId;
+    source: 'ai' | 'user';
+    confidence: number | null;
+    reason: string | null;
+  } | null;
   lastSeq: string | null;
   connection: ConnectionStatus;
 }
@@ -74,6 +84,8 @@ export function emptyState(): IncidentState {
     pendingState: null,
     suggestion: null,
     focusedEntityId: null,
+    notes: null,
+    meetingType: null,
     lastSeq: null,
     connection: 'connecting',
   };
@@ -151,6 +163,24 @@ export function applyEvent(state: IncidentState, event: ServerEvent): IncidentSt
 
     case 'postmortem:ready':
       return { ...state, postmortemId: event.postmortemId, lastSeq };
+
+    case 'notes:update':
+      // An update computed earlier can land later; the version, not arrival order, decides.
+      return state.notes !== null && state.notes.version >= event.version
+        ? { ...state, lastSeq }
+        : { ...state, notes: { version: event.version, sections: event.notes }, lastSeq };
+
+    case 'meeting:type':
+      return {
+        ...state,
+        meetingType: {
+          type: event.meetingType,
+          source: event.source,
+          confidence: event.confidence,
+          reason: event.reason,
+        },
+        lastSeq,
+      };
   }
 }
 

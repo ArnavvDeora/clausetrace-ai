@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PLAYBOOK_IDS } from '@clausetrace/playbooks';
 
 export const EntityTypeSchema = z.enum([
   'ERROR_CODE',
@@ -121,6 +122,39 @@ export const StateSuggestedEventSchema = z.object({
 });
 export type StateSuggestedEvent = z.infer<typeof StateSuggestedEventSchema>;
 
+/** A bullet must name the transcript lines it rests on (spec §7): no citation, no bullet. */
+export const NoteBulletSchema = z.object({
+  text: z.string().min(1),
+  segmentIds: z.array(z.string().min(1)).min(1),
+  owner: z.string().nullable().optional(),
+});
+export type NoteBullet = z.infer<typeof NoteBulletSchema>;
+
+/** Keyed by the playbook's section keys. */
+export const MeetingNotesSchema = z.record(z.string(), z.array(NoteBulletSchema));
+export type MeetingNotes = z.infer<typeof MeetingNotesSchema>;
+
+/** Replace semantics: each version is the whole set of notes, not a delta. */
+export const NotesUpdateEventSchema = z.object({
+  type: z.literal('notes:update'),
+  meetingId: z.string().uuid(),
+  seq: z.string().min(1),
+  version: z.number().int().min(1),
+  notes: MeetingNotesSchema,
+});
+export type NotesUpdateEvent = z.infer<typeof NotesUpdateEventSchema>;
+
+export const MeetingTypeEventSchema = z.object({
+  type: z.literal('meeting:type'),
+  meetingId: z.string().uuid(),
+  seq: z.string().min(1),
+  meetingType: z.enum(PLAYBOOK_IDS),
+  source: z.enum(['ai', 'user']),
+  confidence: z.number().min(0).max(1).nullable(),
+  reason: z.string().nullable(),
+});
+export type MeetingTypeEvent = z.infer<typeof MeetingTypeEventSchema>;
+
 export const ServerEventSchema = z.discriminatedUnion('type', [
   TranscriptSegmentEventSchema,
   EntityExtractedEventSchema,
@@ -129,6 +163,8 @@ export const ServerEventSchema = z.discriminatedUnion('type', [
   StateSuggestedEventSchema,
   PipelineHealthEventSchema,
   PostmortemReadyEventSchema,
+  NotesUpdateEventSchema,
+  MeetingTypeEventSchema,
 ]);
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 

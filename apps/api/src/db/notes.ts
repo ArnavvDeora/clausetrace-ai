@@ -1,11 +1,7 @@
 import type { Pool } from 'pg';
+import type { MeetingNotes } from '@clausetrace/shared';
 
-export interface NoteBullet {
-  text: string;
-  segmentIds: string[];
-  owner?: string | null;
-}
-export type MeetingNotes = Record<string, NoteBullet[]>;
+export type { MeetingNotes };
 
 export async function readNotes(
   pool: Pool,
