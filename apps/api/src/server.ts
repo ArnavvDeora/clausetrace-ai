@@ -13,6 +13,7 @@ import {
 } from './db/meetings.js';
 import { readPostmortem } from './db/postmortems.js';
 import { readSummary } from './db/memory.js';
+import type { Answer } from './qa.js';
 import {
   createStudySession,
   recordStudyEvent,
@@ -81,6 +82,8 @@ export interface ServerDeps {
   onMeetingClosed?: (meetingId: string, channelId: string | null) => void;
   /** Notified after a person sets the meeting's type, so the room sees it change. */
   onMeetingTypeChanged?: (meetingId: string, type: PlaybookId) => void;
+  /** Answers a question from the org's memory. Absent, /api/ask is 501. */
+  ask?: (q: { orgId: string; question: string; excludeMeetingId?: string }) => Promise<Answer>;
   /** Runs hybrid retrieval. Absent in deployments with no corpus loaded. */
   search?: (req: SearchRequest) => Promise<Match[]>;
 }
@@ -236,6 +239,37 @@ export function createServer(deps: ServerDeps = {}): Express {
 
     // The single most valuable artefact the system produces, which until now the
     // person who produced it could not read.
+    const AskSchema = z.object({
+      orgId: z.string().uuid(),
+      question: z.string().trim().min(1).max(500),
+      meetingId: z.string().uuid().optional(),
+    });
+
+    app.post('/api/ask', (req, res) => {
+      if (!deps.ask) {
+        res.status(501).json({ error: 'ask_not_available' });
+        return;
+      }
+      const parsed = AskSchema.safeParse(req.body);
+      if (!parsed.success) {
+        res.status(400).json({ error: 'invalid_body' });
+        return;
+      }
+      const ask = deps.ask;
+      const { question, meetingId } = parsed.data;
+      void (async () => {
+        const meeting = meetingId ? await getMeeting(pool, meetingId) : null;
+        if (meetingId && !visible(req, meeting)) {
+          res.status(404).json({ error: 'not_found' });
+          return;
+        }
+        // The asking meeting's org, then the token's, then the body's: the body is the
+        // one an attacker controls.
+        const orgId = meeting?.orgId ?? orgOf(req) ?? parsed.data.orgId;
+        res.json(await ask({ orgId, question, ...(meetingId ? { excludeMeetingId: meetingId } : {}) }));
+      })().catch(() => res.status(500).json({ error: 'ask_failed' }));
+    });
+
     // What every meeting that is not an incident leaves behind.
     app.get('/api/meetings/:id/summary', (req, res) => {
       if (!UUID.test(req.params.id)) {

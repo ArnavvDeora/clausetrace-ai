@@ -10,6 +10,7 @@ import { getMeeting, setMeetingType } from './db/meetings.js';
 import { readNotes, saveNotes, saveOutcomes } from './db/notes.js';
 import { getPlaybook } from '@clausetrace/playbooks';
 import { chooseLlm, llmProviderNames } from './llm.js';
+import { answerQuestion } from './qa.js';
 import { createNotesEngine, type NotesEngine } from './pipeline/notes.js';
 import { createClassifier, type Classifier } from './pipeline/classify.js';
 import { loadEmbedder } from '@clausetrace/embed';
@@ -193,6 +194,7 @@ const httpServer = createHttpServer(
     pool,
     onConsume: consume,
     search: (req) => search({ pool, embedder }, req),
+    ask: (q) => answerQuestion({ llm, search: (req) => search({ pool, embedder }, req) }, q),
     onMeetingOpened: (meetingId, channelId) => {
       consume(meetingId);
       void publishControl(controlRedis, { type: 'join', meetingId, channelId }).catch(
