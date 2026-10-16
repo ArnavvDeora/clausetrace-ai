@@ -43,6 +43,11 @@ export function App(): JSX.Element {
 
   // Memory belongs to the team, so it waits for the meeting to say which team that is.
   const orgId = useMeetingStore((s) => s.meeting?.orgId);
+  // Error codes, paths and services are what an incident is made of; in any other
+  // meeting the panel would sit empty, so the notes get the room instead. Shown until
+  // the type is known, so an incident never loses it while the snapshot is in flight.
+  const meetingType = useMeetingStore((s) => s.meetingType);
+  const showEntities = meetingType === null || meetingType.type === 'incident';
   const [openItems, setOpenItems] = useState<OpenActionItem[]>([]);
   useEffect(() => {
     if (orgId === undefined) return;
@@ -97,9 +102,11 @@ export function App(): JSX.Element {
           <div className="min-h-0 flex-1">
             <NotesPanel />
           </div>
-          <div className="h-56 flex-none">
-            <EntitiesPanel />
-          </div>
+          {showEntities && (
+            <div className="h-56 flex-none">
+              <EntitiesPanel />
+            </div>
+          )}
         </div>
       </main>
     </div>

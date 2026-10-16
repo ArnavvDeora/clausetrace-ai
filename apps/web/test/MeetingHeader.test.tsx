@@ -144,3 +144,17 @@ describe('MeetingHeader — the post-mortem', () => {
     expect(screen.getByText(doc.rootCause)).toBeInTheDocument();
   });
 });
+
+describe('MeetingHeader for people', () => {
+  it('says when the meeting started instead of showing its id', async () => {
+    stubFetch();
+    render(<MeetingHeader apiUrl="http://api.test" meetingId="i-1" />);
+    const time = new Date(meta.createdAt).toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    expect(await screen.findByText(`Started ${time}`)).toBeInTheDocument();
+    expect(screen.queryByText('i-1')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveAttribute('title', 'i-1');
+  });
+});

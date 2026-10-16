@@ -45,3 +45,21 @@ describe('App', () => {
     expect(screen.getByText(/no entities yet/i)).toBeInTheDocument();
   });
 });
+
+describe('App columns', () => {
+  it('gives notes the whole column outside incidents', () => {
+    useMeetingStore.setState({
+      meetingType: { type: 'planning', source: 'ai', confidence: 0.9, reason: null },
+    });
+    render(<App />);
+    expect(screen.queryByLabelText('Entities')).not.toBeInTheDocument();
+  });
+
+  it('keeps entities in an incident', () => {
+    useMeetingStore.setState({
+      meetingType: { type: 'incident', source: 'user', confidence: null, reason: null },
+    });
+    render(<App />);
+    expect(screen.getByLabelText('Entities')).toBeInTheDocument();
+  });
+});

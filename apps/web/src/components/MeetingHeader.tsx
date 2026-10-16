@@ -129,15 +129,22 @@ export function MeetingHeader({
             </span>
           )}
           <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="truncate text-[19px] font-semibold leading-tight text-fg-bright">
+            {/* The id stays one hover away for whoever needs it; a room reads the time. */}
+            <h1
+              title={meetingId}
+              className="truncate text-[19px] font-semibold leading-tight text-fg-bright"
+            >
               {meeting?.title ?? 'Loading…'}
             </h1>
-            <span
-              title={meetingId}
-              className="truncate font-mono text-[10.5px] tracking-wide text-fg-faint"
-            >
-              {meetingId}
-            </span>
+            {meeting !== null && (
+              <span className="truncate text-[12px] text-fg-faint">
+                Started{' '}
+                {new Date(meeting.createdAt).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                })}
+              </span>
+            )}
           </div>
         </div>
 
