@@ -21,6 +21,8 @@ export type ConnectionStatus = 'connecting' | 'live' | 'offline';
 
 export interface MeetingMeta {
   id: string;
+  /** The team whose memory this meeting draws on and adds to. */
+  orgId: string;
   title: string;
   severity: string;
   state: IncidentLifecycleState;

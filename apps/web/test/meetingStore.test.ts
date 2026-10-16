@@ -155,6 +155,7 @@ describe('applyEvent — matches', () => {
 describe('applyEvent — state and health', () => {
   const meta = {
     id: '3f8a1c2e-0000-4000-8000-000000000011',
+    orgId: '3f8a1c2e-0000-4000-8000-0000000000a1',
     title: 'Checkout failures',
     severity: 'SEV-1',
     state: 'DETECTED' as const,
@@ -258,6 +259,7 @@ describe('meeting lifecycle state', () => {
       ...emptyState(),
       meeting: {
         id: meetingId,
+        orgId: '3f8a1c2e-0000-4000-8000-0000000000a1',
         title: 'Checkout down',
         severity: 'SEV-1',
         state: 'DETECTED' as const,

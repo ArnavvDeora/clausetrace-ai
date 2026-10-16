@@ -1,5 +1,14 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { fetchMeeting, closeMeeting, elapsedLabel, setMeetingType, fetchSummary } from '../src/api.js';
+import {
+  fetchMeeting,
+  closeMeeting,
+  elapsedLabel,
+  setMeetingType,
+  fetchSummary,
+  askMemory,
+  fetchOpenItems,
+  markItemDone,
+} from '../src/api.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -103,5 +112,36 @@ describe('fetchSummary', () => {
   it('is null before the meeting has one, which is not an error', async () => {
     stubFetch({ status: 404, body: { error: 'not_found' } });
     expect(await fetchSummary('http://api.test', 'i-1')).toBeNull();
+  });
+});
+
+describe('askMemory', () => {
+  it('posts the question with the meeting it came from', async () => {
+    const spy = stubFetch({ status: 200, body: { answer: 'Redis.', citations: [], answeredBy: 'llm' } });
+    expect(await askMemory('http://api.test', { orgId: 'o', question: 'where?', meetingId: 'm' })).toMatchObject({ answer: 'Redis.' });
+    expect(spy).toHaveBeenCalledWith('http://api.test/api/ask', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ orgId: 'o', question: 'where?', meetingId: 'm' }),
+    });
+  });
+});
+
+describe('open items', () => {
+  it('fetches the org’s open items', async () => {
+    const spy = stubFetch({ status: 200, body: [] });
+    expect(await fetchOpenItems('http://api.test', 'o')).toEqual([]);
+    expect(spy).toHaveBeenCalledWith('http://api.test/api/action-items?orgId=o');
+  });
+
+  it('marks an item done in the meeting that closed it', async () => {
+    const spy = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal('fetch', spy);
+    await markItemDone('http://api.test', 'a1', 'm');
+    expect(spy).toHaveBeenCalledWith('http://api.test/api/action-items/a1', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ status: 'done', meetingId: 'm' }),
+    });
   });
 });

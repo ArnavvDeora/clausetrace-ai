@@ -55,6 +55,60 @@ export function elapsedLabel(fromIso: string, nowMs: number): string {
 }
 
 /** Null when the meeting has not been closed yet — which is not an error. */
+/** A source an answer rests on, by the number it was cited with. */
+export interface Citation {
+  n: number;
+  docId: string;
+  title: string;
+  source: 'MINED_PUBLIC' | 'SYNTHETIC' | 'AUTHORED' | 'MEETING' | 'DECISION';
+  date: string;
+  meetingId: string | null;
+}
+
+export interface Answer {
+  answer: string;
+  citations: Citation[];
+  answeredBy: 'llm' | 'retrieval';
+}
+
+export async function askMemory(
+  apiUrl: string,
+  q: { orgId: string; question: string; meetingId: string },
+): Promise<Answer> {
+  const res = await fetch(`${apiUrl}/api/ask`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(q),
+  });
+  await expectOk(res, 'ask memory');
+  return (await res.json()) as Answer;
+}
+
+export interface OpenActionItem {
+  id: string;
+  text: string;
+  owner: string | null;
+  meetingId: string;
+  meetingTitle: string;
+  createdAt: string;
+}
+
+export async function fetchOpenItems(apiUrl: string, orgId: string): Promise<OpenActionItem[]> {
+  const res = await fetch(`${apiUrl}/api/action-items?orgId=${orgId}`);
+  await expectOk(res, 'fetch open items');
+  return (await res.json()) as OpenActionItem[];
+}
+
+/** Closed in this meeting: the record says where the promise was kept, not only that it was. */
+export async function markItemDone(apiUrl: string, id: string, meetingId: string): Promise<void> {
+  const res = await fetch(`${apiUrl}/api/action-items/${id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ status: 'done', meetingId }),
+  });
+  await expectOk(res, 'mark item done');
+}
+
 /** What a meeting that is not an incident leaves behind (GET /api/meetings/:id/summary). */
 export interface StoredSummary {
   playbook: PlaybookId;
