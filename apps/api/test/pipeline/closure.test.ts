@@ -25,7 +25,8 @@ beforeAll(async () => {
   embedder = await loadEmbedder();
 }, 120000);
 afterAll(async () => {
-  await pool.query("delete from knowledge_docs where source_url like 'meeting://%' or source_url like 'decision://%'");
+  // Only this file's documents: other files run in parallel and assert on theirs.
+  await pool.query('delete from knowledge_docs where org_id = $1', [orgId]);
   await pool.end();
 });
 beforeEach(async () => {

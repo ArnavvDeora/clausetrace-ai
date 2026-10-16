@@ -46,7 +46,8 @@ beforeAll(async () => {
   orgId = await createOrg(pool, 'closure-org');
 });
 afterAll(async () => {
-  await pool.query("delete from knowledge_docs where source_url like 'meeting://%'");
+  // Only this file's documents: other files run in parallel and assert on theirs.
+  await pool.query('delete from knowledge_docs where org_id = $1', [orgId]);
   await pool.end();
 });
 beforeEach(async () => {
