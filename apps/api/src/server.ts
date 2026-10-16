@@ -14,6 +14,7 @@ import {
 import { readPostmortem } from './db/postmortems.js';
 import { readSummary } from './db/memory.js';
 import type { Answer } from './qa.js';
+import { openActionItems, setActionItemStatus } from './db/actions.js';
 import {
   createStudySession,
   recordStudyEvent,
@@ -268,6 +269,34 @@ export function createServer(deps: ServerDeps = {}): Express {
         const orgId = meeting?.orgId ?? orgOf(req) ?? parsed.data.orgId;
         res.json(await ask({ orgId, question, ...(meetingId ? { excludeMeetingId: meetingId } : {}) }));
       })().catch(() => res.status(500).json({ error: 'ask_failed' }));
+    });
+
+    // What earlier meetings promised and nobody has closed, for the start of the next one.
+    app.get('/api/action-items', (req, res) => {
+      const orgId = orgOf(req) ?? (typeof req.query.orgId === 'string' ? req.query.orgId : '');
+      if (!UUID.test(orgId)) {
+        res.status(400).json({ error: 'invalid_org' });
+        return;
+      }
+      void openActionItems(pool, orgId)
+        .then((items) => res.json(items))
+        .catch(() => res.status(500).json({ error: 'read_failed' }));
+    });
+
+    const ActionStatusSchema = z.object({
+      status: z.enum(['open', 'done']),
+      meetingId: z.string().uuid().optional(),
+    });
+
+    app.patch('/api/action-items/:id', (req, res) => {
+      const parsed = ActionStatusSchema.safeParse(req.body);
+      if (!parsed.success || !UUID.test(req.params.id)) {
+        res.status(400).json({ error: 'invalid_body' });
+        return;
+      }
+      void setActionItemStatus(pool, req.params.id, parsed.data.status, parsed.data.meetingId)
+        .then((ok) => (ok ? res.status(204).end() : res.status(404).json({ error: 'not_found' })))
+        .catch(() => res.status(500).json({ error: 'update_failed' }));
     });
 
     // What every meeting that is not an incident leaves behind.
