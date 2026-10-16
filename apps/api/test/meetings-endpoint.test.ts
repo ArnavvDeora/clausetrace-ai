@@ -47,3 +47,37 @@ describe('POST /api/meetings', () => {
     expect(res.body).toEqual({ error: 'invalid_body' });
   });
 });
+
+describe('PATCH /api/meetings/:id/type', () => {
+  it('records a person’s choice and tells the room', async () => {
+    const seen: Array<[string, string]> = [];
+    const app = createServer({ pool, onMeetingTypeChanged: (id, t) => seen.push([id, t]) });
+    const { body } = await request(app).post('/api/meetings').send({ orgId, title: 'x' });
+    const res = await request(app).patch(`/api/meetings/${body.id}/type`).send({ type: 'planning' });
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: body.id, type: 'planning', typeSource: 'user' });
+    expect(seen).toEqual([[body.id, 'planning']]);
+  });
+
+  it('refuses a type no playbook declares', async () => {
+    const app = createServer({ pool });
+    const { body } = await request(app).post('/api/meetings').send({ orgId, title: 'x' });
+    const res = await request(app).patch(`/api/meetings/${body.id}/type`).send({ type: 'retro' });
+    expect(res.status).toBe(400);
+  });
+
+  it('is 404 for a meeting that does not exist', async () => {
+    const res = await request(createServer({ pool }))
+      .patch('/api/meetings/3f8a1c2e-0000-4000-8000-0000000000ee/type')
+      .send({ type: 'planning' });
+    expect(res.status).toBe(404);
+  });
+
+  it('lets a browser on another origin send it', async () => {
+    const res = await request(createServer({ pool, corsOrigin: 'https://dash.example' }))
+      .options('/api/meetings/abc/type')
+      .set('origin', 'https://dash.example')
+      .set('access-control-request-method', 'PATCH');
+    expect(res.headers['access-control-allow-methods']).toContain('PATCH');
+  });
+});

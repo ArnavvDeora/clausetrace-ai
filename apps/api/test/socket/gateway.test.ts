@@ -24,6 +24,8 @@ let snapshotFor: (meetingId: string) => Promise<MeetingSnapshot> = async () => (
   state: null,
   entities: [],
   matches: null,
+  notes: null,
+  meetingType: null,
 });
 const httpServer = createHttpServer();
 
@@ -282,6 +284,22 @@ describe('resync restores the room', () => {
         queryId: 'q-1',
         matches: [],
       },
+      notes: {
+        type: 'notes:update' as const,
+        meetingId,
+        seq: '0-3',
+        version: 2,
+        notes: { decisions: [{ text: 'Roll back', segmentIds: ['r1'] }] },
+      },
+      meetingType: {
+        type: 'meeting:type' as const,
+        meetingId,
+        seq: '0-4',
+        meetingType: 'incident' as const,
+        source: 'user' as const,
+        confidence: null,
+        reason: null,
+      },
     });
 
     const sock = connect();
@@ -290,6 +308,8 @@ describe('resync restores the room', () => {
     const order: string[] = [];
     for (const channel of [
       'meeting:state',
+      'meeting:type',
+      'notes:update',
       'entity:extracted',
       'match:historical',
       'transcript:segment',
@@ -300,15 +320,25 @@ describe('resync restores the room', () => {
     sock.emit('meeting:resync', { meetingId, lastSeq: null });
     await once(sock, 'meeting:replay:done');
 
-    expect(order[0]).toBe('meeting:state');
-    expect(order[1]).toBe('entity:extracted');
-    expect(order[2]).toBe('match:historical');
+    expect(order.slice(0, 5)).toEqual([
+      'meeting:state',
+      'meeting:type',
+      'notes:update',
+      'entity:extracted',
+      'match:historical',
+    ]);
     expect(order).toContain('transcript:segment');
     sock.close();
   });
 
   it('replays the transcript even when the meeting has no context yet', async () => {
-    snapshotFor = async () => ({ state: null, entities: [], matches: null });
+    snapshotFor = async () => ({
+      state: null,
+      entities: [],
+      matches: null,
+      notes: null,
+      meetingType: null,
+    });
 
     const sock = connect();
     await connected(sock);

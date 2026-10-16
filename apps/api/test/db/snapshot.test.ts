@@ -7,6 +7,7 @@ import { upsertEntities } from '../../src/db/entities.js';
 import { insertSegment } from '../../src/db/segments.js';
 import { setIncidentState } from '../../src/db/state.js';
 import { meetingSnapshot } from '../../src/db/snapshot.js';
+import { saveNotes } from '../../src/db/notes.js';
 
 let pool: Pool;
 let orgId: string;
@@ -113,6 +114,38 @@ describe('meetingSnapshot', () => {
       '00000000-0000-0000-0000-000000000000',
       null,
     );
-    expect(snapshot).toEqual({ state: null, entities: [], matches: null });
+    expect(snapshot).toEqual({
+      state: null,
+      entities: [],
+      matches: null,
+      notes: null,
+      meetingType: null,
+    });
+  });
+});
+
+describe('meetingSnapshot — notes and type', () => {
+  it('carries the latest notes so a reconnecting client is not blank', async () => {
+    await saveNotes(pool, meetingId, 3, { decisions: [{ text: 'Use Postgres', segmentIds: ['s1'] }] });
+    const snap = await meetingSnapshot(pool, meetingId, null);
+    expect(snap.notes).toMatchObject({
+      type: 'notes:update',
+      meetingId,
+      version: 3,
+      notes: { decisions: [{ text: 'Use Postgres', segmentIds: ['s1'] }] },
+    });
+  });
+
+  it('carries the meeting type', async () => {
+    const snap = await meetingSnapshot(pool, meetingId, null);
+    expect(snap.meetingType).toMatchObject({
+      type: 'meeting:type',
+      meetingType: 'brainstorm',
+      source: 'ai',
+    });
+  });
+
+  it('has no notes before the first update', async () => {
+    expect((await meetingSnapshot(pool, meetingId, null)).notes).toBeNull();
   });
 });

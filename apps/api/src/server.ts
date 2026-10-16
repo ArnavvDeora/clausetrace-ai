@@ -2,13 +2,14 @@ import express, { type Express, type NextFunction, type Request, type Response }
 import { z } from 'zod';
 import type { Pool } from 'pg';
 import { ENTITY_TYPES } from '@clausetrace/extract';
-import { PLAYBOOK_IDS } from '@clausetrace/playbooks';
+import { PLAYBOOK_IDS, type PlaybookId } from '@clausetrace/playbooks';
 import type { Match, SearchRequest } from './retrieval/search.js';
 import {
   createMeeting,
   getMeeting,
   closeMeeting,
   setConsentMessageId,
+  setMeetingType,
 } from './db/meetings.js';
 import { readPostmortem } from './db/postmortems.js';
 import {
@@ -77,6 +78,8 @@ export interface ServerDeps {
   onMeetingOpened?: (meetingId: string, channelId: string | null) => void;
   /** Notified after a meeting is closed, so ingestion can be torn down. */
   onMeetingClosed?: (meetingId: string, channelId: string | null) => void;
+  /** Notified after a person sets the meeting's type, so the room sees it change. */
+  onMeetingTypeChanged?: (meetingId: string, type: PlaybookId) => void;
   /** Runs hybrid retrieval. Absent in deployments with no corpus loaded. */
   search?: (req: SearchRequest) => Promise<Match[]>;
 }
@@ -94,7 +97,7 @@ export function createServer(deps: ServerDeps = {}): Express {
     res.setHeader('access-control-allow-origin', corsOrigin);
     res.setHeader('vary', 'origin');
     if (req.method === 'OPTIONS') {
-      res.setHeader('access-control-allow-methods', 'GET,POST,OPTIONS');
+      res.setHeader('access-control-allow-methods', 'GET,POST,PATCH,OPTIONS');
       res.setHeader('access-control-allow-headers', 'content-type');
       res.setHeader('access-control-max-age', '86400');
       res.status(204).end();
@@ -188,6 +191,27 @@ export function createServer(deps: ServerDeps = {}): Express {
           visible(req, row) ? res.json(row) : res.status(404).json({ error: 'not_found' }),
         )
         .catch(() => res.status(500).json({ error: 'read_failed' }));
+    });
+
+    // Anyone in the room can correct the classifier; their choice is final (spec §2 D4).
+    const SetTypeSchema = z.object({ type: z.enum(PLAYBOOK_IDS) });
+
+    app.patch('/api/meetings/:id/type', (req, res) => {
+      const parsed = SetTypeSchema.safeParse(req.body);
+      if (!parsed.success || !UUID.test(req.params.id)) {
+        res.status(400).json({ error: 'invalid_body' });
+        return;
+      }
+      const id = req.params.id;
+      void (async () => {
+        if (!visible(req, await getMeeting(pool, id))) {
+          res.status(404).json({ error: 'not_found' });
+          return;
+        }
+        await setMeetingType(pool, id, parsed.data.type, 'user', null);
+        deps.onMeetingTypeChanged?.(id, parsed.data.type);
+        res.json({ id, type: parsed.data.type, typeSource: 'user' });
+      })().catch(() => res.status(500).json({ error: 'set_type_failed' }));
     });
 
     // The ingest worker posts the consent notice into the voice channel, so only it

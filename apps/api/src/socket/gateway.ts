@@ -7,6 +7,8 @@ import {
   type EntityExtractedEvent,
   type IncidentStateEvent,
   type MatchHistoricalEvent,
+  type MeetingTypeEvent,
+  type NotesUpdateEvent,
   type ServerEvent,
   type SetStateRequest,
   type TranscriptSegmentEvent,
@@ -26,6 +28,8 @@ export interface MeetingSnapshot {
   state: IncidentStateEvent | null;
   entities: EntityExtractedEvent[];
   matches: MatchHistoricalEvent | null;
+  notes: NotesUpdateEvent | null;
+  meetingType: MeetingTypeEvent | null;
 }
 
 export interface GatewayDeps {
@@ -149,6 +153,8 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
         // the failure acceptance criterion 8 describes — it looks fine and is wrong.
         const snapshot = await deps.snapshot?.(meetingId);
         if (snapshot?.state) socket.emit('meeting:state', snapshot.state);
+        if (snapshot?.meetingType) socket.emit('meeting:type', snapshot.meetingType);
+        if (snapshot?.notes) socket.emit('notes:update', snapshot.notes);
         for (const entity of snapshot?.entities ?? []) socket.emit('entity:extracted', entity);
         if (snapshot?.matches) socket.emit('match:historical', snapshot.matches);
 

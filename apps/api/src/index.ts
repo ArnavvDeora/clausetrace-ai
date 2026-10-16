@@ -6,7 +6,12 @@ import { runMigrations } from './db/migrate.js';
 import { attachGateway, type Gateway } from './socket/gateway.js';
 import { statusForLevel, type MatchHistoricalEvent, type ServerEvent } from '@clausetrace/shared';
 import { verifyJwt } from './auth/jwt.js';
-import { getMeeting } from './db/meetings.js';
+import { getMeeting, setMeetingType } from './db/meetings.js';
+import { readNotes, saveNotes, saveOutcomes } from './db/notes.js';
+import { getPlaybook } from '@clausetrace/playbooks';
+import { chooseLlm, llmProviderNames } from './llm.js';
+import { createNotesEngine, type NotesEngine } from './pipeline/notes.js';
+import { createClassifier, type Classifier } from './pipeline/classify.js';
 import { loadEmbedder } from '@clausetrace/embed';
 import { chooseGenerator, loadKeyterms } from '@clausetrace/nlp';
 import { search } from './retrieval/search.js';
@@ -47,6 +52,23 @@ const keyterms = await loadKeyterms();
 // Falls back to the deterministic template when no key is configured, so a closed
 // meeting is documented whether or not a provider is reachable.
 const postmortemGenerator = chooseGenerator(process.env);
+
+// Notes and the meeting type need a model; without one a meeting still runs with
+// transcript, entities and matches, which is announced here rather than discovered.
+const llm = chooseLlm(process.env, (provider, err) =>
+  console.error(JSON.stringify({ msg: 'llm provider failed', provider }), err),
+);
+console.log(JSON.stringify({ msg: 'llm configured', providers: llmProviderNames(process.env) }));
+
+// A promise per meeting, because the engine starts from the stored notes: lines that
+// arrive while those load are chained on behind it, in order, rather than dropped.
+const notesEngines = new Map<string, Promise<NotesEngine>>();
+const classifiers = new Map<string, Classifier>();
+
+// The engines own no timers; one process-wide tick drives them all.
+setInterval(() => {
+  for (const engine of notesEngines.values()) void engine.then((e) => e.tick());
+}, 5_000).unref();
 
 // A consumer starts on demand — when a client subscribes to a meeting, or via
 // POST /api/meetings/:id/consume. The Map makes both paths idempotent.
@@ -105,6 +127,37 @@ function consume(meetingId: string): void {
     },
   });
 
+  if (llm !== null) {
+    notesEngines.set(
+      meetingId,
+      readNotes(pool, meetingId).then((initial) =>
+        createNotesEngine({
+          meetingId,
+          llm,
+          initial,
+          playbook: async () =>
+            getPlaybook((await getMeeting(pool, meetingId))?.type ?? 'brainstorm'),
+          save: (version, notes) => saveNotes(pool, meetingId, version, notes),
+          emit: broadcast,
+          onError: (err) =>
+            console.error(JSON.stringify({ msg: 'notes update failed', meetingId }), err),
+        }),
+      ),
+    );
+    classifiers.set(
+      meetingId,
+      createClassifier({
+        meetingId,
+        llm,
+        currentSource: async () => (await getMeeting(pool, meetingId))?.typeSource ?? 'ai',
+        setType: (type, confidence) => setMeetingType(pool, meetingId, type, 'ai', confidence),
+        emit: broadcast,
+        onError: (err) =>
+          console.error(JSON.stringify({ msg: 'classify failed', meetingId }), err),
+      }),
+    );
+  }
+
   consumers.set(
     meetingId,
     startConsumer({
@@ -113,7 +166,11 @@ function consume(meetingId: string): void {
       meetingId,
       group: 'api',
       consumer: `api-${process.pid}`,
-      onEvent: broadcast,
+      onEvent: (event) => {
+        broadcast(event);
+        void notesEngines.get(meetingId)?.then((e) => e.add(event));
+        void classifiers.get(meetingId)?.add(event);
+      },
       prepare: (text) => enricher.prepare(text),
       enrich: (event) => queue.enqueue(event),
       onRedactions: (id, redactions) => logRedactions(pool, id, redactions),
@@ -137,12 +194,35 @@ const httpServer = createHttpServer(
       void publishControl(controlRedis, { type: 'leave', meetingId, channelId }).catch(
         (err: unknown) => console.error(JSON.stringify({ msg: 'leave publish failed' }), err),
       );
+      // The last words count: notes are brought up to date before the decisions and
+      // action items they hold are written to memory.
+      const engine = notesEngines.get(meetingId);
+      notesEngines.delete(meetingId);
+      classifiers.delete(meetingId);
+      void (engine === undefined ? Promise.resolve() : engine.then((e) => e.flush()))
+        .then(() => saveOutcomes(pool, meetingId))
+        .then((saved) =>
+          console.log(JSON.stringify({ msg: 'outcomes saved', meetingId, ...saved })),
+        )
+        .catch((err: unknown) =>
+          console.error(JSON.stringify({ msg: 'outcomes failed', meetingId }), err),
+        );
       // Durable: the post-mortem survives an api restart mid-generation, which is
       // what makes "every closed meeting is documented" a property rather than a hope.
       void publishClosure(controlRedis, { meetingId }).catch((err: unknown) =>
         console.error(JSON.stringify({ msg: 'closure enqueue failed', meetingId }), err),
       );
     },
+    onMeetingTypeChanged: (meetingId, type) =>
+      broadcast({
+        type: 'meeting:type',
+        meetingId,
+        seq: `${Date.now()}-0`,
+        meetingType: type,
+        source: 'user',
+        confidence: null,
+        reason: null,
+      }),
   }),
 );
 const authSecret = process.env.AUTH_JWT_SECRET;

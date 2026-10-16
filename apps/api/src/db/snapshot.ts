@@ -3,9 +3,13 @@ import type {
   EntityExtractedEvent,
   IncidentStateEvent,
   MatchHistoricalEvent,
+  MeetingTypeEvent,
+  NotesUpdateEvent,
 } from '@clausetrace/shared';
+import type { PlaybookId } from '@clausetrace/playbooks';
 import type { MeetingSnapshot } from '../socket/gateway.js';
 import { activeEntities } from './entities.js';
+import { readNotes } from './notes.js';
 import { currentState } from './state.js';
 
 /**
@@ -31,7 +35,9 @@ export async function meetingSnapshot(
   lastMatches: MatchHistoricalEvent | null,
 ): Promise<MeetingSnapshot> {
   const state = await currentState(pool, meetingId);
-  if (state === null) return { state: null, entities: [], matches: null };
+  if (state === null) {
+    return { state: null, entities: [], matches: null, notes: null, meetingType: null };
+  }
 
   const stateEvent: IncidentStateEvent = {
     type: 'meeting:state',
@@ -54,5 +60,37 @@ export async function meetingSnapshot(
     mentions: entity.mentions,
   }));
 
-  return { state: stateEvent, entities, matches: lastMatches };
+  const stored = await readNotes(pool, meetingId);
+  const notes: NotesUpdateEvent | null =
+    stored === null
+      ? null
+      : {
+          type: 'notes:update',
+          meetingId,
+          seq: SNAPSHOT_SEQ(entities.length + 1),
+          version: stored.version,
+          notes: stored.notes,
+        };
+
+  const { rows } = await pool.query<{
+    type: PlaybookId;
+    type_source: 'ai' | 'user';
+    type_confidence: number | null;
+  }>('select type, type_source, type_confidence from meetings where id = $1', [meetingId]);
+  const row = rows[0];
+  // The reason is not stored: it explains a guess to the people who watched it made.
+  const meetingType: MeetingTypeEvent | null =
+    row === undefined
+      ? null
+      : {
+          type: 'meeting:type',
+          meetingId,
+          seq: SNAPSHOT_SEQ(entities.length + 2),
+          meetingType: row.type,
+          source: row.type_source,
+          confidence: row.type_confidence,
+          reason: null,
+        };
+
+  return { state: stateEvent, entities, matches: lastMatches, notes, meetingType };
 }

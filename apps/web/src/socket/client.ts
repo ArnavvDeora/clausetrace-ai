@@ -11,6 +11,8 @@ const SERVER_EVENTS = [
   'state:suggested',
   'pipeline:health',
   'postmortem:ready',
+  'notes:update',
+  'meeting:type',
 ] as const;
 
 /**
