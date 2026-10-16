@@ -95,3 +95,21 @@ describe('match evidence', () => {
     expect(screen.getByText('Decided')).toBeInTheDocument();
   });
 });
+
+describe('one card per memory', () => {
+  const decision = { ...match('d-2', 'Use Redis for sessions', 0.1), source: 'DECISION' as const, meetingId: 'm-1' };
+  const meeting = { ...match('d-1', 'Auth planning', 0.1), source: 'MEETING' as const, meetingId: 'm-1' };
+
+  it('shows a past meeting once, by its decision, when both match', () => {
+    seed([meeting, decision]);
+    render(<MatchesPanel />);
+    expect(screen.getAllByTestId('match-card')).toHaveLength(1);
+    expect(screen.getByTestId('match-provenance')).toHaveTextContent('Decision');
+  });
+
+  it('keeps both when they come from different meetings', () => {
+    seed([{ ...meeting, meetingId: 'm-9' }, decision]);
+    render(<MatchesPanel />);
+    expect(screen.getAllByTestId('match-card')).toHaveLength(2);
+  });
+});

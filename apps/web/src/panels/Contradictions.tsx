@@ -15,7 +15,7 @@ export function Contradictions(): JSX.Element | null {
         <article
           key={`${c.decision}|${c.previous.docId}`}
           role="alert"
-          className={`flex flex-col gap-1.5 rounded border px-4 py-3 ${
+          className={`flex animate-arrive flex-col gap-1.5 rounded border px-4 py-3 ${
             c.relation === 'contradicts'
               ? 'border-signal-bad/60 bg-signal-bad/10'
               : 'border-signal-warn/60 bg-signal-warn/10'

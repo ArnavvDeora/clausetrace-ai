@@ -3,6 +3,15 @@ export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
+      // New memory should be seen arriving: a card that simply appears is easy to miss
+      // while people are talking.
+      keyframes: {
+        arrive: {
+          '0%': { opacity: '0', transform: 'translateY(6px)' },
+          '100%': { opacity: '1', transform: 'none' },
+        },
+      },
+      animation: { arrive: 'arrive 350ms ease-out both' },
       // One palette, named by role rather than by hue, so a panel never has to know
       // which slate it is supposed to be.
       colors: {

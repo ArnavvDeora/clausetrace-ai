@@ -23,7 +23,7 @@ export function OpenItems({
       </h2>
       <ul className="flex flex-col gap-2">
         {open.map((i) => (
-          <li key={i.id} className="flex items-start gap-3">
+          <li key={i.id} className="flex animate-arrive items-start gap-3">
             <div className="flex min-w-0 flex-1 flex-col">
               <span className="text-[14px] text-fg-body">{i.text}</span>
               <span className="text-[11px] text-fg-faint">

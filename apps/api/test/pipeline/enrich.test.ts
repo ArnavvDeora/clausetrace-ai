@@ -62,7 +62,7 @@ function enricher(
         context: 'checkout timed out',
         source: m.source ?? ('MINED_PUBLIC' as const),
         sourceUrl: null,
-        meetingId: null,
+        meetingId: 'm-old',
         createdAt: '2026-10-03T09:00:00.000Z',
         score: 0.5,
         signals: { entity: 0.5, lexical: null, semantic: null },
@@ -315,5 +315,14 @@ describe('memory scope', () => {
       segment({ text: 'okay we are rolling back now' }),
     ]);
     expect(emitted.some((e) => e.type === 'state:suggested')).toBe(true);
+  });
+});
+
+describe('match provenance', () => {
+  it('says which meeting a match came from', async () => {
+    await persistSegment();
+    await enricher([{ docId: 'd-1' }]).enrich([segment()]);
+    const match = emitted.find((e) => e.type === 'match:historical');
+    expect(match?.type === 'match:historical' && match.matches[0]?.meetingId).toBe('m-old');
   });
 });
