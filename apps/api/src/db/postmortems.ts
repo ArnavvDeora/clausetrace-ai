@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
 import type { Postmortem } from '@clausetrace/nlp';
 import type { EntityType } from '@clausetrace/extract';
+import { refreshIdf } from './memory.js';
 
 export interface ClosureChunk {
   kind: 'SYMPTOMS' | 'ROOT_CAUSE' | 'RESOLUTION' | 'TIMELINE';
@@ -115,17 +116,7 @@ export async function writeClosure(
 
     // Refreshed inside the transaction: the new document changes every term's document
     // frequency, and a half-updated IDF would mis-rank until the next write.
-    await client.query(
-      `with totals as (select count(*)::real as n from knowledge_docs),
-            freq as (
-              select type, canonical_value, count(distinct doc_id)::real as df
-                from doc_entities group by type, canonical_value
-            )
-       update doc_entities d
-          set idf = ln(1 + totals.n / freq.df)
-         from freq, totals
-        where d.type = freq.type and d.canonical_value = freq.canonical_value`,
-    );
+    await refreshIdf(client);
 
     await client.query('commit');
     return { postmortemId: pm.rows[0].id as string, docId, alreadyWritten: false };
