@@ -32,6 +32,9 @@ importers:
       '@clausetrace/extract':
         specifier: workspace:*
         version: link:../../packages/extract
+      '@clausetrace/llm':
+        specifier: workspace:*
+        version: link:../../packages/llm
       '@clausetrace/nlp':
         specifier: workspace:*
         version: link:../../packages/nlp

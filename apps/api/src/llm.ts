@@ -1,0 +1,56 @@
+import {
+  OpenAiCompatibleProvider,
+  createRouter,
+  type Llm,
+  type LlmProvider,
+} from '@clausetrace/llm';
+
+function providers(env: NodeJS.ProcessEnv): LlmProvider[] {
+  const list: LlmProvider[] = [];
+  if (env.GROQ_API_KEY) {
+    list.push(
+      new OpenAiCompatibleProvider({
+        name: 'groq',
+        baseUrl: env.GROQ_BASE_URL ?? 'https://api.groq.com/openai/v1',
+        model: env.GROQ_MODEL ?? 'openai/gpt-oss-120b',
+        apiKey: env.GROQ_API_KEY,
+      }),
+    );
+  }
+  // Any OpenAI-compatible host: OpenRouter, Gemini's compatibility endpoint, a second
+  // Groq key. A free tier's per-minute limit is what a live demo meets first.
+  if (env.LLM_FALLBACK_BASE_URL && env.LLM_FALLBACK_MODEL) {
+    list.push(
+      new OpenAiCompatibleProvider({
+        name: env.LLM_FALLBACK_NAME ?? 'fallback',
+        baseUrl: env.LLM_FALLBACK_BASE_URL,
+        model: env.LLM_FALLBACK_MODEL,
+        ...(env.LLM_FALLBACK_API_KEY ? { apiKey: env.LLM_FALLBACK_API_KEY } : {}),
+      }),
+    );
+  }
+  if (env.OLLAMA_BASE_URL) {
+    list.push(
+      new OpenAiCompatibleProvider({
+        name: 'ollama',
+        baseUrl: env.OLLAMA_BASE_URL,
+        model: env.OLLAMA_MODEL ?? 'llama3.1:8b',
+      }),
+    );
+  }
+  return list;
+}
+
+export function llmProviderNames(env: NodeJS.ProcessEnv): string[] {
+  return providers(env).map((p) => p.name);
+}
+
+export function chooseLlm(
+  env: NodeJS.ProcessEnv,
+  onFailure?: (provider: string, err: unknown) => void,
+): Llm | null {
+  const list = providers(env);
+  return list.length === 0
+    ? null
+    : createRouter({ providers: list, ...(onFailure ? { onFailure } : {}) });
+}
