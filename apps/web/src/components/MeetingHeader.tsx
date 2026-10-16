@@ -5,9 +5,11 @@ import {
   elapsedLabel,
   fetchMeeting,
   fetchPostmortem,
+  setMeetingType,
   type StoredPostmortem,
 } from '../api.js';
 import { StatusPill } from './StatusPill.js';
+import { TypeChip } from './TypeChip.js';
 import { StateStepper } from './StateStepper.js';
 import { SuggestionBar } from './SuggestionBar.js';
 import { requestIncidentState } from '../socket/client.js';
@@ -40,6 +42,10 @@ export function MeetingHeader({
   const postmortemId = useMeetingStore((s) => s.postmortemId);
   const setMeeting = useMeetingStore((s) => s.setMeeting);
   const dismissSuggestion = useMeetingStore((s) => s.dismissSuggestion);
+  const meetingType = useMeetingStore((s) => s.meetingType);
+  // Severity and the lifecycle stepper are the incident playbook's. Until the type is
+  // known they stay, so an incident never loses them while the snapshot is in flight.
+  const isIncident = meetingType === null || meetingType.type === 'incident';
 
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -97,9 +103,11 @@ export function MeetingHeader({
     <>
       <header className="flex flex-none flex-wrap items-stretch gap-x-6 gap-y-4 border-b border-edge bg-ink-header px-5 py-3">
         <div className="flex min-w-0 flex-1 items-center gap-4">
-          <span className="flex-none whitespace-nowrap rounded bg-sev px-3 py-2.5 font-mono text-[15px] font-bold tracking-wider text-sev-fg">
-            {meeting?.severity ?? '—'}
-          </span>
+          {isIncident && (
+            <span className="flex-none whitespace-nowrap rounded bg-sev px-3 py-2.5 font-mono text-[15px] font-bold tracking-wider text-sev-fg">
+              {meeting?.severity ?? '—'}
+            </span>
+          )}
           <div className="flex min-w-0 flex-col gap-1">
             <h1 className="truncate text-[19px] font-semibold leading-tight text-fg-bright">
               {meeting?.title ?? 'Loading…'}
@@ -122,7 +130,16 @@ export function MeetingHeader({
           </span>
         </Field>
 
-        {meeting !== null && (
+        {meetingType !== null && (
+          <Field label="Type">
+            <TypeChip
+              value={meetingType}
+              onChange={(t) => void setMeetingType(apiUrl, meetingId, t).catch(() => undefined)}
+            />
+          </Field>
+        )}
+
+        {meeting !== null && isIncident && (
           <Field label="Lifecycle">
             <StateStepper
               current={meeting.state}

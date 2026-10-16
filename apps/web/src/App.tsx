@@ -4,6 +4,7 @@ import { MeetingHeader } from './components/MeetingHeader.js';
 import { TranscriptPanel } from './panels/TranscriptPanel.js';
 import { MatchesPanel } from './panels/MatchesPanel.js';
 import { EntitiesPanel } from './panels/EntitiesPanel.js';
+import { NotesPanel } from './panels/NotesPanel.js';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
 const MEETING_ID = new URLSearchParams(window.location.search).get('meeting') ?? '';
@@ -44,19 +45,24 @@ export function App(): JSX.Element {
       )}
 
       {/*
-        Hierarchy matches value (§8.1): "Seen before" takes the widest column because
-        it is the product, the transcript is the context that makes it mean anything,
-        and entities take the narrowest share.
+        Memory, then what is being said, then what it amounts to: "Seen before" stays
+        widest because it is the product, the transcript is the evidence, and the live
+        notes are the meeting distilled, with entities beneath them.
       */}
-      <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto px-5 pb-4 pt-3 xl:grid-cols-[1.45fr_1fr_18rem] xl:overflow-hidden">
+      <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto px-5 pb-4 pt-3 xl:grid-cols-[1.25fr_1fr_1fr] xl:overflow-hidden">
         <div className="min-h-[24rem] xl:min-h-0">
           <MatchesPanel />
         </div>
         <div className="min-h-[24rem] xl:min-h-0">
           <TranscriptPanel />
         </div>
-        <div className="min-h-[20rem] xl:min-h-0">
-          <EntitiesPanel />
+        <div className="flex min-h-[28rem] flex-col gap-3 xl:min-h-0">
+          <div className="min-h-0 flex-1">
+            <NotesPanel />
+          </div>
+          <div className="h-56 flex-none">
+            <EntitiesPanel />
+          </div>
         </div>
       </main>
     </div>

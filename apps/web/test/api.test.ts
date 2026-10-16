@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { fetchMeeting, closeMeeting, elapsedLabel } from '../src/api.js';
+import { fetchMeeting, closeMeeting, elapsedLabel, setMeetingType } from '../src/api.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -74,5 +74,22 @@ describe('elapsedLabel', () => {
 
   it('does not go negative if a clock is skewed', () => {
     expect(elapsedLabel(start, at(-5))).toBe('00:00');
+  });
+});
+
+describe('setMeetingType', () => {
+  it('patches the type as JSON', async () => {
+    const spy = stubFetch({ status: 200, body: { id: 'i-1', type: 'planning', typeSource: 'user' } });
+    await setMeetingType('http://api.test', 'i-1', 'planning');
+    expect(spy).toHaveBeenCalledWith('http://api.test/api/meetings/i-1/type', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ type: 'planning' }),
+    });
+  });
+
+  it('throws when the api refuses', async () => {
+    stubFetch({ status: 400, body: { error: 'invalid_body' } });
+    await expect(setMeetingType('http://api.test', 'i-1', 'planning')).rejects.toThrow(/400/);
   });
 });

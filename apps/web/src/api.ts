@@ -1,3 +1,4 @@
+import type { PlaybookId } from '@clausetrace/playbooks';
 import type { MeetingMeta } from './store/meetingStore.js';
 
 export interface StoredPostmortem {
@@ -28,6 +29,19 @@ export async function closeMeeting(apiUrl: string, id: string): Promise<{ mttrSe
   await expectOk(res, 'close meeting');
   const body = (await res.json()) as { mttrSeconds: number };
   return { mttrSeconds: body.mttrSeconds };
+}
+
+export async function setMeetingType(
+  apiUrl: string,
+  meetingId: string,
+  type: PlaybookId,
+): Promise<void> {
+  const res = await fetch(`${apiUrl}/api/meetings/${meetingId}/type`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ type }),
+  });
+  await expectOk(res, 'set meeting type');
 }
 
 /** mm:ss under an hour, h:mm:ss beyond it. Clamped at zero against clock skew. */
