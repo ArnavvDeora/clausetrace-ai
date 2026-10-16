@@ -14,16 +14,34 @@ export type MatchBand = 'Strong' | 'Possible';
 /**
  * Confidence from signal provenance, not from the score. The scores are RRF sums
  * that cluster within thousandths of each other — printing one implies a precision
- * the ranking does not have. An exact entity hit is a different *kind* of evidence
- * from a semantic neighbour, and that difference is one an engineer can act on.
+ * the ranking does not have. An exact identifier hit is a different *kind* of
+ * evidence from a neighbour in meaning, and that difference is one a person can act on.
+ * The signals are the retriever's arm names, as enrich.ts emits them.
  */
 export function bandFor(match: HistoricalMatch): MatchBand {
-  return match.signals.some((s) => s.startsWith('entity:')) ? 'Strong' : 'Possible';
+  return match.signals.includes('entity') ? 'Strong' : 'Possible';
+}
+
+const WHY: Record<string, string> = {
+  entity: 'same identifiers',
+  lexical: 'same words',
+  semantic: 'similar meaning',
+};
+
+/** A reason a person can weigh, rather than the name of the arm that found it. */
+export const whyLabel = (signal: string): string => WHY[signal] ?? signal;
+
+/** Where a match came from, said the way the room would say it. */
+function provenanceOf(source: HistoricalMatch['source']): { label: string; caption: string } {
+  if (source === 'MEETING') return { label: 'Ours', caption: 'from a past meeting' };
+  if (source === 'DECISION') return { label: 'Decision', caption: 'decided in a past meeting' };
+  return { label: 'Public', caption: 'mined post-mortem corpus' };
 }
 
 function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
   const band = bandFor(match);
-  const ours = match.source === 'MEETING';
+  const ours = match.source === 'MEETING' || match.source === 'DECISION';
+  const provenance = provenanceOf(match.source);
 
   return (
     <article
@@ -51,11 +69,9 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
               : 'border border-dashed border-edge-btn text-fg-dim'
           }`}
         >
-          {ours ? 'Ours' : 'Public'}
+          {provenance.label}
         </span>
-        <span className="text-[11px] text-fg-faint">
-          {ours ? "your team's own history" : 'mined post-mortem corpus'}
-        </span>
+        <span className="text-[11px] text-fg-faint">{provenance.caption}</span>
         <span className="ml-auto font-mono text-[11px] text-fg-faint">{match.date}</span>
       </div>
 
@@ -70,7 +86,7 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
           <span className="rounded-sm bg-signal-ok/85" />
           <div className="flex flex-col gap-1">
             <span className="font-mono text-[9.5px] font-semibold uppercase tracking-badge text-signal-ok">
-              Resolution
+              {match.source === 'DECISION' ? 'Decided' : 'Resolution'}
             </span>
             <p className="text-[15px] leading-normal text-fg-bright">{match.resolution}</p>
           </div>
@@ -90,8 +106,8 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
         </div>
       )}
 
-      {/* Responders trust a match they can see the reasoning for, and dismiss one
-          they cannot. The signal strings are shown as the retriever emitted them. */}
+      {/* People trust a match they can see the reasoning for, and dismiss one they
+          cannot — so the reason is said in words, not in the retriever's arm names. */}
       {match.signals.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
           <span className="font-mono text-[9.5px] font-semibold uppercase tracking-label text-fg-ghost">
@@ -102,7 +118,7 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
               key={signal}
               className="rounded-sm border border-edge-chip bg-ink-chip px-1.5 py-1 font-mono text-[11px] text-fg-mid"
             >
-              {signal}
+              {whyLabel(signal)}
             </span>
           ))}
         </div>
@@ -112,7 +128,7 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
 }
 
 function MatchRow({ match }: { match: HistoricalMatch }): JSX.Element {
-  const ours = match.source === 'MEETING';
+  const ours = match.source === 'MEETING' || match.source === 'DECISION';
 
   return (
     <div
@@ -126,7 +142,7 @@ function MatchRow({ match }: { match: HistoricalMatch }): JSX.Element {
       />
       <span className="truncate text-[13px] text-fg-mid">{match.title}</span>
       <span className="ml-auto flex-none font-mono text-[10.5px] uppercase text-fg-ghost">
-        {ours ? 'Ours' : 'Public'}
+        {provenanceOf(match.source).label}
       </span>
       <span className="flex-none font-mono text-[10.5px] text-fg-ghost">{match.date}</span>
     </div>

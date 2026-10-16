@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import type { StoredPostmortem } from '../api.js';
 
 /** 'llm' is an implementation detail; a reader wants to know who wrote it. */
-function provenance(generatedBy: string): string {
+export function provenance(generatedBy: string): string {
   return generatedBy === 'llm'
     ? 'Written by a model from the transcript'
     : 'Written from the template — no model was reachable';

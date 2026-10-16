@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { HistoricalMatch } from '@clausetrace/shared';
 import { useMeetingStore } from '../src/store/meetingStore.js';
-import { MatchesPanel } from '../src/panels/MatchesPanel.js';
+import { MatchesPanel, bandFor, whyLabel } from '../src/panels/MatchesPanel.js';
 
 const match = (docId: string, title: string, similarity: number): HistoricalMatch => ({
   docId,
@@ -11,7 +11,8 @@ const match = (docId: string, title: string, similarity: number): HistoricalMatc
   rootCause: 'a deploy halved the connection pool',
   resolution: 'rolled the deploy back and raised the ceiling',
   date: '2024-03-11T09:00:00.000Z',
-  signals: ['entity:ERR_5011', 'semantic'],
+  // The arm names the server emits (enrich.ts), not 'entity:<value>'.
+  signals: ['entity', 'semantic'],
   source: 'MINED_PUBLIC',
 });
 
@@ -44,8 +45,8 @@ describe('MatchesPanel', () => {
   it('shows why it matched, so a match is explainable', () => {
     seed([match('d-1', 'Checkout pool exhaustion', 0.82)]);
     render(<MatchesPanel />);
-    expect(screen.getByText('entity:ERR_5011')).toBeInTheDocument();
-    expect(screen.getByText('semantic')).toBeInTheDocument();
+    expect(screen.getByText('same identifiers')).toBeInTheDocument();
+    expect(screen.getByText('similar meaning')).toBeInTheDocument();
   });
 
   it('marks a match that came from a previous meeting, not the public corpus', () => {
@@ -60,5 +61,37 @@ describe('MatchesPanel', () => {
     render(<MatchesPanel />);
     expect(screen.getByTestId('panel-stale')).toBeInTheDocument();
     expect(screen.getAllByTestId('match-card')).toHaveLength(1);
+  });
+});
+
+describe('match evidence', () => {
+  it('calls an exact identifier hit strong, and a neighbour in meaning possible', () => {
+    expect(bandFor(match('d-1', 'x', 0.1))).toBe('Strong');
+    expect(bandFor({ ...match('d-1', 'x', 0.1), signals: ['semantic'] })).toBe('Possible');
+  });
+
+  it('says why in words, not retriever names', () => {
+    expect(whyLabel('entity')).toBe('same identifiers');
+    expect(whyLabel('lexical')).toBe('same words');
+    expect(whyLabel('semantic')).toBe('similar meaning');
+  });
+
+  it('shows a decision from a past meeting as a decision, with its date', () => {
+    seed([
+      {
+        docId: 'd-9',
+        title: 'Use Postgres for auth',
+        similarity: 0.03,
+        rootCause: '',
+        resolution: 'Use Postgres for auth',
+        date: '2026-10-03',
+        signals: ['semantic'],
+        source: 'DECISION',
+      },
+    ]);
+    render(<MatchesPanel />);
+    expect(screen.getByTestId('match-provenance')).toHaveTextContent('Decision');
+    expect(screen.getByText('2026-10-03')).toBeInTheDocument();
+    expect(screen.getByText('Decided')).toBeInTheDocument();
   });
 });

@@ -5,9 +5,12 @@ import {
   elapsedLabel,
   fetchMeeting,
   fetchPostmortem,
+  fetchSummary,
   setMeetingType,
   type StoredPostmortem,
+  type StoredSummary,
 } from '../api.js';
+import { SummaryDialog } from './SummaryDialog.js';
 import { StatusPill } from './StatusPill.js';
 import { TypeChip } from './TypeChip.js';
 import { StateStepper } from './StateStepper.js';
@@ -46,12 +49,15 @@ export function MeetingHeader({
   // Severity and the lifecycle stepper are the incident playbook's. Until the type is
   // known they stay, so an incident never loses them while the snapshot is in flight.
   const isIncident = meetingType === null || meetingType.type === 'incident';
+  const summaryReady = useMeetingStore((s) => s.summaryReady);
 
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [closing, setClosing] = useState(false);
   const [postmortem, setPostmortem] = useState<StoredPostmortem | null>(null);
   const [viewing, setViewing] = useState(false);
+  const [summary, setSummary] = useState<StoredSummary | null>(null);
+  const [readingSummary, setReadingSummary] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -80,6 +86,20 @@ export function MeetingHeader({
       cancelled = true;
     };
   }, [apiUrl, meetingId, postmortemId]);
+
+  // The same for every other kind of meeting, whose closure writes a summary instead.
+  useEffect(() => {
+    if (isIncident) return;
+    let cancelled = false;
+    void fetchSummary(apiUrl, meetingId)
+      .then((doc) => {
+        if (!cancelled) setSummary(doc);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl, meetingId, isIncident, summaryReady]);
 
   // One-second tick for the clock only. Nothing else subscribes to it, so the
   // transcript's re-render budget is untouched.
@@ -163,6 +183,19 @@ export function MeetingHeader({
           )}
           {viewing && postmortem !== null && (
             <PostmortemDialog postmortem={postmortem} onClose={() => setViewing(false)} />
+          )}
+
+          {summary !== null && (
+            <button
+              type="button"
+              onClick={() => setReadingSummary(true)}
+              className="rounded bg-signal-ok px-3.5 py-2.5 text-xs font-semibold text-ink hover:bg-signal-ok/85"
+            >
+              Open summary
+            </button>
+          )}
+          {readingSummary && summary !== null && (
+            <SummaryDialog summary={summary} onClose={() => setReadingSummary(false)} />
           )}
 
           <button

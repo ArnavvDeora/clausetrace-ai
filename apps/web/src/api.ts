@@ -1,4 +1,5 @@
 import type { PlaybookId } from '@clausetrace/playbooks';
+import type { MeetingNotes } from '@clausetrace/shared';
 import type { MeetingMeta } from './store/meetingStore.js';
 
 export interface StoredPostmortem {
@@ -54,6 +55,22 @@ export function elapsedLabel(fromIso: string, nowMs: number): string {
 }
 
 /** Null when the meeting has not been closed yet — which is not an error. */
+/** What a meeting that is not an incident leaves behind (GET /api/meetings/:id/summary). */
+export interface StoredSummary {
+  playbook: PlaybookId;
+  summary: string;
+  notes: MeetingNotes;
+  generatedBy: string;
+  generatedAt: string;
+}
+
+export async function fetchSummary(apiUrl: string, id: string): Promise<StoredSummary | null> {
+  const res = await fetch(`${apiUrl}/api/meetings/${id}/summary`);
+  if (res.status === 404) return null;
+  await expectOk(res, 'fetch summary');
+  return (await res.json()) as StoredSummary;
+}
+
 export async function fetchPostmortem(
   apiUrl: string,
   id: string,

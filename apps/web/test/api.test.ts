@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { fetchMeeting, closeMeeting, elapsedLabel, setMeetingType } from '../src/api.js';
+import { fetchMeeting, closeMeeting, elapsedLabel, setMeetingType, fetchSummary } from '../src/api.js';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -91,5 +91,17 @@ describe('setMeetingType', () => {
   it('throws when the api refuses', async () => {
     stubFetch({ status: 400, body: { error: 'invalid_body' } });
     await expect(setMeetingType('http://api.test', 'i-1', 'planning')).rejects.toThrow(/400/);
+  });
+});
+
+describe('fetchSummary', () => {
+  it('returns the summary once it exists', async () => {
+    stubFetch({ status: 200, body: { playbook: 'planning', summary: 'Chose Postgres.' } });
+    expect(await fetchSummary('http://api.test', 'i-1')).toMatchObject({ summary: 'Chose Postgres.' });
+  });
+
+  it('is null before the meeting has one, which is not an error', async () => {
+    stubFetch({ status: 404, body: { error: 'not_found' } });
+    expect(await fetchSummary('http://api.test', 'i-1')).toBeNull();
   });
 });
