@@ -5,6 +5,7 @@ function interaction(o: {
   name?: string;
   sub: string;
   title?: string | null;
+  question?: string;
   voice?: { channelId: string; name: string } | null;
 }): InteractionLike {
   return {
@@ -12,7 +13,8 @@ function interaction(o: {
     user: { id: 'u1' },
     options: {
       getSubcommand: () => o.sub,
-      getString: (n: string) => (n === 'title' ? (o.title ?? null) : null),
+      getString: (n: string) =>
+        n === 'title' ? (o.title ?? null) : n === 'question' ? (o.question ?? null) : null,
     },
     voiceOf: () =>
       o.voice ? { channelId: o.voice.channelId, channelName: o.voice.name } : null,
@@ -39,10 +41,16 @@ describe('toBotCommand', () => {
     expect(toBotCommand(interaction({ sub: 'dance' }))).toBeNull();
   });
 
-  it('defines one command with join and end subcommands', () => {
+  it('defines /clausetrace with join and end, and /ask', () => {
     const def = COMMANDS[0] as { name: string; options: Array<{ name: string }> };
-    expect(COMMANDS).toHaveLength(1);
+    expect(COMMANDS.map((c) => c.name)).toEqual(['clausetrace', 'ask']);
     expect(def.name).toBe('clausetrace');
     expect(def.options.map((o) => o.name)).toEqual(['join', 'end']);
+  });
+
+  it('maps /ask to a question from whoever asked', () => {
+    expect(
+      toBotCommand(interaction({ name: 'ask', sub: '', question: 'where do sessions live?' })),
+    ).toEqual({ kind: 'ask', userId: 'u1', voiceChannel: null, question: 'where do sessions live?' });
   });
 });

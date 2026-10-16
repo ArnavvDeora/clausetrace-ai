@@ -5,7 +5,8 @@ export interface VoiceChannelRef {
 
 export type BotCommand =
   | { kind: 'join'; userId: string; voiceChannel: VoiceChannelRef | null; title: string | null }
-  | { kind: 'end'; userId: string; voiceChannel: VoiceChannelRef | null };
+  | { kind: 'end'; userId: string; voiceChannel: VoiceChannelRef | null }
+  | { kind: 'ask'; userId: string; voiceChannel: VoiceChannelRef | null; question: string };
 
 export interface BotReply {
   text: string;
@@ -30,7 +31,16 @@ export const COMMANDS = [
       { type: 1, name: 'end', description: 'End the meeting and write the summary' },
     ],
   },
+  {
+    name: 'ask',
+    description: "Ask your team's memory",
+    options: [
+      { type: 3, name: 'question', description: 'What do you want to know?', required: true },
+    ],
+  },
 ] as const;
+
+export const ASK_COMMAND = 'ask';
 
 /** The slice of a discord.js ChatInputCommandInteraction the bot reads. */
 export interface InteractionLike {
@@ -45,9 +55,14 @@ export interface InteractionLike {
 }
 
 export function toBotCommand(i: InteractionLike): BotCommand | null {
-  if (i.commandName !== COMMAND_NAME) return null;
+  if (i.commandName !== COMMAND_NAME && i.commandName !== ASK_COMMAND) return null;
   const voice = i.voiceOf();
   const voiceChannel = voice === null ? null : { id: voice.channelId, name: voice.channelName };
+  // Before the subcommand is read: /ask has none, and discord.js throws when asked for it.
+  if (i.commandName === ASK_COMMAND) {
+    const question = i.options.getString('question');
+    return question ? { kind: 'ask', userId: i.user.id, voiceChannel, question } : null;
+  }
   const sub = i.options.getSubcommand();
   if (sub === 'join') {
     return { kind: 'join', userId: i.user.id, voiceChannel, title: i.options.getString('title') };

@@ -40,3 +40,8 @@ Run this before every demo. Each line is something a fake cannot prove.
       summary appears there.
 - [ ] `/clausetrace join` again in the same worker process: a second meeting works.
 - [ ] `/clausetrace join` while not in voice: a private "Join a voice channel first".
+- [ ] `/clausetrace join` after an earlier meeting left action items: the reply lists
+      them under "Open from earlier".
+- [ ] `/ask what did we decide about …`: a cited answer, with each source's title and date.
+- [ ] After `/clausetrace end`, the summary (or, for an incident, the post-mortem) is
+      posted to the channel within about a minute.

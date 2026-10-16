@@ -90,6 +90,9 @@ if (discord) {
       ...(env.API_TOKEN ? { token: env.API_TOKEN } : {}),
     }),
     dashboardLink: (id) => `${webUrl}/?meeting=${id}`,
+    post: async (channelId, text) => {
+      await discord.announce(channelId, text);
+    },
   });
 }
 

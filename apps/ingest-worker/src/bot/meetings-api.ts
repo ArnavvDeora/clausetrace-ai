@@ -3,11 +3,27 @@
  * straight to the control stream) so the meeting row, the consent record and the
  * dashboard all exist before anyone speaks.
  */
+export interface AskAnswer {
+  answer: string;
+  citations: Array<{ n: number; title: string; date: string }>;
+}
+
+export interface OpenItem {
+  text: string;
+  owner: string | null;
+  meetingTitle: string;
+}
+
 export interface MeetingsApi {
   open(input: { title: string; channelId: string }): Promise<string>;
   /** Resolves for a meeting that is already closed: the outcome the caller wanted. */
   close(id: string): Promise<void>;
   isOpen(id: string): Promise<boolean>;
+  ask(question: string, meetingId: string | null): Promise<AskAnswer>;
+  /** What earlier meetings left open. Empty, not an error, when the api cannot say. */
+  openItems(): Promise<OpenItem[]>;
+  /** What to post when a meeting ends; null until closure has written it. */
+  closingText(meetingId: string): Promise<string | null>;
 }
 
 export interface HttpMeetingsApiOptions {
@@ -60,5 +76,30 @@ export class HttpMeetingsApi implements MeetingsApi {
     const res = await this.request(`/api/meetings/${id}`);
     if (!res.ok) return false;
     return ((await res.json()) as { closedAt: string | null }).closedAt === null;
+  }
+
+  async ask(question: string, meetingId: string | null): Promise<AskAnswer> {
+    const res = await this.request('/api/ask', {
+      method: 'POST',
+      body: JSON.stringify({ orgId: this.opts.orgId, question, ...(meetingId ? { meetingId } : {}) }),
+    });
+    if (!res.ok) throw new Error(`api refused the question: ${res.status}`);
+    return (await res.json()) as AskAnswer;
+  }
+
+  async openItems(): Promise<OpenItem[]> {
+    const res = await this.request(`/api/action-items?orgId=${this.opts.orgId}`);
+    if (!res.ok) return [];
+    return (await res.json()) as OpenItem[];
+  }
+
+  /** Its summary, or an incident's post-mortem — whichever closure wrote. */
+  async closingText(meetingId: string): Promise<string | null> {
+    const summary = await this.request(`/api/meetings/${meetingId}/summary`);
+    if (summary.ok) return ((await summary.json()) as { summary: string }).summary;
+    const pm = await this.request(`/api/meetings/${meetingId}/postmortem`);
+    if (!pm.ok) return null;
+    const doc = (await pm.json()) as { summary: string; resolution: string };
+    return `${doc.summary} ${doc.resolution}`.trim();
   }
 }

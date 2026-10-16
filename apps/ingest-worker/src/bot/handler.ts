@@ -5,7 +5,15 @@ import type { CommandGatewayPort } from './ports.js';
 export interface BotDeps {
   api: MeetingsApi;
   dashboardLink: (meetingId: string) => string;
+  /** Posts into a channel; absent, the summary is not posted when a meeting ends. */
+  post?: (channelId: string, text: string) => Promise<void>;
+  /** How often, and how many times, to look for the summary after a meeting ends. */
+  pollMs?: number;
+  pollTimes?: number;
 }
+
+/** A join reply is read at a glance; a longer backlog belongs on the dashboard. */
+const OPEN_ITEMS_SHOWN = 5;
 
 const privately = (text: string): BotReply => ({ text, ephemeral: true });
 const publicly = (text: string): BotReply => ({ text, ephemeral: false });
@@ -40,9 +48,42 @@ export function createCommandHandler(deps: BotDeps): (cmd: BotCommand) => Promis
     try {
       const id = await deps.api.open({ title: name, channelId: voice.id });
       sessions.set(voice.id, id);
-      return publicly(`🎙️ Taking notes for **${name}** in <#${voice.id}>. Live view: ${deps.dashboardLink(id)}`);
+      const started = `🎙️ Taking notes for **${name}** in <#${voice.id}>. Live view: ${deps.dashboardLink(id)}`;
+      // What earlier meetings promised is the first thing worth saying in this one.
+      const open = (await deps.api.openItems().catch(() => [])).slice(0, OPEN_ITEMS_SHOWN);
+      if (open.length === 0) return publicly(started);
+      const lines = open.map(
+        (i) => `• ${i.text} (${i.owner ? `${i.owner}, ` : ''}from ${i.meetingTitle})`,
+      );
+      return publicly(`${started}\nOpen from earlier:\n${lines.join('\n')}`);
     } catch (err: unknown) {
       return privately(`Couldn't start the meeting: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  async function ask(voice: VoiceChannelRef | null, question: string): Promise<BotReply> {
+    await prune();
+    // The meeting running in the asker's channel is left out: it is asking, not answering.
+    const meetingId = voice ? (sessions.get(voice.id) ?? null) : null;
+    try {
+      const a = await deps.api.ask(question, meetingId);
+      const sources = a.citations.map((c) => `[${c.n}] ${c.title} · ${c.date}`).join('\n');
+      return publicly(sources === '' ? a.answer : `${a.answer}\n${sources}`);
+    } catch (err: unknown) {
+      return privately(`Couldn't ask memory: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** The summary arrives after the reply: closure writes it once the final notes land. */
+  async function postClosing(channelId: string, meetingId: string): Promise<void> {
+    if (!deps.post) return;
+    for (let i = 0; i < (deps.pollTimes ?? 24); i++) {
+      await new Promise((r) => setTimeout(r, deps.pollMs ?? 5_000));
+      const text = await deps.api.closingText(meetingId).catch(() => null);
+      if (text !== null) {
+        await deps.post(channelId, `📝 **Summary**\n${text}`).catch(() => undefined);
+        return;
+      }
     }
   }
 
@@ -61,13 +102,18 @@ export function createCommandHandler(deps: BotDeps): (cmd: BotCommand) => Promis
     try {
       await deps.api.close(meetingId);
       sessions.delete(channelId);
+      void postClosing(channelId, meetingId);
       return publicly(`✅ Meeting ended. The summary is being written: ${deps.dashboardLink(meetingId)}`);
     } catch (err: unknown) {
       return privately(`Couldn't end the meeting: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
-  return (cmd) => (cmd.kind === 'join' ? join(cmd.voiceChannel, cmd.title) : end(cmd.voiceChannel));
+  return (cmd) => {
+    if (cmd.kind === 'join') return join(cmd.voiceChannel, cmd.title);
+    if (cmd.kind === 'ask') return ask(cmd.voiceChannel, cmd.question);
+    return end(cmd.voiceChannel);
+  };
 }
 
 export function startBot(gateway: CommandGatewayPort, deps: BotDeps): Promise<void> {

@@ -16,11 +16,21 @@ const end = (voiceChannel: typeof general | null): BotCommand => ({ kind: 'end',
 
 let gateway: FakeDiscordGateway;
 let api: FakeMeetingsApi;
+let posts: Array<[string, string]>;
 
 beforeEach(async () => {
   gateway = new FakeDiscordGateway();
   api = new FakeMeetingsApi();
-  await startBot(gateway, { api, dashboardLink: (id) => `http://dash/?meeting=${id}` });
+  posts = [];
+  await startBot(gateway, {
+    api,
+    dashboardLink: (id) => `http://dash/?meeting=${id}`,
+    post: async (channelId, text) => {
+      posts.push([channelId, text]);
+    },
+    pollMs: 5,
+    pollTimes: 5,
+  });
 });
 
 describe('the ClauseTrace bot', () => {
@@ -102,5 +112,43 @@ describe('the ClauseTrace bot', () => {
     const reply = await gateway.invoke(end(general));
     expect(reply.ephemeral).toBe(true);
     expect(reply.text).toContain('No meeting is running');
+  });
+});
+
+describe('memory in Discord', () => {
+  it('answers /ask from memory with its sources, using the meeting running in that channel', async () => {
+    await gateway.invoke(join(general));
+    const reply = await gateway.invoke({
+      kind: 'ask',
+      userId: 'u1',
+      voiceChannel: general,
+      question: 'where do sessions live?',
+    });
+    expect(api.asked).toEqual([['where do sessions live?', 'meeting-1']]);
+    expect(reply.ephemeral).toBe(false);
+    expect(reply.text).toContain('Redis [1].');
+    expect(reply.text).toContain('[1] Sessions live in Redis · 2026-10-03');
+  });
+
+  it('lists what earlier meetings left open when a meeting starts', async () => {
+    api.items = [{ text: 'Write the session store', owner: 'Dev', meetingTitle: 'Auth planning' }];
+    const reply = await gateway.invoke(join(general));
+    expect(reply.text).toContain('Open from earlier:');
+    expect(reply.text).toContain('Write the session store (Dev, from Auth planning)');
+  });
+
+  it('posts the summary to the channel once it is written', async () => {
+    await gateway.invoke(join(general));
+    await gateway.invoke(end(general));
+    api.closing.set('meeting-1', 'The team chose Redis for sessions.');
+    await new Promise((r) => setTimeout(r, 50));
+    expect(posts).toEqual([['v1', '📝 **Summary**\nThe team chose Redis for sessions.']]);
+  });
+
+  it('posts nothing if no summary appears in time', async () => {
+    await gateway.invoke(join(general));
+    await gateway.invoke(end(general));
+    await new Promise((r) => setTimeout(r, 60));
+    expect(posts).toEqual([]);
   });
 });

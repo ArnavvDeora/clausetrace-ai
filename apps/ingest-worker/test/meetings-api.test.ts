@@ -56,3 +56,35 @@ describe('HttpMeetingsApi', () => {
     expect(await api.isOpen('m1')).toBe(false);
   });
 });
+
+describe('HttpMeetingsApi — memory', () => {
+  it('asks with the org and the meeting the question came from', async () => {
+    const f = fakeFetch([{ status: 200, body: { answer: 'Redis.', citations: [] } }]);
+    const api = new HttpMeetingsApi({ apiUrl: 'http://api', orgId: ORG, fetchImpl: f.impl });
+    expect(await api.ask('where?', 'm1')).toEqual({ answer: 'Redis.', citations: [] });
+    expect(f.calls[0]!.url).toBe('http://api/api/ask');
+    expect(JSON.parse(String(f.calls[0]!.init.body))).toEqual({ orgId: ORG, question: 'where?', meetingId: 'm1' });
+  });
+
+  it('reads the org’s open items, and treats a refusal as none', async () => {
+    const f = fakeFetch([{ status: 200, body: [{ text: 'x', owner: null, meetingTitle: 'y' }] }, { status: 500 }]);
+    const api = new HttpMeetingsApi({ apiUrl: 'http://api', orgId: ORG, fetchImpl: f.impl });
+    expect(await api.openItems()).toHaveLength(1);
+    expect(f.calls[0]!.url).toBe(`http://api/api/action-items?orgId=${ORG}`);
+    expect(await api.openItems()).toEqual([]);
+  });
+
+  it('posts a summary when there is one, an incident’s post-mortem otherwise, nothing until then', async () => {
+    const f = fakeFetch([
+      { status: 200, body: { summary: 'Chose Redis.' } },
+      { status: 404 },
+      { status: 200, body: { summary: 'Checkout failed.', resolution: 'Rolled back.' } },
+      { status: 404 },
+      { status: 404 },
+    ]);
+    const api = new HttpMeetingsApi({ apiUrl: 'http://api', orgId: ORG, fetchImpl: f.impl });
+    expect(await api.closingText('m1')).toBe('Chose Redis.');
+    expect(await api.closingText('m2')).toBe('Checkout failed. Rolled back.');
+    expect(await api.closingText('m3')).toBeNull();
+  });
+});
