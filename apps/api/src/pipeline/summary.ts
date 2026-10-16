@@ -46,7 +46,9 @@ export async function generateSummary(
             role: 'system',
             content: [
               `You summarise a ${input.playbook.label.toLowerCase()} meeting for a teammate who missed it.`,
-              'Write 3 to 5 sentences of plain prose: what was decided, who will do what, and what is still open.',
+              'Write 3 to 5 sentences of plain prose: what was decided and the reasons given for it, who will do what, and what is still open.',
+              // The summary is the memory later "why?" questions are answered from.
+              'Keep the reasons: a decision remembered without its reason is half a memory.',
               'Never call a question open if the meeting went on to answer it.',
               'Use only what the notes and transcript say. Reply with JSON: {"summary"}.',
             ].join(' '),

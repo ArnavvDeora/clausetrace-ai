@@ -8,6 +8,7 @@ const match = (docId: string, title: string, source: Match['source'] = 'DECISION
   title,
   resolution: title,
   rootCause: '',
+  context: 'Chosen because Redis already runs the rate limiter.',
   source,
   sourceUrl: null,
   meetingId: 'm-1',
@@ -88,5 +89,23 @@ describe('answerQuestion', () => {
     expect(a.answeredBy).toBe('retrieval');
     expect(a.answer).toContain('Sessions live in Redis');
     expect(a.citations[0]!.docId).toBe('d1');
+  });
+});
+
+describe('grounding', () => {
+  it('gives the model what each source says, so a "why" can come from memory', async () => {
+    const s = searchReturning([match('d1', 'Sessions live in Redis')]);
+    const llm = new FakeLlm().reply('ask', { answer: 'x', cited: [1] });
+    await answerQuestion({ llm, search: s.search }, { orgId: 'o', question: 'why redis?' });
+    expect(llm.calls[0]!.messages.at(-1)!.content).toContain(
+      'Chosen because Redis already runs the rate limiter.',
+    );
+  });
+
+  it('forbids reasons the sources do not give', async () => {
+    const s = searchReturning([match('d1', 'Sessions live in Redis')]);
+    const llm = new FakeLlm().reply('ask', { answer: 'x', cited: [1] });
+    await answerQuestion({ llm, search: s.search }, { orgId: 'o', question: 'why redis?' });
+    expect(llm.calls[0]!.messages[0]!.content).toMatch(/never add reasons/i);
   });
 });

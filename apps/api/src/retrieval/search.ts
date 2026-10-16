@@ -27,6 +27,11 @@ export interface Match {
   title: string;
   resolution: string;
   rootCause: string;
+  /**
+   * What the document says around its answer: a meeting's summary, a post-mortem's
+   * symptoms, the meeting a decision came from. Where a "why" lives.
+   */
+  context: string;
   /** Where the document came from. The rail says "Ours" for MEETING. */
   source: DocSource;
   sourceUrl: string | null;
@@ -160,7 +165,7 @@ export async function search(deps: SearchDeps, req: SearchRequest): Promise<Matc
   if (fused.length === 0) return [];
 
   const { rows } = await deps.pool.query(
-    `select id, title, resolution, root_cause, source, source_url, meeting_id, created_at
+    `select id, title, resolution, root_cause, symptoms, source, source_url, meeting_id, created_at
        from knowledge_docs where id = any($1::uuid[])`,
     [fused.map((f) => f.docId)],
   );
@@ -173,6 +178,7 @@ export async function search(deps: SearchDeps, req: SearchRequest): Promise<Matc
       title: (row?.title as string | undefined) ?? '',
       resolution: (row?.resolution as string | undefined) ?? '',
       rootCause: (row?.root_cause as string | undefined) ?? '',
+      context: (row?.symptoms as string | undefined) ?? '',
       source: (row?.source as DocSource | undefined) ?? 'MINED_PUBLIC',
       sourceUrl: (row?.source_url as string | null | undefined) ?? null,
       meetingId: (row?.meeting_id as string | null | undefined) ?? null,

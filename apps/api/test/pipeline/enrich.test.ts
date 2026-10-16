@@ -59,6 +59,7 @@ function enricher(
         title: 'Pool exhaustion',
         resolution: 'raised the ceiling',
         rootCause: 'pool too small',
+        context: 'checkout timed out',
         source: m.source ?? ('MINED_PUBLIC' as const),
         sourceUrl: null,
         meetingId: null,

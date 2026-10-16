@@ -62,10 +62,18 @@ export async function answerQuestion(
   if (matches.length === 0) return { answer: NOTHING_FOUND, citations: [], answeredBy: 'retrieval' };
   if (deps.llm === null) return listing(matches);
 
+  // The context is sent as well as the outcome: a question asking why can only be
+  // answered from memory if the reasons memory holds are in front of the model.
   const sources = matches
-    .map(
-      (m, i) =>
-        `[${i + 1}] ${m.title} (${m.createdAt.slice(0, 10)}): ${m.resolution}${m.rootCause ? ` — ${m.rootCause}` : ''}`,
+    .map((m, i) =>
+      [
+        `[${i + 1}] ${m.title} (${m.createdAt.slice(0, 10)})`,
+        m.context ? `context: ${m.context}` : '',
+        m.resolution ? `outcome: ${m.resolution}` : '',
+        m.rootCause ? `cause: ${m.rootCause}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n    '),
     )
     .join('\n');
   try {
@@ -80,6 +88,7 @@ export async function answerQuestion(
             content: [
               "You answer a team's question from its own meeting memory.",
               'Use only the numbered sources. Cite them inline as [n]. If they do not answer the question, say so plainly.',
+              'Never add reasons, benefits or details of your own: if the sources do not say why, say that they do not.',
               'Reply with JSON: {"answer", "cited": [n, ...]}. Two or three sentences.',
             ].join(' '),
           },
