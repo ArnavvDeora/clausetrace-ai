@@ -1,0 +1,107 @@
+import { z } from 'zod';
+import { completeJson, type Llm } from '@clausetrace/llm';
+import type { ContradictionEvent, MeetingNotes } from '@clausetrace/shared';
+import type { Match } from '../retrieval/search.js';
+
+export interface ContradictionCheckerDeps {
+  meetingId: string;
+  llm: Llm;
+  /** The team's nearest earlier decisions to this text, scoped by the caller. */
+  similarDecisions: (text: string) => Promise<Match[]>;
+  emit: (event: ContradictionEvent) => void;
+  now?: () => number;
+  onError?: (err: unknown) => void;
+}
+
+export interface ContradictionChecker {
+  check(notes: MeetingNotes): Promise<void>;
+}
+
+const VerdictSchema = z.object({
+  verdicts: z.array(
+    z.object({
+      n: z.number().int(),
+      relation: z.enum(['contradicts', 'updates', 'consistent']),
+      reason: z.string().min(1),
+    }),
+  ),
+});
+
+const SYSTEM_PROMPT = [
+  'You compare a decision a team just made with decisions it made before.',
+  'For each numbered earlier decision, say whether the new one:',
+  '- contradicts it (both cannot be true at once),',
+  '- updates it (revises or replaces it on purpose), or',
+  '- is consistent with it (agrees, or is about something else).',
+  'Judge only what the texts say. Reply with JSON: {"verdicts": [{"n", "relation", "reason"}]}, one short reason each.',
+].join('\n');
+
+/** How many earlier decisions a new one is weighed against. */
+const CANDIDATES = 3;
+
+export function createContradictionChecker(deps: ContradictionCheckerDeps): ContradictionChecker {
+  const now = deps.now ?? Date.now;
+  const checked = new Set<string>();
+
+  async function checkOne(decision: { text: string; segmentIds: string[] }): Promise<void> {
+    const candidates = (await deps.similarDecisions(decision.text)).slice(0, CANDIDATES);
+    if (candidates.length === 0) return;
+
+    const earlier = candidates
+      .map((m, i) => `[${i + 1}] ${m.title} (${m.createdAt.slice(0, 10)})`)
+      .join('\n');
+    const { value } = await completeJson(
+      deps.llm,
+      {
+        tag: 'contradict',
+        maxTokens: 400,
+        messages: [
+          { role: 'system', content: SYSTEM_PROMPT },
+          {
+            role: 'user',
+            content: `New decision: ${decision.text}\n\nEarlier decisions:\n${earlier}`,
+          },
+        ],
+      },
+      VerdictSchema,
+    );
+
+    for (const v of value.verdicts) {
+      const previous = candidates[v.n - 1];
+      // A verdict about a source the model was not shown is not evidence of anything.
+      if (previous === undefined || v.relation === 'consistent') continue;
+      deps.emit({
+        type: 'memory:contradiction',
+        meetingId: deps.meetingId,
+        seq: `${now()}-0`,
+        decision: decision.text,
+        segmentIds: decision.segmentIds,
+        relation: v.relation,
+        reason: v.reason,
+        previous: {
+          docId: previous.docId,
+          title: previous.title,
+          date: previous.createdAt.slice(0, 10),
+          meetingId: previous.meetingId,
+        },
+      });
+    }
+  }
+
+  return {
+    async check(notes) {
+      for (const decision of notes.decisions ?? []) {
+        if (checked.has(decision.text)) continue;
+        // Marked before the call so a slow check is not started twice by the next
+        // update, and unmarked on failure so the next update tries it again.
+        checked.add(decision.text);
+        try {
+          await checkOne(decision);
+        } catch (err: unknown) {
+          checked.delete(decision.text);
+          deps.onError?.(err);
+        }
+      }
+    },
+  };
+}
