@@ -4,11 +4,11 @@
 // Requires: pnpm -r build
 import { createPool } from '../apps/api/dist/db/pool.js';
 import { runMigrations } from '../apps/api/dist/db/migrate.js';
-import { createOrg, createMeeting } from '../apps/api/dist/db/meetings.js';
+import { ensureOrg, createMeeting } from '../apps/api/dist/db/meetings.js';
 
 const pool = createPool();
 await runMigrations(pool);
-const orgId = await createOrg(pool, 'demo-org');
+const orgId = await ensureOrg(pool, 'demo-org');
 const meetingId = await createMeeting(pool, {
   orgId,
   title: 'Checkout failures — payment-svc',

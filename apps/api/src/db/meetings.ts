@@ -23,6 +23,18 @@ export async function createOrg(pool: Pool, name: string): Promise<string> {
   return rows[0]!.id;
 }
 
+/**
+ * The org with this name, created on first use. Memory is scoped to an org, so a demo
+ * or a bot that minted a fresh org per run would never see its own earlier meetings.
+ */
+export async function ensureOrg(pool: Pool, name: string): Promise<string> {
+  const { rows } = await pool.query<{ id: string }>(
+    'select id from orgs where name = $1 order by created_at limit 1',
+    [name],
+  );
+  return rows[0]?.id ?? createOrg(pool, name);
+}
+
 export async function createMeeting(
   pool: Pool,
   input: {

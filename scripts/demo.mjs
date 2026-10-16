@@ -130,7 +130,7 @@ if (!existsSync(join(ROOT, 'models'))) {
 
 const { createPool } = await import('../apps/api/dist/db/pool.js');
 const { runMigrations } = await import('../apps/api/dist/db/migrate.js');
-const { createOrg, createMeeting } = await import('../apps/api/dist/db/meetings.js');
+const { ensureOrg, createMeeting } = await import('../apps/api/dist/db/meetings.js');
 
 const pool = createPool();
 try {
@@ -197,7 +197,7 @@ if (keep && existsSync(LAST_MEETING)) {
   meetingId = (await readFile(LAST_MEETING, 'utf8')).trim();
   console.log(`  reusing ${meetingId}`);
 } else {
-  const orgId = await createOrg(pool, 'demo-org');
+  const orgId = await ensureOrg(pool, 'demo-org');
   meetingId = await createMeeting(pool, {
     orgId,
     title: second ? 'Checkout errors again — payment-svc' : 'Checkout failures — payment-svc',

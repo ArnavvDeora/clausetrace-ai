@@ -4,6 +4,7 @@ import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import {
   createOrg,
+  ensureOrg,
   createMeeting,
   getMeeting,
   setConsentMessageId,
@@ -105,5 +106,14 @@ describe('setMeetingType', () => {
     expect(await setMeetingType(pool, id, 'incident', 'ai', 0.99)).toBe(false);
     const row = await getMeeting(pool, id);
     expect([row?.type, row?.typeSource]).toEqual(['standup', 'user']);
+  });
+});
+
+describe('ensureOrg', () => {
+  it('returns the same org for the same name, so every run of a demo is one team', async () => {
+    const name = `ensure-${Date.now()}`;
+    const first = await ensureOrg(pool, name);
+    expect(await ensureOrg(pool, name)).toBe(first);
+    expect(await ensureOrg(pool, `${name}-other`)).not.toBe(first);
   });
 });
