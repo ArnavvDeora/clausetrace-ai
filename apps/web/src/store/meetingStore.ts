@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type {
+  ContradictionEvent,
   EntityExtractedEvent,
   EntityMention,
   EntityType,
@@ -71,6 +72,8 @@ export interface IncidentState {
   } | null;
   /** A non-incident meeting's summary exists; the header fetches it when this flips. */
   summaryReady: boolean;
+  /** Decisions this meeting made that conflict with, or revise, the team's earlier ones. */
+  contradictions: ContradictionEvent[];
   lastSeq: string | null;
   connection: ConnectionStatus;
 }
@@ -91,6 +94,7 @@ export function emptyState(): IncidentState {
     notes: null,
     meetingType: null,
     summaryReady: false,
+    contradictions: [],
     lastSeq: null,
     connection: 'connecting',
   };
@@ -189,6 +193,14 @@ export function applyEvent(state: IncidentState, event: ServerEvent): IncidentSt
 
     case 'summary:ready':
       return { ...state, summaryReady: true, lastSeq };
+
+    case 'memory:contradiction':
+      // Re-sent on every resync; the pair is what identifies it.
+      return state.contradictions.some(
+        (c) => c.decision === event.decision && c.previous.docId === event.previous.docId,
+      )
+        ? { ...state, lastSeq }
+        : { ...state, contradictions: [...state.contradictions, event], lastSeq };
   }
 }
 

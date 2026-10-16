@@ -14,6 +14,7 @@ const SERVER_EVENTS = [
   'notes:update',
   'meeting:type',
   'summary:ready',
+  'memory:contradiction',
 ] as const;
 
 /**

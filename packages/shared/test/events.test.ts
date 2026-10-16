@@ -336,3 +336,24 @@ describe('summary ready event', () => {
     ).toBe(true);
   });
 });
+
+describe('contradiction event', () => {
+  const event = {
+    type: 'memory:contradiction',
+    meetingId: '3f8a1c2e-0000-4000-8000-000000000501',
+    seq: '1-0',
+    decision: 'Store sessions in Postgres',
+    segmentIds: ['s1'],
+    relation: 'contradicts',
+    reason: 'Sessions were to live in Redis.',
+    previous: { docId: 'd1', title: 'Sessions live in Redis', date: '2026-10-03', meetingId: null },
+  };
+
+  it('accepts a contradiction with the earlier decision it conflicts with', () => {
+    expect(ServerEventSchema.safeParse(event).success).toBe(true);
+  });
+
+  it('never carries a consistent pair', () => {
+    expect(ServerEventSchema.safeParse({ ...event, relation: 'consistent' }).success).toBe(false);
+  });
+});

@@ -163,6 +163,27 @@ export const SummaryReadyEventSchema = z.object({
 });
 export type SummaryReadyEvent = z.infer<typeof SummaryReadyEventSchema>;
 
+/**
+ * A decision this meeting made that conflicts with, or revises, one the team made
+ * before. Consistent pairs are never sent: a card that says "this agrees" is noise.
+ */
+export const ContradictionEventSchema = z.object({
+  type: z.literal('memory:contradiction'),
+  meetingId: z.string().uuid(),
+  seq: z.string().min(1),
+  decision: z.string().min(1),
+  segmentIds: z.array(z.string().min(1)),
+  relation: z.enum(['contradicts', 'updates']),
+  reason: z.string().min(1),
+  previous: z.object({
+    docId: z.string().min(1),
+    title: z.string(),
+    date: z.string(),
+    meetingId: z.string().nullable(),
+  }),
+});
+export type ContradictionEvent = z.infer<typeof ContradictionEventSchema>;
+
 export const ServerEventSchema = z.discriminatedUnion('type', [
   TranscriptSegmentEventSchema,
   EntityExtractedEventSchema,
@@ -174,6 +195,7 @@ export const ServerEventSchema = z.discriminatedUnion('type', [
   NotesUpdateEventSchema,
   MeetingTypeEventSchema,
   SummaryReadyEventSchema,
+  ContradictionEventSchema,
 ]);
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 

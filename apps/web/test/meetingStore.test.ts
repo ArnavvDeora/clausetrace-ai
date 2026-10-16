@@ -405,3 +405,24 @@ describe('summary ready', () => {
     expect(state.summaryReady).toBe(true);
   });
 });
+
+describe('contradictions', () => {
+  const contradiction = (docId: string): ServerEvent => ({
+    type: 'memory:contradiction',
+    meetingId: '3f8a1c2e-0000-4000-8000-000000000010',
+    seq: '1-0',
+    decision: 'Store sessions in Postgres',
+    segmentIds: ['s1'],
+    relation: 'contradicts',
+    reason: 'r',
+    previous: { docId, title: 't', date: '2026-10-03', meetingId: null },
+  });
+
+  it('keeps one card per pair, however often it is re-sent', () => {
+    const state = [contradiction('d1'), contradiction('d1'), contradiction('d2')].reduce(
+      applyEvent,
+      emptyState(),
+    );
+    expect(state.contradictions.map((c) => c.previous.docId)).toEqual(['d1', 'd2']);
+  });
+});
