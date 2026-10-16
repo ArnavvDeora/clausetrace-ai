@@ -106,6 +106,13 @@ function consume(meetingId: string): void {
     keyterms,
     search: (req) => search({ pool, embedder }, req),
     emit: broadcast,
+    // A meeting that cannot be read is not searched unscoped: that would reach into
+    // other teams' memory. Enrichment reports the error and the transcript carries on.
+    scope: async () => {
+      const meeting = await getMeeting(pool, meetingId);
+      if (meeting === null) throw new Error(`meeting ${meetingId} not found`);
+      return { orgId: meeting.orgId, meetingType: meeting.type };
+    },
   });
 
   // Enrichment runs off the read loop (§2.4): the consumer hands segments over and

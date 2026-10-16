@@ -16,9 +16,25 @@ import {
   type LiveEntity,
   type Redaction,
 } from '@clausetrace/nlp';
-import type { Match, SearchRequest } from '../retrieval/search.js';
+import { PLAYBOOKS, type MemoryKind, type PlaybookId } from '@clausetrace/playbooks';
+import type { DocSource, Match, SearchRequest } from '../retrieval/search.js';
 import { activeEntities, upsertEntities } from '../db/entities.js';
 import type { EnrichmentPolicy } from './queue.js';
+
+const SOURCES: Record<MemoryKind, DocSource[]> = {
+  corpus: ['MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED'],
+  meeting: ['MEETING'],
+  decision: ['DECISION'],
+  // Document upload is Tier 3; until then nothing is stored under it.
+  document: [],
+};
+
+/** The playbook names what a meeting may remember; this names where that lives. */
+export function sourcesFor(kinds: readonly MemoryKind[]): DocSource[] {
+  return kinds.flatMap((k) => SOURCES[k]);
+}
+
+type MeetingScope = { orgId: string; meetingType: PlaybookId };
 
 export interface PreparedSegment {
   text: string;
@@ -32,6 +48,11 @@ export interface EnricherDeps {
   keyterms: string[];
   search: (req: SearchRequest) => Promise<Match[]>;
   emit: (event: ServerEvent) => void;
+  /**
+   * Read per enrichment, because the type can change mid-meeting. Absent, retrieval
+   * is unscoped and lifecycle suggestions always run — the behaviour before v2.
+   */
+  scope?: () => Promise<MeetingScope>;
   onError?: (err: unknown) => void;
   /** Defaults to a json line on stdout, which is what the latency report reads. */
   logStage?: (line: StageLine) => void;
@@ -59,11 +80,24 @@ export function createEnricher(deps: EnricherDeps): Enricher {
   /** The socket contract wants a monotonic per-meeting seq on every event. */
   const nextSeq = (): string => `${Date.now()}-${counter++}`;
 
-  async function runSearch(active: LiveEntity[], nowMs: number): Promise<Match[]> {
+  async function runSearch(
+    active: LiveEntity[],
+    nowMs: number,
+    scope: MeetingScope | undefined,
+  ): Promise<Match[]> {
     return deps.search({
       situationText: situationText(recent, active, nowMs),
       entities: active.map((e) => ({ type: e.type, canonicalValue: e.canonicalValue })),
       limit: 5,
+      ...(scope
+        ? {
+            scope: {
+              orgId: scope.orgId,
+              excludeMeetingId: deps.meetingId,
+              sources: sourcesFor(PLAYBOOKS[scope.meetingType].memoryKinds),
+            },
+          }
+        : {}),
     });
   }
 
@@ -81,12 +115,17 @@ export function createEnricher(deps: EnricherDeps): Enricher {
       if (final.length === 0) return;
 
       try {
+        const scope = await deps.scope?.();
+        // The lifecycle stepper is the incident playbook's; "rolling back" in a
+        // planning meeting is a plan, not a state change.
+        const suggests = scope === undefined || scope.meetingType === 'incident';
+
         for (const segment of final) {
           recent.push({ text: segment.text, tsMs: Date.parse(segment.ts) });
 
           // Advisory only (§5.3, Appendix A). The commander sets the state; this says
           // what the room sounded like, with the phrase it heard, and nothing more.
-          const suggestion = suggestStateFromTranscript(segment.text);
+          const suggestion = suggests ? suggestStateFromTranscript(segment.text) : null;
           if (suggestion) {
             deps.emit({
               type: 'state:suggested',
@@ -140,7 +179,7 @@ export function createEnricher(deps: EnricherDeps): Enricher {
         const active = await activeEntities(deps.pool, deps.meetingId);
         const matches = await timeStage(
           { stage: 'retrieval', meetingId: deps.meetingId, log: deps.logStage },
-          () => runSearch(active, nowMs),
+          () => runSearch(active, nowMs, scope),
         );
         lastQueryAt = nowMs;
 
@@ -153,9 +192,10 @@ export function createEnricher(deps: EnricherDeps): Enricher {
             docId: m.docId,
             title: m.title,
             similarity: m.score,
-            rootCause: '',
+            rootCause: m.rootCause,
             resolution: m.resolution,
-            date: '',
+            // A day is the precision a person remembers a past meeting by.
+            date: m.createdAt.slice(0, 10),
             signals: Object.entries(m.signals)
               .filter(([, v]) => v !== null)
               .map(([k]) => k),

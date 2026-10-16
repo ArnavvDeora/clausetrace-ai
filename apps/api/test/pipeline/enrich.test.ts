@@ -7,12 +7,15 @@ import { runMigrations } from '../../src/db/migrate.js';
 import { createOrg, createMeeting } from '../../src/db/meetings.js';
 import { insertSegment } from '../../src/db/segments.js';
 import { createEnricher } from '../../src/pipeline/enrich.js';
+import type { SearchRequest } from '../../src/retrieval/search.js';
+import type { PlaybookId } from '@clausetrace/playbooks';
 
 let pool: Pool;
 let orgId: string;
 let meetingId: string;
 let emitted: ServerEvent[];
 let stages: StageLine[];
+let requests: SearchRequest[];
 
 const TEXT = 'payment-svc is throwing ERR_5011';
 
@@ -40,24 +43,33 @@ async function persistSegment(externalId = 'seg-1', seq = '1-0'): Promise<void> 
   });
 }
 
-function enricher(matches: Array<{ docId: string; source?: 'MEETING' | 'MINED_PUBLIC' }> = []) {
+function enricher(
+  matches: Array<{ docId: string; source?: 'MEETING' | 'MINED_PUBLIC' }> = [],
+  scope?: () => Promise<{ orgId: string; meetingType: PlaybookId }>,
+) {
   return createEnricher({
     pool,
     meetingId,
     extractor: new RegexEntityExtractor(),
     keyterms: ['payment-svc'],
-    search: async () =>
-      matches.map((m) => ({
+    search: async (req) => {
+      requests.push(req);
+      return matches.map((m) => ({
         docId: m.docId,
         title: 'Pool exhaustion',
         resolution: 'raised the ceiling',
+        rootCause: 'pool too small',
         source: m.source ?? ('MINED_PUBLIC' as const),
         sourceUrl: null,
+        meetingId: null,
+        createdAt: '2026-10-03T09:00:00.000Z',
         score: 0.5,
         signals: { entity: 0.5, lexical: null, semantic: null },
-      })),
+      }));
+    },
     emit: (event) => emitted.push(event),
     logStage: (line) => stages.push(line),
+    ...(scope ? { scope } : {}),
   });
 }
 
@@ -73,6 +85,7 @@ beforeEach(async () => {
   meetingId = await createMeeting(pool, { orgId, title: 'Enrich', severity: 'SEV-1' });
   emitted = [];
   stages = [];
+  requests = [];
 });
 
 describe('prepare', () => {
@@ -251,5 +264,55 @@ describe('enrich', () => {
 
     expect(emitted.some((x) => x.type === 'entity:extracted')).toBe(true);
     expect(emitted.some((x) => x.type === 'match:historical')).toBe(false);
+  });
+});
+
+describe('memory scope', () => {
+  it('carries the root cause and the date of each match', async () => {
+    await persistSegment();
+    await enricher([{ docId: 'd-1' }]).enrich([segment()]);
+    const match = emitted.find((e) => e.type === 'match:historical');
+    expect(match?.type === 'match:historical' && match.matches[0]).toMatchObject({
+      rootCause: 'pool too small',
+      date: '2026-10-03',
+    });
+  });
+
+  it('searches only the team’s memory the playbook allows, never the meeting itself', async () => {
+    await persistSegment();
+    await enricher([], async () => ({ orgId, meetingType: 'planning' })).enrich([segment()]);
+    expect(requests[0]!.scope).toEqual({
+      orgId,
+      excludeMeetingId: meetingId,
+      sources: ['MEETING', 'DECISION'],
+    });
+  });
+
+  it('lets incidents draw on the public corpus as well', async () => {
+    await persistSegment();
+    await enricher([], async () => ({ orgId, meetingType: 'incident' })).enrich([segment()]);
+    expect(requests[0]!.scope!.sources).toEqual([
+      'MINED_PUBLIC',
+      'SYNTHETIC',
+      'AUTHORED',
+      'MEETING',
+      'DECISION',
+    ]);
+  });
+
+  it('suggests lifecycle states only in incidents', async () => {
+    await persistSegment();
+    await enricher([], async () => ({ orgId, meetingType: 'planning' })).enrich([
+      segment({ text: 'okay we are rolling back now' }),
+    ]);
+    expect(emitted.some((e) => e.type === 'state:suggested')).toBe(false);
+  });
+
+  it('still suggests them in an incident', async () => {
+    await persistSegment();
+    await enricher([], async () => ({ orgId, meetingType: 'incident' })).enrich([
+      segment({ text: 'okay we are rolling back now' }),
+    ]);
+    expect(emitted.some((e) => e.type === 'state:suggested')).toBe(true);
   });
 });
