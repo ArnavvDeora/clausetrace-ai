@@ -1,0 +1,39 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { Contradictions } from '../src/panels/Contradictions.js';
+import { useMeetingStore, emptyState } from '../src/store/meetingStore.js';
+
+const event = (relation: 'contradicts' | 'updates') => ({
+  type: 'memory:contradiction' as const,
+  meetingId: '3f8a1c2e-0000-4000-8000-000000000501',
+  seq: '1-0',
+  decision: 'Store sessions in Postgres',
+  segmentIds: ['s1'],
+  relation,
+  reason: 'Sessions were to live in Redis.',
+  previous: { docId: 'd1', title: 'Sessions live in Redis', date: '2026-10-03', meetingId: 'm-old' },
+});
+
+beforeEach(() => useMeetingStore.setState(emptyState()));
+
+describe('Contradictions', () => {
+  it('warns that a decision contradicts an earlier one, saying which and why', () => {
+    useMeetingStore.setState({ contradictions: [event('contradicts')] });
+    render(<Contradictions />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Contradicts a decision from 2026-10-03');
+    expect(screen.getByText('Store sessions in Postgres')).toBeInTheDocument();
+    expect(screen.getByText('Sessions live in Redis')).toBeInTheDocument();
+    expect(screen.getByText('Sessions were to live in Redis.')).toBeInTheDocument();
+  });
+
+  it('calls a revision an update, not a contradiction', () => {
+    useMeetingStore.setState({ contradictions: [event('updates')] });
+    render(<Contradictions />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Updates a decision from 2026-10-03');
+  });
+
+  it('renders nothing when there is nothing to flag', () => {
+    const { container } = render(<Contradictions />);
+    expect(container).toBeEmptyDOMElement();
+  });
+});

@@ -7,6 +7,7 @@ import { MatchesPanel } from './panels/MatchesPanel.js';
 import { EntitiesPanel } from './panels/EntitiesPanel.js';
 import { NotesPanel } from './panels/NotesPanel.js';
 import { OpenItems } from './panels/OpenItems.js';
+import { Contradictions } from './panels/Contradictions.js';
 import { useMeetingStore } from './store/meetingStore.js';
 import { askMemory, fetchOpenItems, markItemDone, type OpenActionItem } from './api.js';
 
@@ -71,6 +72,7 @@ export function App(): JSX.Element {
       */}
       <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto px-5 pb-4 pt-3 xl:grid-cols-[1.25fr_1fr_1fr] xl:overflow-hidden">
         <div className="flex min-h-[24rem] flex-col gap-3 xl:min-h-0">
+          <Contradictions />
           {orgId !== undefined && (
             <>
               <AskBox
