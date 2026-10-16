@@ -8,6 +8,7 @@ import {
   getMeeting,
   setConsentMessageId,
   closeMeeting,
+  setMeetingType,
 } from '../../src/db/meetings.js';
 
 let pool: Pool;
@@ -93,5 +94,16 @@ describe('closeMeeting', () => {
 
   it('returns null for an unknown meeting', async () => {
     expect(await closeMeeting(pool, '3f8a1c2e-0000-4000-8000-0000000000cc')).toBeNull();
+  });
+});
+
+describe('setMeetingType', () => {
+  it('lets the classifier set the type until a person has', async () => {
+    const id = await createMeeting(pool, { orgId, title: 't', severity: 'SEV-3' });
+    expect(await setMeetingType(pool, id, 'planning', 'ai', 0.8)).toBe(true);
+    expect(await setMeetingType(pool, id, 'standup', 'user', null)).toBe(true);
+    expect(await setMeetingType(pool, id, 'incident', 'ai', 0.99)).toBe(false);
+    const row = await getMeeting(pool, id);
+    expect([row?.type, row?.typeSource]).toEqual(['standup', 'user']);
   });
 });

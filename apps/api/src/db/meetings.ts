@@ -102,3 +102,21 @@ export async function closeMeeting(
   const r = rows[0];
   return r ? { mttrSeconds: r.mttr_seconds } : null;
 }
+
+/** A person's choice is final: the classifier may only revise its own guesses. */
+export async function setMeetingType(
+  pool: Pool,
+  id: string,
+  type: PlaybookId,
+  source: 'ai' | 'user',
+  confidence: number | null,
+): Promise<boolean> {
+  const { rowCount } = await pool.query(
+    source === 'user'
+      ? `update meetings set type = $2, type_source = 'user', type_confidence = null where id = $1`
+      : `update meetings set type = $2, type_source = 'ai', type_confidence = $3
+          where id = $1 and type_source = 'ai'`,
+    source === 'user' ? [id, type] : [id, type, confidence],
+  );
+  return (rowCount ?? 0) > 0;
+}
