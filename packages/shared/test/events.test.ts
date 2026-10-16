@@ -301,3 +301,38 @@ describe('notes and meeting type events', () => {
     expect(ServerEventSchema.safeParse({ ...event, meetingType: 'retro' }).success).toBe(false);
   });
 });
+
+describe('summary ready event', () => {
+  it('accepts a summary:ready event', () => {
+    expect(
+      ServerEventSchema.safeParse({
+        type: 'summary:ready',
+        meetingId: '3f8a1c2e-0000-4000-8000-000000000402',
+        seq: '1-0',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('accepts a decision as a historical match source', () => {
+    expect(
+      ServerEventSchema.safeParse({
+        type: 'match:historical',
+        meetingId: '3f8a1c2e-0000-4000-8000-000000000402',
+        seq: '1-0',
+        queryId: 'q',
+        matches: [
+          {
+            docId: 'd',
+            title: 'Use Postgres',
+            similarity: 0.1,
+            rootCause: '',
+            resolution: 'Use Postgres',
+            date: '2026-10-03',
+            signals: ['semantic'],
+            source: 'DECISION',
+          },
+        ],
+      }).success,
+    ).toBe(true);
+  });
+});

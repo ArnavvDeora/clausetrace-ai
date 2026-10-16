@@ -206,12 +206,16 @@ const httpServer = createHttpServer(
         )
         .catch((err: unknown) =>
           console.error(JSON.stringify({ msg: 'outcomes failed', meetingId }), err),
+        )
+        // Durable: the post-mortem or summary survives an api restart mid-generation,
+        // and it is queued only once the final notes it reads are stored. `finally`, so
+        // a failed outcomes write never leaves a closed meeting undocumented.
+        .finally(
+          () =>
+            void publishClosure(controlRedis, { meetingId }).catch((err: unknown) =>
+              console.error(JSON.stringify({ msg: 'closure enqueue failed', meetingId }), err),
+            ),
         );
-      // Durable: the post-mortem survives an api restart mid-generation, which is
-      // what makes "every closed meeting is documented" a property rather than a hope.
-      void publishClosure(controlRedis, { meetingId }).catch((err: unknown) =>
-        console.error(JSON.stringify({ msg: 'closure enqueue failed', meetingId }), err),
-      );
     },
     onMeetingTypeChanged: (meetingId, type) =>
       broadcast({
@@ -274,6 +278,7 @@ startClosureConsumer({
   pool,
   embedder,
   generator: postmortemGenerator,
+  llm,
   search: (req) => search({ pool, embedder }, req),
   emit: broadcast,
 });

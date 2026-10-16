@@ -392,3 +392,14 @@ describe('notes and meeting type', () => {
     });
   });
 });
+
+describe('summary ready', () => {
+  it('marks the summary as ready', () => {
+    const state = applyEvent(emptyState(), {
+      type: 'summary:ready',
+      meetingId: '3f8a1c2e-0000-4000-8000-000000000010',
+      seq: '1-0',
+    });
+    expect(state.summaryReady).toBe(true);
+  });
+});

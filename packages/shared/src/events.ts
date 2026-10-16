@@ -66,7 +66,7 @@ export const HistoricalMatchSchema = z.object({
   date: z.string(),
   /** Why this matched, e.g. `entity:ERR_5011`, `lexical`, `semantic`. */
   signals: z.array(z.string()),
-  source: z.enum(['MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED', 'MEETING']),
+  source: z.enum(['MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED', 'MEETING', 'DECISION']),
 });
 export type HistoricalMatch = z.infer<typeof HistoricalMatchSchema>;
 
@@ -155,6 +155,14 @@ export const MeetingTypeEventSchema = z.object({
 });
 export type MeetingTypeEvent = z.infer<typeof MeetingTypeEventSchema>;
 
+/** A non-incident meeting's summary is stored and its memory written. */
+export const SummaryReadyEventSchema = z.object({
+  type: z.literal('summary:ready'),
+  meetingId: z.string().uuid(),
+  seq: z.string().min(1),
+});
+export type SummaryReadyEvent = z.infer<typeof SummaryReadyEventSchema>;
+
 export const ServerEventSchema = z.discriminatedUnion('type', [
   TranscriptSegmentEventSchema,
   EntityExtractedEventSchema,
@@ -165,6 +173,7 @@ export const ServerEventSchema = z.discriminatedUnion('type', [
   PostmortemReadyEventSchema,
   NotesUpdateEventSchema,
   MeetingTypeEventSchema,
+  SummaryReadyEventSchema,
 ]);
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 

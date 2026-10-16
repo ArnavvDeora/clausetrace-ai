@@ -12,6 +12,7 @@ import {
   setMeetingType,
 } from './db/meetings.js';
 import { readPostmortem } from './db/postmortems.js';
+import { readSummary } from './db/memory.js';
 import {
   createStudySession,
   recordStudyEvent,
@@ -235,6 +236,27 @@ export function createServer(deps: ServerDeps = {}): Express {
 
     // The single most valuable artefact the system produces, which until now the
     // person who produced it could not read.
+    // What every meeting that is not an incident leaves behind.
+    app.get('/api/meetings/:id/summary', (req, res) => {
+      if (!UUID.test(req.params.id)) {
+        res.status(400).json({ error: 'invalid_id' });
+        return;
+      }
+      const id = req.params.id;
+      void (async () => {
+        if (!visible(req, await getMeeting(pool, id))) {
+          res.status(404).json({ error: 'not_found' });
+          return;
+        }
+        const summary = await readSummary(pool, id);
+        if (summary === null) {
+          res.status(404).json({ error: 'not_found' });
+          return;
+        }
+        res.json(summary);
+      })().catch(() => res.status(500).json({ error: 'read_failed' }));
+    });
+
     app.get('/api/meetings/:id/postmortem', (req, res) => {
       if (!UUID.test(req.params.id)) {
         res.status(400).json({ error: 'invalid_id' });

@@ -13,6 +13,7 @@ const SERVER_EVENTS = [
   'postmortem:ready',
   'notes:update',
   'meeting:type',
+  'summary:ready',
 ] as const;
 
 /**

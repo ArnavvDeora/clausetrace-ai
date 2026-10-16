@@ -3,7 +3,8 @@ import request from 'supertest';
 import type { Pool } from 'pg';
 import { createPool } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
-import { createOrg } from '../src/db/meetings.js';
+import { createOrg, createMeeting } from '../src/db/meetings.js';
+import { writeSummary } from '../src/db/memory.js';
 import { createServer } from '../src/server.js';
 
 let pool: Pool;
@@ -79,5 +80,31 @@ describe('PATCH /api/meetings/:id/type', () => {
       .set('origin', 'https://dash.example')
       .set('access-control-request-method', 'PATCH');
     expect(res.headers['access-control-allow-methods']).toContain('PATCH');
+  });
+});
+
+describe('GET /api/meetings/:id/summary', () => {
+  it('is 404 before the meeting has a summary', async () => {
+    const id = await createMeeting(pool, { orgId, title: 'x', severity: 'SEV-3', type: 'planning' });
+    expect((await request(createServer({ pool })).get(`/api/meetings/${id}/summary`)).status).toBe(404);
+  });
+
+  it('returns the summary once it is written', async () => {
+    const id = await createMeeting(pool, { orgId, title: 'Auth planning', severity: 'SEV-3', type: 'planning' });
+    await writeSummary(pool, {
+      meetingId: id,
+      orgId,
+      title: 'Auth planning',
+      playbook: 'planning',
+      summary: 'The team chose Postgres for auth.',
+      notes: {},
+      generatedBy: 'llm',
+      chunks: [],
+      entities: [],
+    });
+    const res = await request(createServer({ pool })).get(`/api/meetings/${id}/summary`);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ playbook: 'planning', summary: 'The team chose Postgres for auth.' });
+    await pool.query('delete from knowledge_docs where meeting_id = $1', [id]);
   });
 });

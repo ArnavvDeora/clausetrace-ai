@@ -67,6 +67,8 @@ export interface IncidentState {
     confidence: number | null;
     reason: string | null;
   } | null;
+  /** A non-incident meeting's summary exists; the header fetches it when this flips. */
+  summaryReady: boolean;
   lastSeq: string | null;
   connection: ConnectionStatus;
 }
@@ -86,6 +88,7 @@ export function emptyState(): IncidentState {
     focusedEntityId: null,
     notes: null,
     meetingType: null,
+    summaryReady: false,
     lastSeq: null,
     connection: 'connecting',
   };
@@ -181,6 +184,9 @@ export function applyEvent(state: IncidentState, event: ServerEvent): IncidentSt
         },
         lastSeq,
       };
+
+    case 'summary:ready':
+      return { ...state, summaryReady: true, lastSeq };
   }
 }
 

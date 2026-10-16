@@ -9,6 +9,8 @@ import { createOrg, createMeeting, closeMeeting } from '../../src/db/meetings.js
 import { insertSegment } from '../../src/db/segments.js';
 import { runClosure } from '../../src/pipeline/closure.js';
 import { search } from '../../src/retrieval/search.js';
+import { saveNotes } from '../../src/db/notes.js';
+import { readSummary } from '../../src/db/memory.js';
 
 let pool: Pool;
 let orgId: string;
@@ -23,7 +25,7 @@ beforeAll(async () => {
   embedder = await loadEmbedder();
 }, 120000);
 afterAll(async () => {
-  await pool.query("delete from knowledge_docs where source_url like 'meeting://%'");
+  await pool.query("delete from knowledge_docs where source_url like 'meeting://%' or source_url like 'decision://%'");
   await pool.end();
 });
 beforeEach(async () => {
@@ -32,6 +34,7 @@ beforeEach(async () => {
     orgId,
     title: 'Checkout failures — payment-svc',
     severity: 'SEV-1',
+    type: 'incident',
   });
   await insertSegment(pool, {
     meetingId,
@@ -49,6 +52,7 @@ const deps = () => ({
   pool,
   embedder,
   generator: new TemplateGenerator(),
+  llm: null,
   search: async () => [],
   emit: (event: ServerEvent) => emitted.push(event),
 });
@@ -98,4 +102,69 @@ describe('runClosure', () => {
   it('does nothing for a meeting that does not exist', async () => {
     await expect(runClosure(deps(), '3f8a1c2e-0000-4000-8000-0000000000ff')).resolves.toBeUndefined();
   }, 30000);
+});
+
+describe('runClosure — meetings that are not incidents', () => {
+  let planningId: string;
+
+  beforeEach(async () => {
+    planningId = await createMeeting(pool, {
+      orgId,
+      title: 'Auth planning',
+      severity: 'SEV-3',
+      type: 'planning',
+    });
+    await insertSegment(pool, {
+      meetingId: planningId,
+      externalId: 'p-1',
+      speaker: 'Priya',
+      text: 'we will use postgres for auth',
+      isFinal: true,
+      ts: new Date().toISOString(),
+      seq: '1-0',
+    });
+    await saveNotes(pool, planningId, 1, {
+      decisions: [{ text: 'Use Postgres for auth', segmentIds: ['p-1'] }],
+      action_items: [],
+      open_questions: [],
+      discussion: [],
+    });
+    await closeMeeting(pool, planningId);
+  });
+
+  it('writes a summary instead of a post-mortem, and says so', async () => {
+    await runClosure(deps(), planningId);
+    expect(await readSummary(pool, planningId)).toMatchObject({
+      playbook: 'planning',
+      generatedBy: 'template_fallback',
+    });
+    const pm = await pool.query('select 1 from postmortems where meeting_id = $1', [planningId]);
+    expect(pm.rowCount).toBe(0);
+    expect(emitted.some((e) => e.type === 'summary:ready' && e.meetingId === planningId)).toBe(
+      true,
+    );
+  }, 60000);
+
+  it('writes each decision as its own memory', async () => {
+    await runClosure(deps(), planningId);
+    const { rows } = await pool.query(
+      `select title from knowledge_docs where meeting_id = $1 and source = 'DECISION'`,
+      [planningId],
+    );
+    expect(rows.map((r) => r.title)).toEqual(['Use Postgres for auth']);
+  }, 60000);
+});
+
+describe('runClosure — decisions in an incident', () => {
+  it('writes an incident’s decisions to memory too', async () => {
+    await saveNotes(pool, meetingId, 1, {
+      decisions: [{ text: 'Roll back payment-svc', segmentIds: ['c-1'] }],
+    });
+    await runClosure(deps(), meetingId);
+    const { rows } = await pool.query(
+      `select title from knowledge_docs where meeting_id = $1 and source = 'DECISION'`,
+      [meetingId],
+    );
+    expect(rows.map((r) => r.title)).toEqual(['Roll back payment-svc']);
+  }, 60000);
 });
