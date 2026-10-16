@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import type {
+  ContradictionEvent,
   EntityExtractedEvent,
   IncidentStateEvent,
   MatchHistoricalEvent,
@@ -33,10 +34,19 @@ export async function meetingSnapshot(
   pool: Pool,
   meetingId: string,
   lastMatches: MatchHistoricalEvent | null,
+  /** Held by the process, like lastMatches: what a reconnecting room must not lose. */
+  contradictions: ContradictionEvent[] = [],
 ): Promise<MeetingSnapshot> {
   const state = await currentState(pool, meetingId);
   if (state === null) {
-    return { state: null, entities: [], matches: null, notes: null, meetingType: null };
+    return {
+      state: null,
+      entities: [],
+      matches: null,
+      notes: null,
+      meetingType: null,
+      contradictions: [],
+    };
   }
 
   const stateEvent: IncidentStateEvent = {
@@ -92,5 +102,5 @@ export async function meetingSnapshot(
           reason: null,
         };
 
-  return { state: stateEvent, entities, matches: lastMatches, notes, meetingType };
+  return { state: stateEvent, entities, matches: lastMatches, notes, meetingType, contradictions };
 }

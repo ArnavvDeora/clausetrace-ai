@@ -120,6 +120,7 @@ describe('meetingSnapshot', () => {
       matches: null,
       notes: null,
       meetingType: null,
+      contradictions: [],
     });
   });
 });

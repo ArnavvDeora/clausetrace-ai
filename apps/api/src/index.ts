@@ -4,7 +4,12 @@ import { createServer } from './server.js';
 import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
 import { attachGateway, type Gateway } from './socket/gateway.js';
-import { statusForLevel, type MatchHistoricalEvent, type ServerEvent } from '@clausetrace/shared';
+import {
+  statusForLevel,
+  type ContradictionEvent,
+  type MatchHistoricalEvent,
+  type ServerEvent,
+} from '@clausetrace/shared';
 import { verifyJwt } from './auth/jwt.js';
 import { getMeeting, setMeetingType } from './db/meetings.js';
 import { readNotes, saveNotes, saveOutcomes } from './db/notes.js';
@@ -13,6 +18,7 @@ import { chooseLlm, llmProviderNames } from './llm.js';
 import { answerQuestion } from './qa.js';
 import { createNotesEngine, type NotesEngine } from './pipeline/notes.js';
 import { createClassifier, type Classifier } from './pipeline/classify.js';
+import { createContradictionChecker, type ContradictionChecker } from './pipeline/contradict.js';
 import { loadEmbedder } from '@clausetrace/embed';
 import { chooseGenerator, loadKeyterms, LlmPostmortemGenerator } from '@clausetrace/nlp';
 import { search } from './retrieval/search.js';
@@ -67,6 +73,9 @@ const postmortemGenerator =
 // arrive while those load are chained on behind it, in order, rather than dropped.
 const notesEngines = new Map<string, Promise<NotesEngine>>();
 const classifiers = new Map<string, Classifier>();
+const checkers = new Map<string, ContradictionChecker>();
+/** Per meeting, like lastMatches: what a reconnecting client needs, not persisted. */
+const contradictions = new Map<string, ContradictionEvent[]>();
 
 // The engines own no timers; one process-wide tick drives them all.
 setInterval(() => {
@@ -87,6 +96,9 @@ const lastMatches = new Map<string, MatchHistoricalEvent>();
 
 function broadcast(event: ServerEvent): void {
   if (event.type === 'match:historical') lastMatches.set(event.meetingId, event);
+  if (event.type === 'memory:contradiction') {
+    contradictions.set(event.meetingId, [...(contradictions.get(event.meetingId) ?? []), event]);
+  }
   gateway.broadcast(event);
 }
 const controlRedis = createRedis();
@@ -148,11 +160,38 @@ function consume(meetingId: string): void {
           playbook: async () =>
             getPlaybook((await getMeeting(pool, meetingId))?.type ?? 'brainstorm'),
           save: (version, notes) => saveNotes(pool, meetingId, version, notes),
-          emit: broadcast,
+          // Every update may carry a decision the team has already made differently.
+          emit: (event) => {
+            broadcast(event);
+            void checkers.get(meetingId)?.check(event.notes);
+          },
           onError: (err) =>
             console.error(JSON.stringify({ msg: 'notes update failed', meetingId }), err),
         }),
       ),
+    );
+    checkers.set(
+      meetingId,
+      createContradictionChecker({
+        meetingId,
+        llm,
+        similarDecisions: async (text) => {
+          const meeting = await getMeeting(pool, meetingId);
+          if (meeting === null) return [];
+          return search(
+            { pool, embedder },
+            {
+              situationText: text,
+              entities: [],
+              limit: 3,
+              scope: { orgId: meeting.orgId, excludeMeetingId: meetingId, sources: ['DECISION'] },
+            },
+          );
+        },
+        emit: broadcast,
+        onError: (err) =>
+          console.error(JSON.stringify({ msg: 'contradiction check failed', meetingId }), err),
+      }),
     );
     classifiers.set(
       meetingId,
@@ -210,6 +249,7 @@ const httpServer = createHttpServer(
       const engine = notesEngines.get(meetingId);
       notesEngines.delete(meetingId);
       classifiers.delete(meetingId);
+      checkers.delete(meetingId);
       void (engine === undefined ? Promise.resolve() : engine.then((e) => e.flush()))
         .then(() => saveOutcomes(pool, meetingId))
         .then((saved) =>
@@ -279,7 +319,12 @@ gateway = attachGateway(httpServer, {
     });
   },
   snapshot: (meetingId) =>
-    meetingSnapshot(pool, meetingId, lastMatches.get(meetingId) ?? null),
+    meetingSnapshot(
+      pool,
+      meetingId,
+      lastMatches.get(meetingId) ?? null,
+      contradictions.get(meetingId) ?? [],
+    ),
 });
 
 startClosureConsumer({

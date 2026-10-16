@@ -4,6 +4,7 @@ import type { Pool } from 'pg';
 import {
   ResyncRequestSchema,
   SetStateRequestSchema,
+  type ContradictionEvent,
   type EntityExtractedEvent,
   type IncidentStateEvent,
   type MatchHistoricalEvent,
@@ -30,6 +31,7 @@ export interface MeetingSnapshot {
   matches: MatchHistoricalEvent | null;
   notes: NotesUpdateEvent | null;
   meetingType: MeetingTypeEvent | null;
+  contradictions: ContradictionEvent[];
 }
 
 export interface GatewayDeps {
@@ -157,6 +159,7 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
         if (snapshot?.notes) socket.emit('notes:update', snapshot.notes);
         for (const entity of snapshot?.entities ?? []) socket.emit('entity:extracted', entity);
         if (snapshot?.matches) socket.emit('match:historical', snapshot.matches);
+        for (const c of snapshot?.contradictions ?? []) socket.emit('memory:contradiction', c);
 
         const rows = await readSegmentsAfter(deps.pool, meetingId, lastSeq, REPLAY_LIMIT);
         for (const row of rows) {

@@ -26,6 +26,7 @@ let snapshotFor: (meetingId: string) => Promise<MeetingSnapshot> = async () => (
   matches: null,
   notes: null,
   meetingType: null,
+  contradictions: [],
 });
 const httpServer = createHttpServer();
 
@@ -300,6 +301,18 @@ describe('resync restores the room', () => {
         confidence: null,
         reason: null,
       },
+      contradictions: [
+        {
+          type: 'memory:contradiction' as const,
+          meetingId,
+          seq: '0-5',
+          decision: 'Roll forward instead',
+          segmentIds: ['r1'],
+          relation: 'contradicts' as const,
+          reason: 'The team agreed to roll back.',
+          previous: { docId: 'd1', title: 'Roll back', date: '2026-10-03', meetingId: null },
+        },
+      ],
     });
 
     const sock = connect();
@@ -312,6 +325,7 @@ describe('resync restores the room', () => {
       'notes:update',
       'entity:extracted',
       'match:historical',
+      'memory:contradiction',
       'transcript:segment',
     ]) {
       sock.on(channel, () => order.push(channel));
@@ -320,12 +334,13 @@ describe('resync restores the room', () => {
     sock.emit('meeting:resync', { meetingId, lastSeq: null });
     await once(sock, 'meeting:replay:done');
 
-    expect(order.slice(0, 5)).toEqual([
+    expect(order.slice(0, 6)).toEqual([
       'meeting:state',
       'meeting:type',
       'notes:update',
       'entity:extracted',
       'match:historical',
+      'memory:contradiction',
     ]);
     expect(order).toContain('transcript:segment');
     sock.close();
@@ -338,6 +353,7 @@ describe('resync restores the room', () => {
       matches: null,
       notes: null,
       meetingType: null,
+      contradictions: [],
     });
 
     const sock = connect();
