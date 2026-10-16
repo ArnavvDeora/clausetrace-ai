@@ -48,6 +48,7 @@ function systemPrompt(playbook: Playbook): string {
     'Return the complete updated notes as JSON: {"sections": {"<key>": [{"text", "segmentIds", "owner"}]}}.',
     `Use only these section keys:\n${sections}`,
     'Keep every bullet from the current notes that is still true; add what the new lines establish; merge duplicates.',
+    'Remove an open question once the lines answer it: an answered question is a decision or a discussion point, not open.',
     'Every bullet cites the ids of the lines it comes from in segmentIds. Never write anything the lines do not say.',
     'owner is the person who will do an action item, or null. Write bullets as short plain sentences.',
   ].join('\n');
