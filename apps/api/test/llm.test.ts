@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { chooseLlm, llmProviderNames } from '../src/llm.js';
+import { chooseLlm, llmProviderNames, reasoningFor } from '../src/llm.js';
 
 describe('chooseLlm', () => {
   it('is null when nothing is configured: the meeting runs without notes', () => {
@@ -38,5 +38,18 @@ describe('local-only mode', () => {
 
   it('defaults the local server to loopback in local-only mode', () => {
     expect(llmProviderNames({ LLM_PROVIDER: 'ollama', GROQ_API_KEY: 'g' })).toEqual(['ollama']);
+  });
+});
+
+describe('reasoning models', () => {
+  it('gives gpt-oss and o-series headroom to think before the JSON', () => {
+    expect(reasoningFor('openai/gpt-oss-120b')).toEqual({ effort: 'low', headroomTokens: 1500 });
+    expect(reasoningFor('gpt-oss:20b')).not.toBeUndefined();
+    expect(reasoningFor('o4-mini')).not.toBeUndefined();
+  });
+
+  it('leaves an ordinary model alone', () => {
+    expect(reasoningFor('llama3.1:8b')).toBeUndefined();
+    expect(reasoningFor('meta-llama/llama-3.3-70b-instruct:free')).toBeUndefined();
   });
 });

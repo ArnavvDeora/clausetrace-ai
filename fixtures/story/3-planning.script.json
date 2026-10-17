@@ -1,5 +1,5 @@
 [
-  { "atMs": 800,   "externalId": "q01", "speaker": "Mei",   "text": "okay, login rework. I want to simplify what the login service depends on", "isFinal": true },
+  { "atMs": 800,   "externalId": "q01", "speaker": "Mei",   "text": "okay, planning the login rework for next sprint. first item: what the login service depends on", "isFinal": true },
   { "atMs": 4400,  "externalId": "q02", "speaker": "Mei",   "text": "right now it talks to postgres and redis, that's two things to keep healthy", "isFinal": true },
   { "atMs": 8000,  "externalId": "q03", "speaker": "Dev",   "text": "what are you thinking", "isFinal": true },
   { "atMs": 11200, "externalId": "q04", "speaker": "Mei",   "text": "let's keep sessions in postgres instead, one less dependency for login", "isFinal": true },

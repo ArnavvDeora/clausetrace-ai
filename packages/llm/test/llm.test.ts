@@ -57,6 +57,38 @@ describe('OpenAiCompatibleProvider', () => {
     expect(auth).toBe('Bearer k');
   });
 
+  it('gives a reasoning model headroom on top of the answer budget, at low effort', async () => {
+    let body: Record<string, unknown> = {};
+    const fetchImpl = (async (_url: string | URL, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body));
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{}' } }] }));
+    }) as typeof fetch;
+    const p = new OpenAiCompatibleProvider({
+      name: 'groq',
+      baseUrl: 'http://x/v1',
+      model: 'openai/gpt-oss-120b',
+      reasoning: { effort: 'low', headroomTokens: 1500 },
+      fetchImpl,
+    });
+
+    await p.complete({ ...req, json: true, maxTokens: 400 }, AbortSignal.timeout(1000));
+
+    expect(body).toMatchObject({ max_tokens: 1900, reasoning_effort: 'low' });
+  });
+
+  it('names the provider error code in the message, so a log says why', async () => {
+    const fetchImpl = (async () =>
+      new Response(
+        JSON.stringify({ error: { code: 'json_validate_failed', message: 'Failed to generate JSON' } }),
+        { status: 400 },
+      )) as typeof fetch;
+    const p = new OpenAiCompatibleProvider({ name: 'groq', baseUrl: 'http://x/v1', model: 'm', fetchImpl });
+
+    await expect(p.complete(req, AbortSignal.timeout(1000))).rejects.toThrow(
+      'groq 400 json_validate_failed',
+    );
+  });
+
   it('turns an error status into a ProviderError carrying retry-after', async () => {
     const fetchImpl = (async () =>
       new Response('slow down', { status: 429, headers: { 'retry-after': '1' } })) as typeof fetch;
