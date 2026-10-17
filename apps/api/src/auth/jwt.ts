@@ -5,6 +5,11 @@ export interface Claims {
   org: string;
   sub?: string;
   exp?: number;
+  /**
+   * `service` is the bot: it opens meetings and mints links. `viewer` is a person who
+   * opened a link. Absent means service, so tokens minted before roles keep working.
+   */
+  role?: 'service' | 'viewer';
 }
 
 export type VerifyResult =

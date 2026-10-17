@@ -23,7 +23,7 @@ import {
   STUDY_EVENT_KINDS,
   STUDY_CONDITIONS,
 } from './db/study.js';
-import { verifyJwt } from './auth/jwt.js';
+import { signJwt, verifyJwt } from './auth/jwt.js';
 
 /** Postgres raises 22P02 on a malformed uuid, which would surface as a 500 and read
  *  as an outage rather than as the bad request it is. */
@@ -65,6 +65,10 @@ const SearchSchema = z.object({
   limit: z.number().int().min(1).max(50).optional(),
 });
 
+const LINK_TTL_SECONDS = 30 * 24 * 60 * 60;
+/** Matches no org: with auth off, a corpus-only search has no team to include. */
+const NIL_UUID = '00000000-0000-0000-0000-000000000000';
+
 export interface ServerDeps {
   pool?: Pool;
   /**
@@ -104,7 +108,7 @@ export function createServer(deps: ServerDeps = {}): Express {
     res.setHeader('vary', 'origin');
     if (req.method === 'OPTIONS') {
       res.setHeader('access-control-allow-methods', 'GET,POST,PATCH,OPTIONS');
-      res.setHeader('access-control-allow-headers', 'content-type');
+      res.setHeader('access-control-allow-headers', 'content-type, authorization');
       res.setHeader('access-control-max-age', '86400');
       res.status(204).end();
       return;
@@ -120,7 +124,7 @@ export function createServer(deps: ServerDeps = {}): Express {
 
   const authSecret = deps.authSecret ?? process.env.AUTH_JWT_SECRET;
 
-  app.use((req: Request & { orgId?: string }, res: Response, next: NextFunction) => {
+  app.use((req: Request & { orgId?: string; role?: string }, res: Response, next: NextFunction) => {
     if (authSecret === undefined || authSecret === '') {
       next();
       return;
@@ -139,8 +143,20 @@ export function createServer(deps: ServerDeps = {}): Express {
     }
 
     req.orgId = result.claims.org;
+    req.role = result.claims.role ?? 'service';
     next();
   });
+
+  /**
+   * Opening meetings and minting links are the bot's. A person holding a link can do
+   * everything in the room except hand out more links, so a leaked one still expires.
+   */
+  const serviceOnly = (req: Request, res: Response): boolean => {
+    const role = (req as { role?: string }).role;
+    if (role === undefined || role === 'service') return true;
+    res.status(403).json({ error: 'forbidden' });
+    return false;
+  };
 
   /** Null in development, where every org is visible and nothing is scoped. */
   const orgOf = (req: Request): string | null => (req as { orgId?: string }).orgId ?? null;
@@ -155,6 +171,26 @@ export function createServer(deps: ServerDeps = {}): Express {
     return row !== null && (org === null || row.orgId === org);
   };
 
+  // The bot asks for these and posts them; whoever can read the team's channel can
+  // open the team's dashboard for thirty days.
+  app.post('/api/links', (req, res) => {
+    if (authSecret === undefined || authSecret === '') {
+      res.status(501).json({ error: 'auth_not_configured' });
+      return;
+    }
+    if (!serviceOnly(req, res)) return;
+    const org = orgOf(req);
+    if (org === null) {
+      res.status(401).json({ error: 'unauthorized' });
+      return;
+    }
+    const token = signJwt({ org, sub: 'link', role: 'viewer' }, authSecret, LINK_TTL_SECONDS);
+    res.status(201).json({
+      token,
+      expiresAt: new Date(Date.now() + LINK_TTL_SECONDS * 1000).toISOString(),
+    });
+  });
+
   app.post('/api/search', (req, res) => {
     if (!deps.search) {
       res.status(501).json({ error: 'retrieval_not_available' });
@@ -165,8 +201,13 @@ export function createServer(deps: ServerDeps = {}): Express {
       res.status(400).json({ error: 'invalid_body' });
       return;
     }
+    // The study's search page reads the public corpus. Unscoped, the arms would also
+    // reach every team's meetings and decisions.
     void deps
-      .search(parsed.data)
+      .search({
+        ...parsed.data,
+        scope: { orgId: orgOf(req) ?? NIL_UUID, sources: ['MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED'] },
+      })
       .then((matches) => res.json({ matches }))
       .catch(() => res.status(500).json({ error: 'search_failed' }));
   });
@@ -187,6 +228,7 @@ export function createServer(deps: ServerDeps = {}): Express {
     });
 
     app.post('/api/meetings', (req, res) => {
+      if (!serviceOnly(req, res)) return;
       const parsed = CreateMeetingSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: 'invalid_body' });
@@ -307,7 +349,13 @@ export function createServer(deps: ServerDeps = {}): Express {
         res.status(400).json({ error: 'invalid_body' });
         return;
       }
-      void setActionItemStatus(pool, req.params.id, parsed.data.status, parsed.data.meetingId)
+      void setActionItemStatus(
+        pool,
+        req.params.id,
+        parsed.data.status,
+        parsed.data.meetingId,
+        orgOf(req),
+      )
         .then((ok) => (ok ? res.status(204).end() : res.status(404).json({ error: 'not_found' })))
         .catch(() => res.status(500).json({ error: 'update_failed' }));
     });
@@ -396,8 +444,16 @@ export function createServer(deps: ServerDeps = {}): Express {
         res.status(501).json({ error: 'consumer_not_available' });
         return;
       }
-      deps.onConsume(req.params.id);
-      res.status(202).json({ consuming: req.params.id });
+      const onConsume = deps.onConsume;
+      const id = req.params.id;
+      void (async () => {
+        if (!UUID.test(id) || !visible(req, await getMeeting(pool, id))) {
+          res.status(404).json({ error: 'not_found' });
+          return;
+        }
+        onConsume(id);
+        res.status(202).json({ consuming: id });
+      })().catch(() => res.status(500).json({ error: 'consume_failed' }));
     });
 
     app.post('/api/meetings/:id/close', (req, res) => {
