@@ -1,5 +1,7 @@
 # Running ClauseTrace in a live Discord call
 
+To run it on a server for the whole team instead, see [deploy.md](deploy.md).
+
 ## One-time setup
 
 1. In the Discord Developer Portal, create an application, then a bot. Copy the
@@ -42,6 +44,7 @@ Run this before every demo. Each line is something a fake cannot prove.
 - [ ] `/clausetrace join` while not in voice: a private "Join a voice channel first".
 - [ ] `/clausetrace join` after an earlier meeting left action items: the reply lists
       them under "Open from earlier".
+- [ ] `/clausetrace dashboard`: a private link that opens the team's front page.
 - [ ] `/ask what did we decide about …`: a cited answer, with each source's title and date.
 - [ ] After `/clausetrace end`, the summary (or, for an incident, the post-mortem) is
       posted to the channel within about a minute.
