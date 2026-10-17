@@ -1,0 +1,22 @@
+[
+  { "atMs": 800,   "externalId": "u01", "speaker": "Priya", "text": "morning, quick standup. Dev, you start", "isFinal": true },
+  { "atMs": 4000,  "externalId": "u02", "speaker": "Dev",   "text": "yesterday I got the session store about half done, reads and writes work", "isFinal": true },
+  { "atMs": 7400,  "externalId": "u03", "speaker": "Dev",   "text": "today I'm on expiry handling", "isFinal": true },
+  { "atMs": 10600, "externalId": "u04", "speaker": "Dev",   "text": "I'm a bit blocked on the redis connection pool size, it's timing out under load", "isFinal": true },
+  { "atMs": 14200, "externalId": "u05", "speaker": "Arun",  "text": "I can pair on the pool after standup, I tuned it for the rate limiter", "isFinal": true },
+  { "atMs": 17600, "externalId": "u06", "speaker": "Dev",   "text": "that would help, thanks", "isFinal": true },
+  { "atMs": 20800, "externalId": "u07", "speaker": "Priya", "text": "Arun, you next", "isFinal": true },
+  { "atMs": 23800, "externalId": "u08", "speaker": "Arun",  "text": "the redis memory alarm is done, it pages if usage goes over eighty percent", "isFinal": true },
+  { "atMs": 27400, "externalId": "u09", "speaker": "Arun",  "text": "today I'm looking at the deploy pipeline for the auth service", "isFinal": true },
+  { "atMs": 30800, "externalId": "u10", "speaker": "Arun",  "text": "nothing blocking me", "isFinal": true },
+  { "atMs": 33800, "externalId": "u11", "speaker": "Priya", "text": "Mei", "isFinal": true },
+  { "atMs": 36400, "externalId": "u12", "speaker": "Mei",   "text": "I finished the first pass of the login page redesign", "isFinal": true },
+  { "atMs": 39800, "externalId": "u13", "speaker": "Mei",   "text": "today I'm adding the session expiry banner we talked about", "isFinal": true },
+  { "atMs": 43200, "externalId": "u14", "speaker": "Mei",   "text": "I'm blocked on copy for the banner, I need someone to sign off the wording", "isFinal": true },
+  { "atMs": 46800, "externalId": "u15", "speaker": "Priya", "text": "send it to me, I'll approve it today", "isFinal": true },
+  { "atMs": 50000, "externalId": "u16", "speaker": "Priya", "text": "and from me, I reviewed the token service pull request, it's merged", "isFinal": true },
+  { "atMs": 53600, "externalId": "u17", "speaker": "Priya", "text": "today I'm writing up the refresh token question for next week", "isFinal": true },
+  { "atMs": 57000, "externalId": "u18", "speaker": "Dev",   "text": "are we still on track for the session store by friday", "isFinal": true },
+  { "atMs": 60400, "externalId": "u19", "speaker": "Priya", "text": "if the pool issue gets sorted today, yes", "isFinal": true },
+  { "atMs": 63800, "externalId": "u20", "speaker": "Priya", "text": "okay, Arun pairs with Dev on the pool, I approve Mei's banner copy. that's it, thanks", "isFinal": true }
+]

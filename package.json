@@ -31,6 +31,7 @@
     "study:report": "node --env-file-if-exists=.env scripts/study-report.mjs",
     "latency:report": "node scripts/latency-report.mjs",
     "demo": "node --env-file-if-exists=.env scripts/demo.mjs",
+    "demo:story": "node --env-file-if-exists=.env scripts/demo.mjs --story",
     "e2e": "pnpm fixtures && pnpm --filter @clausetrace/e2e test"
   },
   "devDependencies": {

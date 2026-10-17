@@ -33,6 +33,42 @@ fix it rather than an audience.
 
 Leave Docker running overnight. `pnpm db:up` again in the morning if you rebooted.
 
+## The story (no Discord needed)
+
+```bash
+pnpm demo:story --reset
+```
+
+Three replayed meetings of one team, about five minutes in all. It is the main path
+when you cannot (or would rather not) run a live Discord call, and the fallback when
+the live call fails. Unlike `pnpm demo`, it **needs a model** (`GROQ_API_KEY`, a
+fallback, or Ollama in `.env`): notes, the meeting type, summaries, contradictions and
+answers all come from it. Without one, the transcript still plays and nothing else
+appears.
+
+Each meeting opens in your browser, plays, waits about 40 seconds for the notes to
+settle, then prints what to point at and waits for Enter before closing it. Add
+`--auto` to run straight through (useful for a dry run, not for presenting).
+
+1. **Auth service planning.** About a minute in, the type chip names it *Planning*.
+   The notes fill in: the decision (sessions in Redis, one-hour expiry), action items
+   with owners, the open question. Press a note: the transcript lines it came from
+   light up.
+2. **Wednesday standup.** At the top, *Open from earlier meetings* lists Dev's and
+   Arun's items from planning, so nobody had to remember them. The notes take a
+   standup shape: updates and blockers.
+3. **Login rework.** Mei proposes moving sessions to Postgres and the room agrees, and
+   a red **⚠ Contradicts a decision from …** card appears, naming the Redis decision.
+   Now type in *Ask*: "why did we choose Redis for sessions?". The answer gives the
+   real reasons, cited. The room then reverses itself and doubles the expiry, which
+   arrives as an amber *Updates* card.
+
+When it ends, the browser opens the front door, which lists all three meetings with
+their summaries.
+
+Rehearse with `--reset` here too: it clears both demo teams' meetings and memories,
+never the public corpus.
+
 ## The four minutes
 
 **1. Open with the problem, not the product.** "An incident starts. Five people join a
