@@ -4,8 +4,15 @@ export interface VoiceChannelRef {
 }
 
 export type BotCommand =
-  | { kind: 'join'; userId: string; voiceChannel: VoiceChannelRef | null; title: string | null }
+  | {
+      kind: 'join';
+      userId: string;
+      voiceChannel: VoiceChannelRef | null;
+      title: string | null;
+      agenda: string[];
+    }
   | { kind: 'end'; userId: string; voiceChannel: VoiceChannelRef | null }
+  | { kind: 'brief'; userId: string; voiceChannel: VoiceChannelRef | null; topic: string | null }
   | { kind: 'dashboard'; userId: string; voiceChannel: VoiceChannelRef | null }
   | { kind: 'ask'; userId: string; voiceChannel: VoiceChannelRef | null; question: string };
 
@@ -27,9 +34,23 @@ export const COMMANDS = [
         type: 1,
         name: 'join',
         description: 'Start taking notes in your current voice channel',
-        options: [{ type: 3, name: 'title', description: 'What the meeting is about', required: false }],
+        options: [
+          { type: 3, name: 'title', description: 'What the meeting is about', required: false },
+          {
+            type: 3,
+            name: 'agenda',
+            description: 'Items separated by semicolons: session store; refresh tokens',
+            required: false,
+          },
+        ],
       },
       { type: 1, name: 'end', description: 'End the meeting and write the summary' },
+      {
+        type: 1,
+        name: 'brief',
+        description: 'Where the team left off, before you start',
+        options: [{ type: 3, name: 'topic', description: 'What the meeting will be about', required: false }],
+      },
       { type: 1, name: 'dashboard', description: "Get a link to your team's dashboard" },
     ],
   },
@@ -67,9 +88,16 @@ export function toBotCommand(i: InteractionLike): BotCommand | null {
   }
   const sub = i.options.getSubcommand();
   if (sub === 'join') {
-    return { kind: 'join', userId: i.user.id, voiceChannel, title: i.options.getString('title') };
+    const agenda = (i.options.getString('agenda') ?? '')
+      .split(/[;\n]/)
+      .map((s) => s.trim())
+      .filter((s) => s !== '');
+    return { kind: 'join', userId: i.user.id, voiceChannel, title: i.options.getString('title'), agenda };
   }
   if (sub === 'end') return { kind: 'end', userId: i.user.id, voiceChannel };
+  if (sub === 'brief') {
+    return { kind: 'brief', userId: i.user.id, voiceChannel, topic: i.options.getString('topic') };
+  }
   if (sub === 'dashboard') return { kind: 'dashboard', userId: i.user.id, voiceChannel };
   return null;
 }

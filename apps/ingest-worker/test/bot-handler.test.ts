@@ -6,11 +6,16 @@ import { FakeMeetingsApi } from './fakes/meetings-api.js';
 
 const general = { id: 'v1', name: 'General' };
 const other = { id: 'v2', name: 'Design' };
-const join = (voiceChannel: typeof general | null, title: string | null = null): BotCommand => ({
+const join = (
+  voiceChannel: typeof general | null,
+  title: string | null = null,
+  agenda: string[] = [],
+): BotCommand => ({
   kind: 'join',
   userId: 'u1',
   voiceChannel,
   title,
+  agenda,
 });
 const end = (voiceChannel: typeof general | null): BotCommand => ({ kind: 'end', userId: 'u1', voiceChannel });
 
@@ -36,6 +41,40 @@ beforeEach(async () => {
 describe('the ClauseTrace bot', () => {
   it('registers its commands on start', () => {
     expect(gateway.registered).toBe(true);
+  });
+
+  it('opens a meeting with its agenda, and reads the agenda back to the room', async () => {
+    const reply = await gateway.invoke(join(general, 'Login rework', ['Session store', 'Rollout']));
+    expect(api.opened[0]).toMatchObject({ title: 'Login rework', agenda: ['Session store', 'Rollout'] });
+    expect(reply.text).toContain('Agenda:\n1. Session store\n2. Rollout');
+  });
+
+  it('briefs the room on a topic, citing where each point came from', async () => {
+    api.briefing = {
+      topic: 'login',
+      headline: 'Sessions are in Redis; refresh tokens are still open.',
+      points: [{ text: 'Redis for sessions, one hour expiry', sources: [1] }],
+      openQuestions: ['Do we need refresh tokens?'],
+      notCovered: ['Rate limits for login'],
+      suggestedAgenda: ['Rate limits for login', 'Refresh tokens'],
+      sources: [{ n: 1, kind: 'summary', title: 'Auth service planning', date: '2026-10-14', meetingId: 'm1' }],
+      generatedBy: 'llm',
+    };
+    const reply = await gateway.invoke({ kind: 'brief', userId: 'u1', voiceChannel: null, topic: 'login' });
+
+    expect(api.briefed).toEqual(['login']);
+    expect(reply.ephemeral).toBe(false);
+    expect(reply.text).toContain('Sessions are in Redis');
+    expect(reply.text).toContain('• Redis for sessions, one hour expiry [1]');
+    expect(reply.text).toContain('Do we need refresh tokens?');
+    expect(reply.text).toContain('Rate limits for login');
+    expect(reply.text).toContain('[1] Auth service planning · 2026-10-14');
+    expect(reply.text.length).toBeLessThanOrEqual(2000);
+  });
+
+  it('briefs on recent work when no topic is given', async () => {
+    await gateway.invoke({ kind: 'brief', userId: 'u1', voiceChannel: null, topic: null });
+    expect(api.briefed).toEqual(['our recent work']);
   });
 
   it('hands out the team’s dashboard link privately', async () => {

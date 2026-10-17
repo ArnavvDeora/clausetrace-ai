@@ -1,3 +1,6 @@
+import type { Brief } from '@clausetrace/shared';
+import type { ViewerToken } from './links.js';
+
 /**
  * The bot's only way to change meeting state. Opening goes through the api (not
  * straight to the control stream) so the meeting row, the consent record and the
@@ -15,7 +18,7 @@ export interface OpenItem {
 }
 
 export interface MeetingsApi {
-  open(input: { title: string; channelId: string }): Promise<string>;
+  open(input: { title: string; channelId: string; agenda?: string[] }): Promise<string>;
   /** Resolves for a meeting that is already closed: the outcome the caller wanted. */
   close(id: string): Promise<void>;
   isOpen(id: string): Promise<boolean>;
@@ -26,9 +29,9 @@ export interface MeetingsApi {
   closingText(meetingId: string): Promise<string | null>;
   /** A viewer token for dashboard links; null when the api runs without auth. */
   link(): Promise<ViewerToken | null>;
+  /** Where the team left off on a topic, before a meeting about it. */
+  brief(topic: string): Promise<Brief>;
 }
-
-import type { ViewerToken } from './links.js';
 
 export interface HttpMeetingsApiOptions {
   apiUrl: string;
@@ -45,7 +48,7 @@ export class HttpMeetingsApi implements MeetingsApi {
     this.fetch = opts.fetchImpl ?? fetch;
   }
 
-  private request(path: string, init: RequestInit = {}): Promise<Response> {
+  private request(path: string, init: RequestInit = {}, timeoutMs?: number): Promise<Response> {
     const headers: Record<string, string> = { 'content-type': 'application/json' };
     if (this.opts.token) headers.authorization = `Bearer ${this.opts.token}`;
     return this.fetch(`${this.opts.apiUrl}${path}`, {
@@ -53,11 +56,11 @@ export class HttpMeetingsApi implements MeetingsApi {
       headers,
       // A slash command has 15 minutes after deferring, but a hung api must not
       // leave the room staring at "thinking…".
-      signal: AbortSignal.timeout(this.opts.timeoutMs ?? 8_000),
+      signal: AbortSignal.timeout(timeoutMs ?? this.opts.timeoutMs ?? 8_000),
     });
   }
 
-  async open(input: { title: string; channelId: string }): Promise<string> {
+  async open(input: { title: string; channelId: string; agenda?: string[] }): Promise<string> {
     const res = await this.request('/api/meetings', {
       method: 'POST',
       body: JSON.stringify({
@@ -65,6 +68,7 @@ export class HttpMeetingsApi implements MeetingsApi {
         title: input.title,
         severity: 'SEV-3',
         channelId: input.channelId,
+        ...(input.agenda ? { agenda: input.agenda } : {}),
       }),
     });
     if (res.status !== 201) throw new Error(`api refused to open the meeting: ${res.status}`);
@@ -95,6 +99,17 @@ export class HttpMeetingsApi implements MeetingsApi {
     const res = await this.request(`/api/action-items?orgId=${this.opts.orgId}`);
     if (!res.ok) return [];
     return (await res.json()) as OpenItem[];
+  }
+
+  async brief(topic: string): Promise<Brief> {
+    // A brief is one model call over the team's memory: slower than a lookup.
+    const res = await this.request(
+      '/api/brief',
+      { method: 'POST', body: JSON.stringify({ orgId: this.opts.orgId, topic }) },
+      20_000,
+    );
+    if (!res.ok) throw new Error(`api refused the brief: ${res.status}`);
+    return (await res.json()) as Brief;
   }
 
   async link(): Promise<ViewerToken | null> {

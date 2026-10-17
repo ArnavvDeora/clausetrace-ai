@@ -1,7 +1,19 @@
+import type { Brief } from '@clausetrace/shared';
 import type { MeetingsApi, OpenItem, AskAnswer } from '../../src/bot/meetings-api.js';
 
 export class FakeMeetingsApi implements MeetingsApi {
-  readonly opened: Array<{ id: string; title: string; channelId: string }> = [];
+  readonly opened: Array<{ id: string; title: string; channelId: string; agenda?: string[] }> = [];
+  readonly briefed: string[] = [];
+  briefing: Brief = {
+    topic: '',
+    headline: 'Nothing earlier on this yet.',
+    points: [],
+    openQuestions: [],
+    notCovered: [],
+    suggestedAgenda: [],
+    sources: [],
+    generatedBy: 'empty',
+  };
   readonly closed: string[] = [];
   readonly asked: Array<[string, string | null]> = [];
   failNextOpen: Error | null = null;
@@ -14,7 +26,12 @@ export class FakeMeetingsApi implements MeetingsApi {
   readonly closing = new Map<string, string>();
   private n = 0;
 
-  async open(input: { title: string; channelId: string }): Promise<string> {
+  async brief(topic: string): Promise<Brief> {
+    this.briefed.push(topic);
+    return this.briefing;
+  }
+
+  async open(input: { title: string; channelId: string; agenda?: string[] }): Promise<string> {
     if (this.failNextOpen) {
       const err = this.failNextOpen;
       this.failNextOpen = null;

@@ -1,6 +1,37 @@
 import type { BotCommand, BotReply, VoiceChannelRef } from './commands.js';
 import type { MeetingsApi } from './meetings-api.js';
 import type { CommandGatewayPort } from './ports.js';
+import type { Brief } from '@clausetrace/shared';
+
+const DEFAULT_TOPIC = 'our recent work';
+/** Discord refuses a message over 2000 characters. */
+const DISCORD_LIMIT = 2000;
+
+/** One message a person reads before the call: where we are, what is open, what to cover. */
+export function formatBrief(b: Brief): string {
+  const parts = [`📋 **Brief: ${b.topic}**\n${b.headline}`];
+  if (b.points.length > 0) {
+    parts.push(b.points.map((p) => `• ${p.text} ${p.sources.map((n) => `[${n}]`).join('')}`).join('\n'));
+  }
+  if (b.openQuestions.length > 0) {
+    parts.push(`**Still open**\n${b.openQuestions.map((q) => `• ${q}`).join('\n')}`);
+  }
+  if (b.notCovered.length > 0) {
+    parts.push(`**Not covered last time**\n${b.notCovered.map((a) => `• ${a}`).join('\n')}`);
+  }
+  if (b.suggestedAgenda.length > 0) {
+    parts.push(
+      `**Suggested agenda**\n${b.suggestedAgenda.map((a, i) => `${i + 1}. ${a}`).join('\n')}`,
+    );
+  }
+  const cited = new Set(b.points.flatMap((p) => p.sources));
+  const sources = b.sources.filter((s) => cited.has(s.n));
+  if (sources.length > 0) {
+    parts.push(sources.map((s) => `[${s.n}] ${s.title} · ${s.date}`).join('\n'));
+  }
+  const text = parts.join('\n\n');
+  return text.length <= DISCORD_LIMIT ? text : `${text.slice(0, DISCORD_LIMIT - 1)}…`;
+}
 
 export interface BotDeps {
   api: MeetingsApi;
@@ -31,7 +62,11 @@ export function createCommandHandler(deps: BotDeps): (cmd: BotCommand) => Promis
     }
   }
 
-  async function join(voice: VoiceChannelRef | null, title: string | null): Promise<BotReply> {
+  async function join(
+    voice: VoiceChannelRef | null,
+    title: string | null,
+    agenda: string[],
+  ): Promise<BotReply> {
     if (voice === null) return privately('Join a voice channel first, then run `/clausetrace join`.');
     await prune();
 
@@ -47,16 +82,27 @@ export function createCommandHandler(deps: BotDeps): (cmd: BotCommand) => Promis
 
     const name = title ?? `Meeting in ${voice.name}`;
     try {
-      const id = await deps.api.open({ title: name, channelId: voice.id });
+      const id = await deps.api.open({
+        title: name,
+        channelId: voice.id,
+        ...(agenda.length > 0 ? { agenda } : {}),
+      });
       sessions.set(voice.id, id);
-      const started = `🎙️ Taking notes for **${name}** in <#${voice.id}>. Live view: ${await deps.dashboardLink(id)}`;
+      const parts = [
+        `🎙️ Taking notes for **${name}** in <#${voice.id}>. Live view: ${await deps.dashboardLink(id)}`,
+      ];
+      if (agenda.length > 0) {
+        parts.push(`Agenda:\n${agenda.map((a, i) => `${i + 1}. ${a}`).join('\n')}`);
+      }
       // What earlier meetings promised is the first thing worth saying in this one.
       const open = (await deps.api.openItems().catch(() => [])).slice(0, OPEN_ITEMS_SHOWN);
-      if (open.length === 0) return publicly(started);
-      const lines = open.map(
-        (i) => `• ${i.text} (${i.owner ? `${i.owner}, ` : ''}from ${i.meetingTitle})`,
-      );
-      return publicly(`${started}\nOpen from earlier:\n${lines.join('\n')}`);
+      if (open.length > 0) {
+        const lines = open.map(
+          (i) => `• ${i.text} (${i.owner ? `${i.owner}, ` : ''}from ${i.meetingTitle})`,
+        );
+        parts.push(`Open from earlier:\n${lines.join('\n')}`);
+      }
+      return publicly(parts.join('\n'));
     } catch (err: unknown) {
       return privately(`Couldn't start the meeting: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -112,14 +158,23 @@ export function createCommandHandler(deps: BotDeps): (cmd: BotCommand) => Promis
 
   async function dashboard(): Promise<BotReply> {
     return privately(
-      `Your team's dashboard: ${await deps.dashboardLink(null)}
-The link works for 30 days. Share it only inside the team.`,
+      `Your team's dashboard: ${await deps.dashboardLink(null)}\n` +
+        'The link works for 30 days. Share it only inside the team.',
     );
+  }
+
+  async function brief(topic: string | null): Promise<BotReply> {
+    try {
+      return publicly(formatBrief(await deps.api.brief(topic ?? DEFAULT_TOPIC)));
+    } catch (err: unknown) {
+      return privately(`Couldn't write the brief: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   return (cmd) => {
     if (cmd.kind === 'dashboard') return dashboard();
-    if (cmd.kind === 'join') return join(cmd.voiceChannel, cmd.title);
+    if (cmd.kind === 'brief') return brief(cmd.topic);
+    if (cmd.kind === 'join') return join(cmd.voiceChannel, cmd.title, cmd.agenda);
     if (cmd.kind === 'ask') return ask(cmd.voiceChannel, cmd.question);
     return end(cmd.voiceChannel);
   };
