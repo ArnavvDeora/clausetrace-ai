@@ -11,7 +11,9 @@ import { OpenItems } from './panels/OpenItems.js';
 import { Contradictions } from './panels/Contradictions.js';
 import { useMeetingStore } from './store/meetingStore.js';
 import { orgFromToken, UNAUTHORISED } from './auth.js';
-import { askMemory, fetchOpenItems, markItemDone, type OpenActionItem } from './api.js';
+import { askMemory, fetchOpenItems, markItemDone, setAgenda, type OpenActionItem } from './api.js';
+import { BriefCard } from './panels/BriefCard.js';
+import { AgendaPanel } from './panels/AgendaPanel.js';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
 /**
@@ -62,6 +64,9 @@ function Dashboard({ meetingId }: { meetingId: string }): JSX.Element {
   // the type is known, so an incident never loses it while the snapshot is in flight.
   const meetingType = useMeetingStore((s) => s.meetingType);
   const showEntities = meetingType === null || meetingType.type === 'incident';
+  const brief = useMeetingStore((s) => s.brief);
+  const agenda = useMeetingStore((s) => s.agenda);
+  const highlightSegments = useMeetingStore((s) => s.highlightSegments);
   const [openItems, setOpenItems] = useState<OpenActionItem[]>([]);
   useEffect(() => {
     if (orgId === undefined) return;
@@ -86,8 +91,15 @@ function Dashboard({ meetingId }: { meetingId: string }): JSX.Element {
         notes are the meeting distilled, with entities beneath them.
       */}
       <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto px-5 pb-4 pt-3 xl:grid-cols-[1.25fr_1fr_1fr] xl:overflow-hidden">
-        <div className="flex min-h-[24rem] flex-col gap-3 xl:min-h-0">
+        <div className="flex min-h-[24rem] flex-col gap-3 xl:min-h-0 xl:overflow-y-auto">
           <Contradictions />
+          {brief !== null && (
+            <BriefCard
+              brief={brief}
+              hasAgenda={agenda.length > 0}
+              onUseAgenda={(items) => setAgenda(API_URL, meetingId, items)}
+            />
+          )}
           {orgId !== undefined && (
             <>
               <AskBox
@@ -101,7 +113,7 @@ function Dashboard({ meetingId }: { meetingId: string }): JSX.Element {
               />
             </>
           )}
-          <div className="min-h-0 flex-1">
+          <div className="min-h-[18rem] flex-1">
             <MatchesPanel />
           </div>
         </div>
@@ -109,6 +121,11 @@ function Dashboard({ meetingId }: { meetingId: string }): JSX.Element {
           <TranscriptPanel />
         </div>
         <div className="flex min-h-[28rem] flex-col gap-3 xl:min-h-0">
+          <AgendaPanel
+            items={agenda}
+            onChange={(items) => setAgenda(API_URL, meetingId, items)}
+            onHighlight={highlightSegments}
+          />
           <div className="min-h-0 flex-1">
             <NotesPanel />
           </div>

@@ -31,6 +31,9 @@ import { startConsumer, type ConsumerHandle } from './pipeline/consumer.js';
 import { startEnrichmentQueue } from './pipeline/queue.js';
 import { chooseExtractor, extractorEndpoint } from './pipeline/extractor-factory.js';
 import { asrHealthEvent } from './pipeline/asr-health.js';
+import { createBriefer } from './pipeline/brief.js';
+import { briefMaterial, readAgenda, saveAgenda, saveBrief } from './db/briefs.js';
+import { openActionItems } from './db/actions.js';
 
 const port = Number(process.env.PORT ?? 8080);
 const pool = createPool();
@@ -160,6 +163,11 @@ function consume(meetingId: string): void {
           playbook: async () =>
             getPlaybook((await getMeeting(pool, meetingId))?.type ?? 'brainstorm'),
           save: (version, notes) => saveNotes(pool, meetingId, version, notes),
+          agenda: {
+            read: () => readAgenda(pool, meetingId),
+            save: (items) => saveAgenda(pool, meetingId, items),
+            emit: broadcast,
+          },
           // Every update may carry a decision the team has already made differently.
           emit: (event) => {
             broadcast(event);
@@ -228,16 +236,48 @@ function consume(meetingId: string): void {
   console.log(JSON.stringify({ msg: 'consumer started', meetingId }));
 }
 
+const briefer = createBriefer({
+  llm,
+  material: (orgId, excludeMeetingId) =>
+    briefMaterial(pool, orgId, excludeMeetingId ? { excludeMeetingId } : {}),
+  openItems: (orgId) => openActionItems(pool, orgId),
+  decisions: (orgId, topic, excludeMeetingId) =>
+    search(
+      { pool, embedder },
+      {
+        situationText: topic,
+        entities: [],
+        limit: 5,
+        scope: { orgId, ...(excludeMeetingId ? { excludeMeetingId } : {}), sources: ['DECISION'] },
+      },
+    ),
+});
+
+/** In the background: the meeting is open and the room is filling while this is written. */
+async function briefMeeting(meetingId: string): Promise<void> {
+  const meeting = await getMeeting(pool, meetingId);
+  if (meeting === null) return;
+  const brief = await briefer.brief({ orgId: meeting.orgId, topic: meeting.title, excludeMeetingId: meetingId });
+  await saveBrief(pool, meetingId, brief);
+  broadcast({ type: 'brief:ready', meetingId, seq: `${Date.now()}-0`, brief });
+}
+
 const httpServer = createHttpServer(
   createServer({
     pool,
     onConsume: consume,
     search: (req) => search({ pool, embedder }, req),
     ask: (q) => answerQuestion({ llm, search: (req) => search({ pool, embedder }, req) }, q),
+    brief: (q) => briefer.brief(q),
+    onAgendaChanged: (meetingId, items) =>
+      broadcast({ type: 'agenda:update', meetingId, seq: `${Date.now()}-0`, items }),
     onMeetingOpened: (meetingId, channelId) => {
       consume(meetingId);
       void publishControl(controlRedis, { type: 'join', meetingId, channelId }).catch(
         (err: unknown) => console.error(JSON.stringify({ msg: 'join publish failed' }), err),
+      );
+      void briefMeeting(meetingId).catch((err: unknown) =>
+        console.error(JSON.stringify({ msg: 'brief failed', meetingId }), err),
       );
     },
     onMeetingClosed: (meetingId, channelId) => {

@@ -186,6 +186,56 @@ export const ContradictionEventSchema = z.object({
 });
 export type ContradictionEvent = z.infer<typeof ContradictionEventSchema>;
 
+/** One agenda item. Status only moves forward: pending → discussed → decided. */
+export const AGENDA_STATUSES = ['pending', 'discussed', 'decided'] as const;
+export const AgendaItemSchema = z.object({
+  text: z.string().min(1),
+  status: z.enum(AGENDA_STATUSES),
+  /** The lines that moved it, so the room can see why it is ticked. */
+  segmentIds: z.array(z.string().min(1)),
+});
+export type AgendaItem = z.infer<typeof AgendaItemSchema>;
+
+export const AgendaUpdateEventSchema = z.object({
+  type: z.literal('agenda:update'),
+  meetingId: z.string().uuid(),
+  seq: z.string().min(1),
+  items: z.array(AgendaItemSchema),
+});
+export type AgendaUpdateEvent = z.infer<typeof AgendaUpdateEventSchema>;
+
+/** What a brief may cite: numbered, so the model's citations can be checked. */
+export const BriefSourceSchema = z.object({
+  n: z.number().int().min(1),
+  kind: z.enum(['summary', 'decision', 'action', 'question', 'agenda']),
+  title: z.string(),
+  date: z.string(),
+  meetingId: z.string().nullable(),
+});
+export type BriefSource = z.infer<typeof BriefSourceSchema>;
+
+export const BriefSchema = z.object({
+  topic: z.string(),
+  headline: z.string(),
+  points: z.array(z.object({ text: z.string().min(1), sources: z.array(z.number().int()) })),
+  openQuestions: z.array(z.string()),
+  /** Agenda items an earlier meeting never got to. */
+  notCovered: z.array(z.string()),
+  suggestedAgenda: z.array(z.string()),
+  sources: z.array(BriefSourceSchema),
+  /** 'empty' when the team has no memory on this yet: said plainly, not padded. */
+  generatedBy: z.enum(['llm', 'template', 'empty']),
+});
+export type Brief = z.infer<typeof BriefSchema>;
+
+export const BriefReadyEventSchema = z.object({
+  type: z.literal('brief:ready'),
+  meetingId: z.string().uuid(),
+  seq: z.string().min(1),
+  brief: BriefSchema,
+});
+export type BriefReadyEvent = z.infer<typeof BriefReadyEventSchema>;
+
 export const ServerEventSchema = z.discriminatedUnion('type', [
   TranscriptSegmentEventSchema,
   EntityExtractedEventSchema,
@@ -198,6 +248,8 @@ export const ServerEventSchema = z.discriminatedUnion('type', [
   MeetingTypeEventSchema,
   SummaryReadyEventSchema,
   ContradictionEventSchema,
+  AgendaUpdateEventSchema,
+  BriefReadyEventSchema,
 ]);
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 

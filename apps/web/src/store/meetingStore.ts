@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import type {
+  AgendaItem,
+  Brief,
   ContradictionEvent,
   EntityExtractedEvent,
   EntityMention,
@@ -76,6 +78,10 @@ export interface IncidentState {
   summaryReady: boolean;
   /** Decisions this meeting made that conflict with, or revise, the team's earlier ones. */
   contradictions: ContradictionEvent[];
+  /** Where the team left off, written as the meeting opened. */
+  brief: Brief | null;
+  /** Replace semantics: each update is the whole agenda. */
+  agenda: AgendaItem[];
   lastSeq: string | null;
   connection: ConnectionStatus;
 }
@@ -98,6 +104,8 @@ export function emptyState(): IncidentState {
     meetingType: null,
     summaryReady: false,
     contradictions: [],
+    brief: null,
+    agenda: [],
     lastSeq: null,
     connection: 'connecting',
   };
@@ -204,6 +212,12 @@ export function applyEvent(state: IncidentState, event: ServerEvent): IncidentSt
       )
         ? { ...state, lastSeq }
         : { ...state, contradictions: [...state.contradictions, event], lastSeq };
+
+    case 'brief:ready':
+      return { ...state, brief: event.brief, lastSeq };
+
+    case 'agenda:update':
+      return { ...state, agenda: event.items, lastSeq };
   }
 }
 

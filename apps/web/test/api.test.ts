@@ -8,6 +8,7 @@ import {
   askMemory,
   fetchOpenItems,
   markItemDone,
+  setAgenda,
 } from '../src/api.js';
 
 afterEach(() => {
@@ -142,6 +143,18 @@ describe('open items', () => {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ status: 'done', meetingId: 'm' }),
+    });
+  });
+});
+
+describe('agenda', () => {
+  it('replaces the agenda with a list of lines', async () => {
+    const spy = stubFetch({ status: 200, body: { items: [] } });
+    await setAgenda('http://api.test', 'm1', ['Session store', 'Rollout']);
+    expect(spy).toHaveBeenCalledWith('http://api.test/api/meetings/m1/agenda', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ items: ['Session store', 'Rollout'] }),
     });
   });
 });

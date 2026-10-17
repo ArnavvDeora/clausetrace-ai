@@ -16,6 +16,8 @@ const SERVER_EVENTS = [
   'meeting:type',
   'summary:ready',
   'memory:contradiction',
+  'brief:ready',
+  'agenda:update',
 ] as const;
 
 /**

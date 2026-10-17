@@ -1,7 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { FakeLlm } from '@clausetrace/llm';
 import { PLAYBOOKS } from '@clausetrace/playbooks';
-import type { MeetingNotes, NotesUpdateEvent, TranscriptSegmentEvent } from '@clausetrace/shared';
+import type {
+  AgendaItem,
+  AgendaUpdateEvent,
+  MeetingNotes,
+  NotesUpdateEvent,
+  TranscriptSegmentEvent,
+} from '@clausetrace/shared';
 import { createNotesEngine } from '../../src/pipeline/notes.js';
 
 const ID = '3f8a1c2e-0000-4000-8000-000000000301';
@@ -125,5 +131,113 @@ describe('notes engine', () => {
     engine.add(seg('more'));
     await engine.tick();
     expect(llm.calls[1]!.messages.at(-1)!.content).toContain('"Storage"');
+  });
+});
+
+describe('agenda tracking, in the same call as the notes', () => {
+  function withAgenda(llm: FakeLlm, items: AgendaItem[]) {
+    let stored = items;
+    const updates: AgendaUpdateEvent[] = [];
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      playbook: async () => PLAYBOOKS.planning,
+      save: async () => undefined,
+      emit: () => undefined,
+      agenda: {
+        read: async () => stored,
+        save: async (next) => {
+          stored = next;
+        },
+        emit: (e) => updates.push(e),
+      },
+    });
+    return { engine, updates, stored: () => stored };
+  }
+
+  const agenda: AgendaItem[] = [
+    { text: 'Session store', status: 'pending', segmentIds: [] },
+    { text: 'Refresh tokens', status: 'pending', segmentIds: [] },
+  ];
+
+  it('moves an item forward when the lines cover it, citing them', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', {
+      sections: { decisions: [{ text: 'Redis', segmentIds: ['s1'] }] },
+      agenda: [{ n: 1, status: 'decided', segmentIds: ['s1'] }],
+    });
+    const { engine, updates, stored } = withAgenda(llm, agenda);
+    engine.add(seg('we decided sessions go in redis'));
+    await engine.flush();
+
+    expect(stored()[0]).toEqual({ text: 'Session store', status: 'decided', segmentIds: ['s1'] });
+    expect(stored()[1]!.status).toBe('pending');
+    expect(updates).toHaveLength(1);
+    expect(llm.calls[0]!.messages.map((m) => m.content).join('\n')).toContain('1. Session store');
+  });
+
+  it('never moves an item backwards, or on a citation nobody said', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', {
+      sections: {},
+      agenda: [
+        { n: 1, status: 'discussed', segmentIds: ['s1'] },
+        { n: 2, status: 'decided', segmentIds: ['s99'] },
+      ],
+    });
+    const { engine, updates, stored } = withAgenda(llm, [
+      { text: 'Session store', status: 'decided', segmentIds: ['s0'] },
+      agenda[1]!,
+    ]);
+    engine.add(seg('more about sessions'));
+    await engine.flush();
+
+    expect(stored()[0]!.status).toBe('decided');
+    expect(stored()[1]!.status).toBe('pending');
+    expect(updates).toHaveLength(0);
+  });
+
+  it('keeps an item someone added while the model was thinking', async () => {
+    n = 0;
+    let stored: AgendaItem[] = [agenda[0]!];
+    const llm = new FakeLlm().reply('notes', {
+      sections: {},
+      agenda: [{ n: 1, status: 'discussed', segmentIds: ['s1'] }],
+    });
+    let reads = 0;
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      playbook: async () => PLAYBOOKS.planning,
+      save: async () => undefined,
+      emit: () => undefined,
+      agenda: {
+        read: async () => {
+          reads += 1;
+          // The second read is after the model answered: a person added an item meanwhile.
+          return reads === 1 ? stored : [...stored, { text: 'Rollout', status: 'pending', segmentIds: [] }];
+        },
+        save: async (next) => {
+          stored = next;
+        },
+        emit: () => undefined,
+      },
+    });
+    engine.add(seg('the session store'));
+    await engine.flush();
+
+    expect(stored.map((a) => [a.text, a.status])).toEqual([
+      ['Session store', 'discussed'],
+      ['Rollout', 'pending'],
+    ]);
+  });
+
+  it('asks nothing about an agenda the meeting does not have', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', { sections: {} });
+    const { engine } = withAgenda(llm, []);
+    engine.add(seg('hello'));
+    await engine.flush();
+    expect(llm.calls[0]!.messages.map((m) => m.content).join('\n')).not.toContain('Agenda');
   });
 });

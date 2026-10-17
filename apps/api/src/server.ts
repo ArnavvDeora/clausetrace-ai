@@ -24,6 +24,8 @@ import {
   STUDY_CONDITIONS,
 } from './db/study.js';
 import { signJwt, verifyJwt } from './auth/jwt.js';
+import type { AgendaItem, Brief } from '@clausetrace/shared';
+import { readAgenda, readBrief, saveAgenda } from './db/briefs.js';
 
 /** Postgres raises 22P02 on a malformed uuid, which would surface as a 500 and read
  *  as an outage rather than as the bad request it is. */
@@ -35,7 +37,18 @@ const CreateMeetingSchema = z.object({
   severity: z.string().min(1).default('SEV-3'),
   channelId: z.string().min(1).nullish(),
   type: z.enum(PLAYBOOK_IDS).optional(),
+  agenda: z.array(z.string().trim().min(1).max(200)).max(12).optional(),
 });
+
+/** A whole agenda, replaced at once: what a person edits is a list of lines. */
+const AgendaSchema = z.object({ items: z.array(z.string().trim().min(1).max(200)).max(12) });
+const BriefRequestSchema = z.object({ topic: z.string().trim().min(1).max(200), orgId: z.string().uuid().optional() });
+
+/** Items whose text did not change keep their progress; new ones start pending. */
+const mergeAgenda = (texts: string[], existing: AgendaItem[]): AgendaItem[] =>
+  [...new Set(texts)].map(
+    (text) => existing.find((a) => a.text === text) ?? { text, status: 'pending', segmentIds: [] },
+  );
 
 const StudySessionSchema = z.object({
   participant: z.string().min(1),
@@ -92,6 +105,10 @@ export interface ServerDeps {
   ask?: (q: { orgId: string; question: string; excludeMeetingId?: string }) => Promise<Answer>;
   /** Runs hybrid retrieval. Absent in deployments with no corpus loaded. */
   search?: (req: SearchRequest) => Promise<Match[]>;
+  /** Prepares the team for a meeting about a topic. Absent, /api/brief is 501. */
+  brief?: (q: { orgId: string; topic: string; excludeMeetingId?: string }) => Promise<Brief>;
+  /** Notified after a person edits the agenda, so the room sees it change. */
+  onAgendaChanged?: (meetingId: string, items: AgendaItem[]) => void;
 }
 
 export function createServer(deps: ServerDeps = {}): Express {
@@ -107,7 +124,7 @@ export function createServer(deps: ServerDeps = {}): Express {
     res.setHeader('access-control-allow-origin', corsOrigin);
     res.setHeader('vary', 'origin');
     if (req.method === 'OPTIONS') {
-      res.setHeader('access-control-allow-methods', 'GET,POST,PATCH,OPTIONS');
+      res.setHeader('access-control-allow-methods', 'GET,POST,PUT,PATCH,OPTIONS');
       res.setHeader('access-control-allow-headers', 'content-type, authorization');
       res.setHeader('access-control-max-age', '86400');
       res.status(204).end();
@@ -237,12 +254,65 @@ export function createServer(deps: ServerDeps = {}): Express {
       // The token wins over the body: the body is attacker-controlled and the token
       // is not.
       const orgId = orgOf(req) ?? parsed.data.orgId;
-      void createMeeting(pool, { ...parsed.data, orgId })
-        .then((id) => {
-          deps.onMeetingOpened?.(id, parsed.data.channelId ?? null);
-          res.status(201).json({ id });
-        })
-        .catch(() => res.status(500).json({ error: 'create_failed' }));
+      const { agenda, ...meeting } = parsed.data;
+      void (async () => {
+        const id = await createMeeting(pool, { ...meeting, orgId });
+        // Before the meeting is announced: its first notes update should know the agenda.
+        if (agenda !== undefined && agenda.length > 0) {
+          await saveAgenda(pool, id, mergeAgenda(agenda, []));
+        }
+        deps.onMeetingOpened?.(id, parsed.data.channelId ?? null);
+        res.status(201).json({ id });
+      })().catch(() => res.status(500).json({ error: 'create_failed' }));
+    });
+
+    app.post('/api/brief', (req, res) => {
+      if (!deps.brief) {
+        res.status(501).json({ error: 'brief_not_available' });
+        return;
+      }
+      const parsed = BriefRequestSchema.safeParse(req.body);
+      const orgId = orgOf(req) ?? parsed.data?.orgId;
+      if (!parsed.success || orgId === undefined) {
+        res.status(400).json({ error: 'invalid_body' });
+        return;
+      }
+      void deps
+        .brief({ orgId, topic: parsed.data.topic })
+        .then((b) => res.json(b))
+        .catch(() => res.status(500).json({ error: 'brief_failed' }));
+    });
+
+    app.get('/api/meetings/:id/brief', (req, res) => {
+      const id = req.params.id;
+      void (async () => {
+        if (!UUID.test(id) || !visible(req, await getMeeting(pool, id))) {
+          res.status(404).json({ error: 'not_found' });
+          return;
+        }
+        const b = await readBrief(pool, id);
+        if (b === null) res.status(404).json({ error: 'not_found' });
+        else res.json(b);
+      })().catch(() => res.status(500).json({ error: 'read_failed' }));
+    });
+
+    app.put('/api/meetings/:id/agenda', (req, res) => {
+      const parsed = AgendaSchema.safeParse(req.body);
+      const id = req.params.id;
+      if (!parsed.success || !UUID.test(id)) {
+        res.status(400).json({ error: 'invalid_body' });
+        return;
+      }
+      void (async () => {
+        if (!visible(req, await getMeeting(pool, id))) {
+          res.status(404).json({ error: 'not_found' });
+          return;
+        }
+        const items = mergeAgenda(parsed.data.items, await readAgenda(pool, id));
+        await saveAgenda(pool, id, items);
+        deps.onAgendaChanged?.(id, items);
+        res.json({ items });
+      })().catch(() => res.status(500).json({ error: 'agenda_failed' }));
     });
 
     app.get('/api/meetings/:id', (req, res) => {

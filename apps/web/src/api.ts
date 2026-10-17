@@ -110,6 +110,16 @@ export async function markItemDone(apiUrl: string, id: string, meetingId: string
   await expectOk(res, 'mark item done');
 }
 
+/** The whole agenda as lines; the api keeps the progress of lines that did not change. */
+export async function setAgenda(apiUrl: string, meetingId: string, items: string[]): Promise<void> {
+  const res = await apiFetch(`${apiUrl}/api/meetings/${meetingId}/agenda`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ items }),
+  });
+  await expectOk(res, 'set agenda');
+}
+
 export interface MeetingListItem {
   id: string;
   title: string;
