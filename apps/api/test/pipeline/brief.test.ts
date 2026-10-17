@@ -1,0 +1,112 @@
+import { describe, it, expect } from 'vitest';
+import { FakeLlm } from '@clausetrace/llm';
+import { createBriefer, type BriefDeps } from '../../src/pipeline/brief.js';
+import type { BriefMaterial } from '../../src/db/briefs.js';
+
+const ORG = '11111111-1111-4111-8111-111111111111';
+
+const material: BriefMaterial = {
+  summaries: [
+    {
+      meetingId: 'm1',
+      title: 'Auth service planning',
+      date: '2026-10-14',
+      summary: 'Sessions go in Redis with a one hour expiry, because Postgres would be hit on every request.',
+    },
+  ],
+  openQuestions: [
+    { meetingId: 'm1', title: 'Auth service planning', date: '2026-10-14', text: 'Do we need refresh tokens?' },
+  ],
+  notCovered: [
+    { meetingId: 'm1', title: 'Auth service planning', date: '2026-10-14', text: 'Rate limits for login' },
+  ],
+};
+
+function deps(over: Partial<BriefDeps> = {}): BriefDeps {
+  return {
+    llm: null,
+    material: async () => material,
+    openItems: async () => [
+      { id: 'a1', text: 'Build the session store', owner: 'Dev', meetingId: 'm1', meetingTitle: 'Auth service planning', createdAt: '2026-10-14T10:00:00Z' },
+    ],
+    decisions: async () => [
+      {
+        docId: 'd1',
+        title: 'Sessions live in Redis with a one hour expiry',
+        createdAt: '2026-10-14T10:00:00Z',
+        meetingId: 'm1',
+      },
+    ],
+    ...over,
+  };
+}
+
+describe('the pre-meeting brief', () => {
+  it('numbers every source, so a citation can be checked', async () => {
+    const llm = new FakeLlm().reply('brief', {
+      headline: 'Sessions are in Redis; refresh tokens are still open.',
+      points: [{ text: 'Redis for sessions, one hour expiry', sources: [1, 2] }],
+      openQuestions: ['Do we need refresh tokens?'],
+      suggestedAgenda: ['Rate limits for login', 'Refresh tokens'],
+    });
+
+    const b = await createBriefer(deps({ llm })).brief({ orgId: ORG, topic: 'Login rework' });
+
+    expect(b.generatedBy).toBe('llm');
+    expect(b.topic).toBe('Login rework');
+    expect(b.sources.map((s) => s.kind)).toEqual(['summary', 'decision', 'action', 'question', 'agenda']);
+    expect(b.points).toEqual([{ text: 'Redis for sessions, one hour expiry', sources: [1, 2] }]);
+    expect(b.notCovered).toEqual(['Rate limits for login']);
+    // The model sees the sources it may cite, the topic, and nothing else.
+    const prompt = llm.calls[0]!.messages.map((m) => m.content).join('\n');
+    expect(prompt).toContain('Login rework');
+    expect(prompt).toContain('[1]');
+    expect(prompt).toContain('one hour expiry');
+  });
+
+  it('drops citations the model invented, and points left with none', async () => {
+    const llm = new FakeLlm().reply('brief', {
+      headline: 'h',
+      points: [
+        { text: 'real', sources: [1, 99] },
+        { text: 'made up', sources: [42] },
+      ],
+      openQuestions: [],
+      suggestedAgenda: [],
+    });
+    const b = await createBriefer(deps({ llm })).brief({ orgId: ORG, topic: 't' });
+    expect(b.points).toEqual([{ text: 'real', sources: [1] }]);
+  });
+
+  it('says so plainly when the team has no memory yet, without asking a model', async () => {
+    const llm = new FakeLlm();
+    const b = await createBriefer(
+      deps({
+        llm,
+        material: async () => ({ summaries: [], openQuestions: [], notCovered: [] }),
+        openItems: async () => [],
+        decisions: async () => [],
+      }),
+    ).brief({ orgId: ORG, topic: 'Something new' });
+
+    expect(b.generatedBy).toBe('empty');
+    expect(b.points).toEqual([]);
+    expect(llm.calls).toHaveLength(0);
+  });
+
+  it('still briefs from the sources themselves when no model answers', async () => {
+    const llm = new FakeLlm().reply('brief', new Error('down'), new Error('down'));
+    const b = await createBriefer(deps({ llm })).brief({ orgId: ORG, topic: 'Login rework' });
+
+    expect(b.generatedBy).toBe('template');
+    expect(b.points.length).toBeGreaterThan(0);
+    expect(b.points.every((p) => p.sources.length > 0)).toBe(true);
+    expect(b.openQuestions).toEqual(['Do we need refresh tokens?']);
+    expect(b.suggestedAgenda).toEqual(['Rate limits for login', 'Do we need refresh tokens?']);
+  });
+
+  it('works with no model configured at all', async () => {
+    const b = await createBriefer(deps()).brief({ orgId: ORG, topic: 'Login rework' });
+    expect(b.generatedBy).toBe('template');
+  });
+});
