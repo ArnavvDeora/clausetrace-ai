@@ -1,7 +1,14 @@
 import { z } from 'zod';
 import { completeJson, type Llm } from '@clausetrace/llm';
 import type { Playbook } from '@clausetrace/playbooks';
-import type { MeetingNotes, NotesUpdateEvent, TranscriptSegmentEvent } from '@clausetrace/shared';
+import {
+  AGENDA_STATUSES,
+  type AgendaItem,
+  type AgendaUpdateEvent,
+  type MeetingNotes,
+  type NotesUpdateEvent,
+  type TranscriptSegmentEvent,
+} from '@clausetrace/shared';
 
 export interface NotesEngineDeps {
   meetingId: string;
@@ -11,6 +18,15 @@ export interface NotesEngineDeps {
   initial?: { version: number; notes: MeetingNotes } | null;
   save: (version: number, notes: MeetingNotes) => Promise<void>;
   emit: (event: NotesUpdateEvent) => void;
+  /**
+   * The meeting's agenda, tracked in the same call as the notes: no extra model calls.
+   * Read per update, because people edit it during the meeting.
+   */
+  agenda?: {
+    read: () => Promise<AgendaItem[]>;
+    save: (items: AgendaItem[]) => Promise<void>;
+    emit: (event: AgendaUpdateEvent) => void;
+  };
   everySegments?: number;
   everyMs?: number;
   maxMs?: number;
@@ -38,7 +54,24 @@ const AnswerSchema = z.object({
       }),
     ),
   ),
+  agenda: z
+    .array(
+      z.object({
+        n: z.number().int(),
+        status: z.enum(AGENDA_STATUSES),
+        segmentIds: z.array(z.string()),
+      }),
+    )
+    .optional(),
 });
+
+const AGENDA_PROMPT = [
+  'The meeting has an agenda, numbered below. In "agenda": [{"n", "status", "segmentIds"}], report',
+  'each item the new lines talked about: "discussed" when the room talked about it, "decided"',
+  'when it reached a decision on it. Cite the lines. Leave out items the new lines did not touch.',
+].join('\n');
+
+const rank = (s: AgendaItem['status']): number => AGENDA_STATUSES.indexOf(s);
 
 function systemPrompt(playbook: Playbook): string {
   const sections = playbook.sections.map((s) => `- ${s.key} (${s.title}): ${s.hint}`).join('\n');
@@ -79,6 +112,7 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
     lastRun = now();
     try {
       const playbook = await deps.playbook();
+      const agenda = (await deps.agenda?.read()) ?? [];
       const lines = batch
         .map((s) => `[${s.segmentId}] ${s.speaker ?? 'Unknown'}: ${s.text}`)
         .join('\n');
@@ -88,10 +122,19 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
           tag: 'notes',
           maxTokens: 1500,
           messages: [
-            { role: 'system', content: systemPrompt(playbook) },
+            {
+              role: 'system',
+              content:
+                agenda.length > 0 ? `${systemPrompt(playbook)}\n${AGENDA_PROMPT}` : systemPrompt(playbook),
+            },
             {
               role: 'user',
-              content: `Current notes:\n${JSON.stringify(notes)}\n\nNew transcript lines:\n${lines}`,
+              content:
+                `Current notes:\n${JSON.stringify(notes)}\n\n` +
+                (agenda.length > 0
+                  ? `Agenda:\n${agenda.map((a, i) => `${i + 1}. ${a.text} (${a.status})`).join('\n')}\n\n`
+                  : '') +
+                `New transcript lines:\n${lines}`,
             },
           ],
         },
@@ -106,6 +149,8 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
           .filter((b) => b.segmentIds.length > 0)
           .map((b) => (b.owner === undefined ? { text: b.text, segmentIds: b.segmentIds } : b));
       }
+
+      if (deps.agenda && agenda.length > 0) await advanceAgenda(agenda, value.agenda ?? []);
 
       notes = next;
       version += 1;
@@ -125,6 +170,37 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       interval = Math.min(interval * 2, maxMs);
       deps.onError?.(err);
     }
+  }
+
+  /**
+   * Forward only, and only on lines that were said. Applied by text to a fresh read, so
+   * an item someone added or removed while the model was thinking stays added or removed.
+   */
+  async function advanceAgenda(
+    asked: AgendaItem[],
+    verdicts: Array<{ n: number; status: AgendaItem['status']; segmentIds: string[] }>,
+  ): Promise<void> {
+    const moves = new Map<string, { status: AgendaItem['status']; segmentIds: string[] }>();
+    for (const v of verdicts) {
+      const item = asked[v.n - 1];
+      const cited = v.segmentIds.filter((id) => known.has(id));
+      if (item === undefined || cited.length === 0 || rank(v.status) <= rank(item.status)) continue;
+      moves.set(item.text, { status: v.status, segmentIds: cited });
+    }
+    if (moves.size === 0 || deps.agenda === undefined) return;
+
+    const latest = await deps.agenda.read();
+    const items = latest.map((a) => {
+      const move = moves.get(a.text);
+      if (move === undefined || rank(move.status) <= rank(a.status)) return a;
+      return {
+        text: a.text,
+        status: move.status,
+        segmentIds: [...new Set([...a.segmentIds, ...move.segmentIds])],
+      };
+    });
+    await deps.agenda.save(items);
+    deps.agenda.emit({ type: 'agenda:update', meetingId: deps.meetingId, seq: `${now()}-0`, items });
   }
 
   function run(): Promise<void> {

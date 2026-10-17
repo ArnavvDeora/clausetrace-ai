@@ -8,6 +8,7 @@ import { insertSegment } from '../../src/db/segments.js';
 import { setIncidentState } from '../../src/db/state.js';
 import { meetingSnapshot } from '../../src/db/snapshot.js';
 import { saveNotes } from '../../src/db/notes.js';
+import { saveAgenda, saveBrief } from '../../src/db/briefs.js';
 
 let pool: Pool;
 let orgId: string;
@@ -148,5 +149,27 @@ describe('meetingSnapshot — notes and type', () => {
 
   it('has no notes before the first update', async () => {
     expect((await meetingSnapshot(pool, meetingId, null)).notes).toBeNull();
+  });
+});
+
+describe('meetingSnapshot — agenda and brief', () => {
+  it('carries the agenda and the brief, so a late joiner sees both', async () => {
+    await saveAgenda(pool, meetingId, [{ text: 'Session store', status: 'discussed', segmentIds: ['s1'] }]);
+    await saveBrief(pool, meetingId, {
+      topic: 't',
+      headline: 'Where we left off',
+      points: [],
+      openQuestions: [],
+      notCovered: [],
+      suggestedAgenda: [],
+      sources: [],
+      generatedBy: 'empty',
+    });
+    const snap = await meetingSnapshot(pool, meetingId, null);
+    expect(snap.agenda).toMatchObject({
+      type: 'agenda:update',
+      items: [{ text: 'Session store', status: 'discussed', segmentIds: ['s1'] }],
+    });
+    expect(snap.brief).toMatchObject({ type: 'brief:ready', brief: { headline: 'Where we left off' } });
   });
 });

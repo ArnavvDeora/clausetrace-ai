@@ -4,6 +4,8 @@ import type { Pool } from 'pg';
 import {
   ResyncRequestSchema,
   SetStateRequestSchema,
+  type AgendaUpdateEvent,
+  type BriefReadyEvent,
   type ContradictionEvent,
   type EntityExtractedEvent,
   type IncidentStateEvent,
@@ -32,6 +34,8 @@ export interface MeetingSnapshot {
   notes: NotesUpdateEvent | null;
   meetingType: MeetingTypeEvent | null;
   contradictions: ContradictionEvent[];
+  agenda?: AgendaUpdateEvent | null;
+  brief?: BriefReadyEvent | null;
 }
 
 export interface GatewayDeps {
@@ -156,6 +160,8 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
         const snapshot = await deps.snapshot?.(meetingId);
         if (snapshot?.state) socket.emit('meeting:state', snapshot.state);
         if (snapshot?.meetingType) socket.emit('meeting:type', snapshot.meetingType);
+        if (snapshot?.brief) socket.emit('brief:ready', snapshot.brief);
+        if (snapshot?.agenda) socket.emit('agenda:update', snapshot.agenda);
         if (snapshot?.notes) socket.emit('notes:update', snapshot.notes);
         for (const entity of snapshot?.entities ?? []) socket.emit('entity:extracted', entity);
         if (snapshot?.matches) socket.emit('match:historical', snapshot.matches);

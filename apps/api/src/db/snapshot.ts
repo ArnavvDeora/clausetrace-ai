@@ -1,5 +1,7 @@
 import type { Pool } from 'pg';
 import type {
+  AgendaUpdateEvent,
+  BriefReadyEvent,
   ContradictionEvent,
   EntityExtractedEvent,
   IncidentStateEvent,
@@ -11,6 +13,7 @@ import type { PlaybookId } from '@clausetrace/playbooks';
 import type { MeetingSnapshot } from '../socket/gateway.js';
 import { activeEntities } from './entities.js';
 import { readNotes } from './notes.js';
+import { readAgenda, readBrief } from './briefs.js';
 import { currentState } from './state.js';
 
 /**
@@ -102,5 +105,25 @@ export async function meetingSnapshot(
           reason: null,
         };
 
-  return { state: stateEvent, entities, matches: lastMatches, notes, meetingType, contradictions };
+  const items = await readAgenda(pool, meetingId);
+  const agenda: AgendaUpdateEvent | null =
+    items.length === 0
+      ? null
+      : { type: 'agenda:update', meetingId, seq: SNAPSHOT_SEQ(entities.length + 3), items };
+  const storedBrief = await readBrief(pool, meetingId);
+  const brief: BriefReadyEvent | null =
+    storedBrief === null
+      ? null
+      : { type: 'brief:ready', meetingId, seq: SNAPSHOT_SEQ(entities.length + 4), brief: storedBrief };
+
+  return {
+    state: stateEvent,
+    entities,
+    matches: lastMatches,
+    notes,
+    meetingType,
+    contradictions,
+    agenda,
+    brief,
+  };
 }
