@@ -30,8 +30,8 @@ const VerdictSchema = z.object({
 const SYSTEM_PROMPT = [
   'You compare a decision a team just made with decisions it made before.',
   'For each numbered earlier decision, say whether the new one:',
-  '- contradicts it (both cannot be true at once),',
-  '- updates it (revises or replaces it on purpose), or',
+  '- contradicts it (it picks a different option for the same question, so both cannot be true at once),',
+  '- updates it (it keeps the earlier choice but changes a detail of it: a number, a limit, a date, a scope), or',
   '- is consistent with it (agrees, or is about something else).',
   'Judge only what the texts say. Reply with JSON: {"verdicts": [{"n", "relation", "reason"}]}, one short reason each.',
 ].join('\n');

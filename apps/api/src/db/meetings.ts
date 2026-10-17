@@ -132,3 +132,45 @@ export async function setMeetingType(
   );
   return (rowCount ?? 0) > 0;
 }
+
+export interface MeetingListItem {
+  id: string;
+  title: string;
+  type: PlaybookId;
+  createdAt: string;
+  closedAt: string | null;
+  /** The first sentence of its summary or post-mortem; null until one is written. */
+  summary: string | null;
+}
+
+/** The first sentence is what a list can carry; the rest is one click away. */
+function firstSentence(text: string | null): string | null {
+  if (text === null) return null;
+  return (text.match(/^.*?[.!?](\s|$)/)?.[0] ?? text).trim();
+}
+
+export async function listMeetings(
+  pool: Pool,
+  orgId: string,
+  limit = 20,
+): Promise<MeetingListItem[]> {
+  const { rows } = await pool.query(
+    `select m.id, m.title, m.type, m.created_at, m.closed_at,
+            coalesce(s.summary, p.summary) as summary
+       from meetings m
+       left join meeting_summaries s on s.meeting_id = m.id
+       left join postmortems p on p.meeting_id = m.id
+      where m.org_id = $1
+      order by m.created_at desc
+      limit $2`,
+    [orgId, limit],
+  );
+  return rows.map((r) => ({
+    id: r.id as string,
+    title: r.title as string,
+    type: r.type as PlaybookId,
+    createdAt: new Date(r.created_at).toISOString(),
+    closedAt: r.closed_at === null ? null : new Date(r.closed_at).toISOString(),
+    summary: firstSentence(r.summary as string | null),
+  }));
+}

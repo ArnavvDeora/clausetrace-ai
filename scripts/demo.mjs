@@ -33,6 +33,7 @@ const replay = !argv.includes('--no-replay');
 const keep = argv.includes('--keep');
 const second = argv.includes('--second');
 const reset = argv.includes('--reset');
+const story = argv.includes('--story');
 
 const children = [];
 let shuttingDown = false;
@@ -161,18 +162,11 @@ if (rows[0].n < onDisk) {
 // retrieves. Five identical matches in the rail reads as a broken system rather than
 // as five faithful runs, so a rehearsal can clear what it left behind.
 if (reset) {
-  const { rowCount } = await pool.query(
-    `delete from knowledge_docs
-      where source = 'MEETING'
-        and source_url in (
-          select 'meeting://' || i.id from meetings i
-          join orgs o on o.id = i.org_id
-         where o.name = 'demo-org'
-        )`,
-  );
-  await pool.query(
-    `delete from meetings where org_id in (select id from orgs where name = 'demo-org')`,
-  );
+  // Both demo teams, and every memory they wrote: meetings, decisions, summaries.
+  // The public corpus has no org and is never touched.
+  const demoOrgs = `select id from orgs where name in ('demo-org', 'demo-story')`;
+  const { rowCount } = await pool.query(`delete from knowledge_docs where org_id in (${demoOrgs})`);
+  await pool.query(`delete from meetings where org_id in (${demoOrgs})`);
   say('1/6', `Cleared ${rowCount} document(s) from previous demo runs`);
 }
 
@@ -190,6 +184,30 @@ start('web', 'pnpm', ['--filter', '@clausetrace/web', 'dev', '--port', String(WE
   shell: process.platform === 'win32',
 });
 await waitFor('the dashboard', () => reachable(WEB_URL));
+
+if (story) {
+  // Three meetings that show everything, with no Discord: the presenter's main path,
+  // and the fallback when the live call does not cooperate.
+  if (!existsSync(join(ROOT, 'fixtures/story/story.wav'))) {
+    await run(process.execPath, ['scripts/make-fixture-wav.mjs', 'fixtures/story/story.wav', '100000']);
+  }
+  const { runStory } = await import('./demo-story.mjs');
+  await runStory({
+    apiUrl: API_URL,
+    webUrl: WEB_URL,
+    orgId: await ensureOrg(pool, 'demo-story'),
+    openUrl: (url) => {
+      console.log(`\n  ▶ ${url}\n`);
+      const opener =
+        process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : ['open', [url]];
+      spawn(opener[0], opener[1], { stdio: 'ignore', detached: true }).unref();
+    },
+    auto: argv.includes('--auto'),
+    log: (message) => say('story', message),
+  });
+  console.log('\n  The api and dashboard stay up for questions. Ctrl-C when you are done.');
+  await new Promise(() => {});
+}
 
 say('4/6', 'Opening a meeting');
 let meetingId;

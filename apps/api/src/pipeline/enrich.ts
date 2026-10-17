@@ -202,6 +202,7 @@ export function createEnricher(deps: EnricherDeps): Enricher {
             // Not hardcoded: a document written by a previous meeting comes back
             // labelled "Ours", which is the loop this product exists to close.
             source: m.source,
+            meetingId: m.meetingId,
           })),
         });
       } catch (err: unknown) {

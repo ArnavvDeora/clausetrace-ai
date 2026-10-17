@@ -426,3 +426,13 @@ describe('contradictions', () => {
     expect(state.contradictions.map((c) => c.previous.docId)).toEqual(['d1', 'd2']);
   });
 });
+
+describe('citation highlight', () => {
+  it('lights up the cited lines, and the same bullet again turns them off', () => {
+    useMeetingStore.getState().reset();
+    useMeetingStore.getState().highlightSegments(['s1', 's2']);
+    expect(useMeetingStore.getState().highlightedSegmentIds).toEqual(['s1', 's2']);
+    useMeetingStore.getState().highlightSegments(['s1', 's2']);
+    expect(useMeetingStore.getState().highlightedSegmentIds).toEqual([]);
+  });
+});

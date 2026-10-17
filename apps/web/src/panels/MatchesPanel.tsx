@@ -38,6 +38,16 @@ function provenanceOf(source: HistoricalMatch['source']): { label: string; capti
   return { label: 'Public', caption: 'mined post-mortem corpus' };
 }
 
+/** A decision is the precise memory of a meeting; the meeting's own card would repeat it. */
+export function dedupe(matches: HistoricalMatch[]): HistoricalMatch[] {
+  const decided = new Set(
+    matches.filter((m) => m.source === 'DECISION' && m.meetingId).map((m) => m.meetingId),
+  );
+  return matches.filter(
+    (m) => !(m.source === 'MEETING' && m.meetingId && decided.has(m.meetingId)),
+  );
+}
+
 function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
   const band = bandFor(match);
   const ours = match.source === 'MEETING' || match.source === 'DECISION';
@@ -49,7 +59,7 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
       // The treatment arm's primary measure: which match the participant read, and
       // when. Outside a study session this logs nothing.
       onClick={() => logStudyEvent(API_URL, 'match_opened', match.docId)}
-      className="flex flex-col gap-2.5 border-b border-edge-soft px-4 py-4"
+      className="flex animate-arrive flex-col gap-2.5 border-b border-edge-soft px-4 py-4"
     >
       <div className="flex flex-wrap items-center gap-2">
         <span
@@ -150,7 +160,7 @@ function MatchRow({ match }: { match: HistoricalMatch }): JSX.Element {
 }
 
 export function MatchesPanel(): JSX.Element {
-  const matches = useMeetingStore((s) => s.matches);
+  const matches = dedupe(useMeetingStore((s) => s.matches));
   const connection = useMeetingStore((s) => s.connection);
   const health = useMeetingStore((s) => s.health);
 

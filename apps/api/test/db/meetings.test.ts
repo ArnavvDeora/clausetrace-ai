@@ -10,7 +10,9 @@ import {
   setConsentMessageId,
   closeMeeting,
   setMeetingType,
+  listMeetings,
 } from '../../src/db/meetings.js';
+import { writeSummary } from '../../src/db/memory.js';
 
 let pool: Pool;
 let orgId: string;
@@ -115,5 +117,30 @@ describe('ensureOrg', () => {
     const first = await ensureOrg(pool, name);
     expect(await ensureOrg(pool, name)).toBe(first);
     expect(await ensureOrg(pool, `${name}-other`)).not.toBe(first);
+  });
+});
+
+describe('listMeetings', () => {
+  it('lists the org’s meetings newest first, with the first sentence of each summary', async () => {
+    const org = await createOrg(pool, 'list-org');
+    const older = await createMeeting(pool, { orgId: org, title: 'Auth planning', severity: 'SEV-3', type: 'planning' });
+    await writeSummary(pool, {
+      meetingId: older,
+      orgId: org,
+      title: 'Auth planning',
+      playbook: 'planning',
+      summary: 'Sessions live in Redis. Dev writes the store.',
+      notes: {},
+      generatedBy: 'llm',
+      chunks: [],
+      entities: [],
+    });
+    const newer = await createMeeting(pool, { orgId: org, title: 'Standup', severity: 'SEV-3' });
+
+    const list = await listMeetings(pool, org);
+    expect(list.map((m) => m.id)).toEqual([newer, older]);
+    expect(list[1]).toMatchObject({ title: 'Auth planning', type: 'planning', summary: 'Sessions live in Redis.' });
+    expect(list[0]!.summary).toBeNull();
+    await pool.query('delete from knowledge_docs where org_id = $1', [org]);
   });
 });

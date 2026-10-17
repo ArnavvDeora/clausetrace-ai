@@ -62,6 +62,8 @@ export interface IncidentState {
    * state because the transcript and the rail both need it and are not neighbours.
    */
   focusedEntityId: string | null;
+  /** The transcript lines a pressed note cites; empty when no note is pressed. */
+  highlightedSegmentIds: string[];
   /** The latest whole notes. Replace semantics, newest version wins. */
   notes: { version: number; sections: MeetingNotes } | null;
   meetingType: {
@@ -91,6 +93,7 @@ export function emptyState(): IncidentState {
     pendingState: null,
     suggestion: null,
     focusedEntityId: null,
+    highlightedSegmentIds: [],
     notes: null,
     meetingType: null,
     summaryReady: false,
@@ -212,6 +215,7 @@ interface MeetingStore extends IncidentState {
   markPending(state: IncidentLifecycleState): void;
   dismissSuggestion(): void;
   focusEntity(entityId: string | null): void;
+  highlightSegments(ids: string[]): void;
   reset(): void;
 }
 
@@ -258,6 +262,13 @@ export const useMeetingStore = create<MeetingStore>((set) => ({
     // focus you can enter and not leave is a trap.
     set((state) => ({
       focusedEntityId: state.focusedEntityId === entityId ? null : entityId,
+    }));
+  },
+
+  highlightSegments(ids) {
+    // The bullet is its own toggle: pressing it again clears what it lit up.
+    set((state) => ({
+      highlightedSegmentIds: state.highlightedSegmentIds.join('|') === ids.join('|') ? [] : ids,
     }));
   },
 
