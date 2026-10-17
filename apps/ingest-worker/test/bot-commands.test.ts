@@ -41,11 +41,19 @@ describe('toBotCommand', () => {
     expect(toBotCommand(interaction({ sub: 'dance' }))).toBeNull();
   });
 
-  it('defines /clausetrace with join and end, and /ask', () => {
+  it('maps dashboard to a request for the team’s link', () => {
+    expect(toBotCommand(interaction({ sub: 'dashboard' }))).toEqual({
+      kind: 'dashboard',
+      userId: 'u1',
+      voiceChannel: null,
+    });
+  });
+
+  it('defines /clausetrace with join, end and dashboard, and /ask', () => {
     const def = COMMANDS[0] as { name: string; options: Array<{ name: string }> };
     expect(COMMANDS.map((c) => c.name)).toEqual(['clausetrace', 'ask']);
     expect(def.name).toBe('clausetrace');
-    expect(def.options.map((o) => o.name)).toEqual(['join', 'end']);
+    expect(def.options.map((o) => o.name)).toEqual(['join', 'end', 'dashboard']);
   });
 
   it('maps /ask to a question from whoever asked', () => {

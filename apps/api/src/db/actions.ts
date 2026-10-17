@@ -39,10 +39,13 @@ export async function setActionItemStatus(
   id: string,
   status: 'open' | 'done',
   closedInMeeting?: string,
+  /** Null in development, where nothing is scoped. */
+  orgId: string | null = null,
 ): Promise<boolean> {
   const { rowCount } = await pool.query(
-    `update action_items set status = $2, closed_in_meeting = $3 where id = $1`,
-    [id, status, status === 'done' ? (closedInMeeting ?? null) : null],
+    `update action_items set status = $2, closed_in_meeting = $3
+      where id = $1 and ($4::uuid is null or org_id = $4::uuid)`,
+    [id, status, status === 'done' ? (closedInMeeting ?? null) : null, orgId],
   );
   return (rowCount ?? 0) > 0;
 }

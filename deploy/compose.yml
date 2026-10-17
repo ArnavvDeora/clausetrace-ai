@@ -1,0 +1,76 @@
+# Everything ClauseTrace needs, on one machine.
+#   cd deploy && cp .env.example .env   # then fill it in (setup.sh does this for you)
+#   docker compose up -d --build
+name: clausetrace
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
+      POSTGRES_DB: clausetrace
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d clausetrace']
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Streams carry the transcript between worker and api; appendonly keeps what has
+    # not been consumed yet across a restart.
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      retries: 20
+
+  api:
+    build: { context: .., target: api }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@postgres:5432/clausetrace
+      REDIS_URL: redis://redis:6379
+      PORT: '8080'
+      CORS_ORIGIN: https://${DOMAIN}
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:8080/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 10s
+      start_period: 60s
+      retries: 6
+
+  worker:
+    build: { context: .., target: worker }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      API_URL: http://api:8080
+      REDIS_URL: redis://redis:6379
+      WEB_URL: https://${DOMAIN}
+      AUDIO_SOURCE: discord
+      ASR_PROVIDER: deepgram
+    depends_on:
+      api: { condition: service_healthy }
+
+  web:
+    build: { context: .., target: web }
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in deploy/.env}
+    ports: ['80:80', '443:443', '443:443/udp']
+    volumes: [caddydata:/data, caddyconfig:/config]
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  redisdata:
+  caddydata:
+  caddyconfig:

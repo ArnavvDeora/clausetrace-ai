@@ -10,6 +10,7 @@ import { Landing } from './Landing.js';
 import { OpenItems } from './panels/OpenItems.js';
 import { Contradictions } from './panels/Contradictions.js';
 import { useMeetingStore } from './store/meetingStore.js';
+import { orgFromToken, UNAUTHORISED } from './auth.js';
 import { askMemory, fetchOpenItems, markItemDone, type OpenActionItem } from './api.js';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
@@ -18,13 +19,37 @@ const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
  * meeting's room — and tests can choose which.
  */
 export function App(): JSX.Element {
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    const onRefused = (): void => setExpired(true);
+    window.addEventListener(UNAUTHORISED, onRefused);
+    return () => window.removeEventListener(UNAUTHORISED, onRefused);
+  }, []);
+  if (expired) return <Expired />;
+
   const params = new URLSearchParams(window.location.search);
   const meetingId = params.get('meeting') ?? '';
   if (meetingId === '') {
-    const orgId = params.get('org') ?? import.meta.env.VITE_ORG_ID ?? null;
+    const orgId = params.get('org') ?? orgFromToken() ?? import.meta.env.VITE_ORG_ID ?? null;
     return <Landing apiUrl={API_URL} orgId={orgId} />;
   }
   return <Dashboard meetingId={meetingId} />;
+}
+
+/** The only login there is: a fresh link from the bot. */
+function Expired(): JSX.Element {
+  return (
+    <div className="flex h-screen items-center justify-center bg-ink px-4 text-fg">
+      <div className="max-w-md text-center">
+        <h1 className="text-[22px] font-semibold text-fg-bright">This link has expired</h1>
+        <p className="mt-3 text-[14px] text-fg-mid">
+          Dashboard links from the bot work for 30 days. In your team&apos;s Discord, type{' '}
+          <code className="rounded bg-ink-chip px-1.5 py-0.5 font-mono text-fg">/clausetrace dashboard</code> for a
+          new one.
+        </p>
+      </div>
+    </div>
+  );
 }
 
 function Dashboard({ meetingId }: { meetingId: string }): JSX.Element {

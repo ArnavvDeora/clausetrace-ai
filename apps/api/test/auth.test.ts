@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import type { Pool } from 'pg';
-import { signJwt } from '../src/auth/jwt.js';
+import { signJwt, verifyJwt } from '../src/auth/jwt.js';
 import { createPool } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { createOrg, createMeeting } from '../src/db/meetings.js';
@@ -15,6 +15,7 @@ let orgB: string;
 let meetingInA: string;
 
 const tokenFor = (org: string): string => signJwt({ org, sub: 'priya' }, SECRET, 3600);
+const viewerFor = (org: string): string => signJwt({ org, role: 'viewer' }, SECRET, 3600);
 
 beforeAll(async () => {
   pool = createPool();
@@ -105,5 +106,91 @@ describe('with a secret configured', () => {
 
   it('leaves the health endpoint open, because a probe has no token', async () => {
     await request(app()).get('/api/health').expect(200);
+  });
+});
+
+describe('links and roles', () => {
+  const app = () => createServer({ pool, authSecret: SECRET });
+
+  it('mints a 30-day viewer link for the service token’s own org', async () => {
+    const res = await request(app())
+      .post('/api/links')
+      .set('authorization', `Bearer ${tokenFor(orgA)}`)
+      .expect(201);
+
+    const verified = verifyJwt(res.body.token, SECRET);
+    expect(verified.ok && verified.claims).toMatchObject({ org: orgA, role: 'viewer' });
+    const days = (Date.parse(res.body.expiresAt) - Date.now()) / 86_400_000;
+    expect(days).toBeGreaterThan(29.9);
+    expect(days).toBeLessThan(30.1);
+  });
+
+  it('does not let a viewer mint links, or a leaked link would never expire', async () => {
+    await request(app())
+      .post('/api/links')
+      .set('authorization', `Bearer ${viewerFor(orgA)}`)
+      .expect(403);
+  });
+
+  it('does not let a viewer open meetings: only the bot does', async () => {
+    await request(app())
+      .post('/api/meetings')
+      .set('authorization', `Bearer ${viewerFor(orgA)}`)
+      .send({ orgId: orgA, title: 'From a browser' })
+      .expect(403);
+  });
+
+  it('lets a viewer read its own team’s meetings', async () => {
+    await request(app())
+      .get(`/api/meetings/${meetingInA}`)
+      .set('authorization', `Bearer ${viewerFor(orgA)}`)
+      .expect(200);
+  });
+
+  it('is unavailable with auth off: there is nothing to sign with', async () => {
+    await request(createServer({ pool })).post('/api/links').expect(501);
+  });
+});
+
+describe('tenant gaps', () => {
+  const app = () => createServer({ pool, authSecret: SECRET, onConsume: () => {} });
+
+  it('refuses to mark another org’s action item done', async () => {
+    const { rows } = await pool.query(
+      `insert into action_items (org_id, meeting_id, text) values ($1, $2, 'ship it') returning id`,
+      [orgA, meetingInA],
+    );
+    await request(app())
+      .patch(`/api/action-items/${rows[0].id}`)
+      .set('authorization', `Bearer ${tokenFor(orgB)}`)
+      .send({ status: 'done' })
+      .expect(404);
+    const after = await pool.query('select status from action_items where id = $1', [rows[0].id]);
+    expect(after.rows[0].status).toBe('open');
+  });
+
+  it('refuses to start a consumer for another org’s meeting', async () => {
+    await request(app())
+      .post(`/api/meetings/${meetingInA}/consume`)
+      .set('authorization', `Bearer ${tokenFor(orgB)}`)
+      .expect(404);
+  });
+
+  it('keeps /api/search to the public corpus, never another team’s memory', async () => {
+    let scope: unknown;
+    const server = createServer({
+      pool,
+      authSecret: SECRET,
+      search: async (req) => {
+        scope = req.scope;
+        return [];
+      },
+    });
+    await request(server)
+      .post('/api/search')
+      .set('authorization', `Bearer ${tokenFor(orgB)}`)
+      .send({ situationText: 'redis sessions' })
+      .expect(200);
+    expect(scope).toMatchObject({ sources: ['MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED'] });
   });
 });

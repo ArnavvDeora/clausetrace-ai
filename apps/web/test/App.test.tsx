@@ -72,3 +72,16 @@ describe('App columns', () => {
     expect(screen.getByLabelText('Entities')).toBeInTheDocument();
   });
 });
+
+describe('an expired link', () => {
+  it('says how to get a new one instead of showing an empty room', async () => {
+    const { UNAUTHORISED } = await import('../src/auth.js');
+    const { act } = await import('@testing-library/react');
+    render(<App />);
+    act(() => {
+      window.dispatchEvent(new Event(UNAUTHORISED));
+    });
+    expect(screen.getByRole('heading', { name: /link has expired/i })).toBeInTheDocument();
+    expect(screen.getByText('/clausetrace dashboard')).toBeInTheDocument();
+  });
+});

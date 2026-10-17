@@ -5,3 +5,8 @@ node_modules
 docs
 e2e
 .superpowers
+.worktrees
+models
+.env
+deploy/.env
+fixtures/**/*.wav

@@ -4,7 +4,8 @@ import type { CommandGatewayPort } from './ports.js';
 
 export interface BotDeps {
   api: MeetingsApi;
-  dashboardLink: (meetingId: string) => string;
+  /** A meeting's live view, or the team's front page for null. */
+  dashboardLink: (meetingId: string | null) => string | Promise<string>;
   /** Posts into a channel; absent, the summary is not posted when a meeting ends. */
   post?: (channelId: string, text: string) => Promise<void>;
   /** How often, and how many times, to look for the summary after a meeting ends. */
@@ -36,7 +37,7 @@ export function createCommandHandler(deps: BotDeps): (cmd: BotCommand) => Promis
 
     const here = sessions.get(voice.id);
     if (here !== undefined) {
-      return privately(`Already taking notes in <#${voice.id}>: ${deps.dashboardLink(here)}`);
+      return privately(`Already taking notes in <#${voice.id}>: ${await deps.dashboardLink(here)}`);
     }
     // One worker holds one voice connection.
     const elsewhere = [...sessions.keys()][0];
@@ -48,7 +49,7 @@ export function createCommandHandler(deps: BotDeps): (cmd: BotCommand) => Promis
     try {
       const id = await deps.api.open({ title: name, channelId: voice.id });
       sessions.set(voice.id, id);
-      const started = `🎙️ Taking notes for **${name}** in <#${voice.id}>. Live view: ${deps.dashboardLink(id)}`;
+      const started = `🎙️ Taking notes for **${name}** in <#${voice.id}>. Live view: ${await deps.dashboardLink(id)}`;
       // What earlier meetings promised is the first thing worth saying in this one.
       const open = (await deps.api.openItems().catch(() => [])).slice(0, OPEN_ITEMS_SHOWN);
       if (open.length === 0) return publicly(started);
@@ -103,13 +104,21 @@ export function createCommandHandler(deps: BotDeps): (cmd: BotCommand) => Promis
       await deps.api.close(meetingId);
       sessions.delete(channelId);
       void postClosing(channelId, meetingId);
-      return publicly(`✅ Meeting ended. The summary is being written: ${deps.dashboardLink(meetingId)}`);
+      return publicly(`✅ Meeting ended. The summary is being written: ${await deps.dashboardLink(meetingId)}`);
     } catch (err: unknown) {
       return privately(`Couldn't end the meeting: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
+  async function dashboard(): Promise<BotReply> {
+    return privately(
+      `Your team's dashboard: ${await deps.dashboardLink(null)}
+The link works for 30 days. Share it only inside the team.`,
+    );
+  }
+
   return (cmd) => {
+    if (cmd.kind === 'dashboard') return dashboard();
     if (cmd.kind === 'join') return join(cmd.voiceChannel, cmd.title);
     if (cmd.kind === 'ask') return ask(cmd.voiceChannel, cmd.question);
     return end(cmd.voiceChannel);

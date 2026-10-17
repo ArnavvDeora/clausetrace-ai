@@ -24,7 +24,11 @@ export interface MeetingsApi {
   openItems(): Promise<OpenItem[]>;
   /** What to post when a meeting ends; null until closure has written it. */
   closingText(meetingId: string): Promise<string | null>;
+  /** A viewer token for dashboard links; null when the api runs without auth. */
+  link(): Promise<ViewerToken | null>;
 }
+
+import type { ViewerToken } from './links.js';
 
 export interface HttpMeetingsApiOptions {
   apiUrl: string;
@@ -91,6 +95,12 @@ export class HttpMeetingsApi implements MeetingsApi {
     const res = await this.request(`/api/action-items?orgId=${this.opts.orgId}`);
     if (!res.ok) return [];
     return (await res.json()) as OpenItem[];
+  }
+
+  async link(): Promise<ViewerToken | null> {
+    const res = await this.request('/api/links', { method: 'POST' });
+    if (res.status !== 201) return null;
+    return (await res.json()) as ViewerToken;
   }
 
   /** Its summary, or an incident's post-mortem — whichever closure wrote. */

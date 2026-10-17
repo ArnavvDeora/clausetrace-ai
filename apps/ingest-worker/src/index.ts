@@ -5,6 +5,7 @@ import { runIngest } from './pipeline.js';
 import { DiscordClient } from './discord/client.js';
 import { reportConsent } from './consent.js';
 import { startBot } from './bot/handler.js';
+import { createLinker } from './bot/links.js';
 import { HttpMeetingsApi } from './bot/meetings-api.js';
 
 const env = process.env;
@@ -83,13 +84,14 @@ if (discord) {
     throw new Error('ORG_ID is required for AUDIO_SOURCE=discord (run: node scripts/create-org.mjs)');
   }
   const webUrl = env.WEB_URL ?? 'http://localhost:5173';
+  const api = new HttpMeetingsApi({
+    apiUrl,
+    orgId,
+    ...(env.API_TOKEN ? { token: env.API_TOKEN } : {}),
+  });
   await startBot(discord, {
-    api: new HttpMeetingsApi({
-      apiUrl,
-      orgId,
-      ...(env.API_TOKEN ? { token: env.API_TOKEN } : {}),
-    }),
-    dashboardLink: (id) => `${webUrl}/?meeting=${id}`,
+    api,
+    dashboardLink: createLinker({ webUrl, mint: () => api.link() }),
     post: async (channelId, text) => {
       await discord.announce(channelId, text);
     },

@@ -25,6 +25,10 @@ export class FakeMeetingsApi implements MeetingsApi {
     return id;
   }
 
+  async link(): Promise<null> {
+    return null;
+  }
+
   async close(id: string): Promise<void> {
     this.closed.push(id);
   }

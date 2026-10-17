@@ -1,3 +1,4 @@
+import { apiFetch } from './auth.js';
 import { useState, type JSX } from 'react';
 
 export interface SearchMatch {
@@ -42,7 +43,7 @@ export function SearchApp({
     onSearch?.(query);
 
     try {
-      const res = await fetch(`${apiUrl}/api/search`, {
+      const res = await apiFetch(`${apiUrl}/api/search`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ situationText: query, entities: [], limit: 10 }),

@@ -81,6 +81,7 @@ describe('MeetingHeader', () => {
     await waitFor(() =>
       expect(spy).toHaveBeenCalledWith('http://api.test/api/meetings/i-1/close', {
         method: 'POST',
+        headers: {},
       }),
     );
   });

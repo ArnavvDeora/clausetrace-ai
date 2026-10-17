@@ -1,0 +1,27 @@
+# One origin for everything: the dashboard, its api and its socket. No CORS, and the
+# bundle's relative URLs work under any domain. Caddy fetches and renews the HTTPS
+# certificate for {$DOMAIN} on its own; "localhost" gets a local one, for a dry run.
+{$DOMAIN} {
+	encode zstd gzip
+
+	handle /api/* {
+		reverse_proxy api:8080
+	}
+	handle /socket.io/* {
+		reverse_proxy api:8080
+	}
+	handle {
+		root * /srv
+		# The dashboard is one page; ?meeting= and #t= are read in the browser.
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+	# Paths only: a dashboard link's token is in the fragment, which never reaches here.
+	log
+}
