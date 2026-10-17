@@ -1,6 +1,7 @@
 import { io } from 'socket.io-client';
 import { ServerEventSchema, type IncidentState as IncidentLifecycleState } from '@clausetrace/shared';
 import { useMeetingStore, startFlushLoop } from '../store/meetingStore.js';
+import { announceUnauthorised, authToken } from '../auth.js';
 
 /** Every server->client channel the dashboard listens on (§5.3). */
 const SERVER_EVENTS = [
@@ -31,7 +32,13 @@ export function requestIncidentState(state: IncidentLifecycleState): boolean {
 }
 
 export function connectMeetingSocket(meetingId: string, url: string): () => void {
-  const socket = io(url, { transports: ['websocket'] });
+  const token = authToken();
+  const socket = io(url, { transports: ['websocket'], ...(token ? { auth: { token } } : {}) });
+
+  // The api answers a token it will not accept with a forbidden error per meeting.
+  socket.on('meeting:error', (e: { error?: string }) => {
+    if (e?.error === 'forbidden') announceUnauthorised();
+  });
   const stopFlush = startFlushLoop(100);
   const store = useMeetingStore.getState();
 

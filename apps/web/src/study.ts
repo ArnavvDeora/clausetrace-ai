@@ -1,3 +1,4 @@
+import { apiFetch } from './auth.js';
 /**
  * The study's client half (§7.6). Events go to the api rather than being timed by
  * hand, so the primary measure comes out of the system and not out of somebody's
@@ -18,7 +19,7 @@ export function logStudyEvent(
 ): void {
   if (STUDY_SESSION_ID === null) return;
 
-  void fetch(`${apiUrl}/api/study/sessions/${STUDY_SESSION_ID}/events`, {
+  void apiFetch(`${apiUrl}/api/study/sessions/${STUDY_SESSION_ID}/events`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ kind, payload }),

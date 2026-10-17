@@ -1,3 +1,4 @@
+import { apiFetch } from './auth.js';
 import type { PlaybookId } from '@clausetrace/playbooks';
 import type { MeetingNotes } from '@clausetrace/shared';
 import type { MeetingMeta } from './store/meetingStore.js';
@@ -20,13 +21,13 @@ async function expectOk(res: Response, what: string): Promise<void> {
 }
 
 export async function fetchMeeting(apiUrl: string, id: string): Promise<MeetingMeta> {
-  const res = await fetch(`${apiUrl}/api/meetings/${id}`);
+  const res = await apiFetch(`${apiUrl}/api/meetings/${id}`);
   await expectOk(res, 'fetch meeting');
   return (await res.json()) as MeetingMeta;
 }
 
 export async function closeMeeting(apiUrl: string, id: string): Promise<{ mttrSeconds: number }> {
-  const res = await fetch(`${apiUrl}/api/meetings/${id}/close`, { method: 'POST' });
+  const res = await apiFetch(`${apiUrl}/api/meetings/${id}/close`, { method: 'POST' });
   await expectOk(res, 'close meeting');
   const body = (await res.json()) as { mttrSeconds: number };
   return { mttrSeconds: body.mttrSeconds };
@@ -37,7 +38,7 @@ export async function setMeetingType(
   meetingId: string,
   type: PlaybookId,
 ): Promise<void> {
-  const res = await fetch(`${apiUrl}/api/meetings/${meetingId}/type`, {
+  const res = await apiFetch(`${apiUrl}/api/meetings/${meetingId}/type`, {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ type }),
@@ -75,7 +76,7 @@ export async function askMemory(
   apiUrl: string,
   q: { orgId: string; question: string; meetingId: string },
 ): Promise<Answer> {
-  const res = await fetch(`${apiUrl}/api/ask`, {
+  const res = await apiFetch(`${apiUrl}/api/ask`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(q),
@@ -94,14 +95,14 @@ export interface OpenActionItem {
 }
 
 export async function fetchOpenItems(apiUrl: string, orgId: string): Promise<OpenActionItem[]> {
-  const res = await fetch(`${apiUrl}/api/action-items?orgId=${orgId}`);
+  const res = await apiFetch(`${apiUrl}/api/action-items?orgId=${orgId}`);
   await expectOk(res, 'fetch open items');
   return (await res.json()) as OpenActionItem[];
 }
 
 /** Closed in this meeting: the record says where the promise was kept, not only that it was. */
 export async function markItemDone(apiUrl: string, id: string, meetingId: string): Promise<void> {
-  const res = await fetch(`${apiUrl}/api/action-items/${id}`, {
+  const res = await apiFetch(`${apiUrl}/api/action-items/${id}`, {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ status: 'done', meetingId }),
@@ -119,7 +120,7 @@ export interface MeetingListItem {
 }
 
 export async function fetchMeetings(apiUrl: string, orgId: string): Promise<MeetingListItem[]> {
-  const res = await fetch(`${apiUrl}/api/meetings?orgId=${orgId}`);
+  const res = await apiFetch(`${apiUrl}/api/meetings?orgId=${orgId}`);
   await expectOk(res, 'fetch meetings');
   return (await res.json()) as MeetingListItem[];
 }
@@ -134,7 +135,7 @@ export interface StoredSummary {
 }
 
 export async function fetchSummary(apiUrl: string, id: string): Promise<StoredSummary | null> {
-  const res = await fetch(`${apiUrl}/api/meetings/${id}/summary`);
+  const res = await apiFetch(`${apiUrl}/api/meetings/${id}/summary`);
   if (res.status === 404) return null;
   await expectOk(res, 'fetch summary');
   return (await res.json()) as StoredSummary;
@@ -144,7 +145,7 @@ export async function fetchPostmortem(
   apiUrl: string,
   id: string,
 ): Promise<StoredPostmortem | null> {
-  const res = await fetch(`${apiUrl}/api/meetings/${id}/postmortem`);
+  const res = await apiFetch(`${apiUrl}/api/meetings/${id}/postmortem`);
   if (res.status === 404) return null;
   await expectOk(res, 'fetch post-mortem');
   return (await res.json()) as StoredPostmortem;

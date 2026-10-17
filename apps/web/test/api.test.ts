@@ -44,7 +44,7 @@ describe('fetchMeeting', () => {
   it('calls the meeting endpoint', async () => {
     const spy = stubFetch({ status: 200, body: meta });
     await fetchMeeting('http://api.test', 'i-1');
-    expect(spy).toHaveBeenCalledWith('http://api.test/api/meetings/i-1');
+    expect(spy).toHaveBeenCalledWith('http://api.test/api/meetings/i-1', { headers: {} });
   });
 
   it('throws on a missing meeting', async () => {
@@ -131,7 +131,7 @@ describe('open items', () => {
   it('fetches the org’s open items', async () => {
     const spy = stubFetch({ status: 200, body: [] });
     expect(await fetchOpenItems('http://api.test', 'o')).toEqual([]);
-    expect(spy).toHaveBeenCalledWith('http://api.test/api/action-items?orgId=o');
+    expect(spy).toHaveBeenCalledWith('http://api.test/api/action-items?orgId=o', { headers: {} });
   });
 
   it('marks an item done in the meeting that closed it', async () => {
