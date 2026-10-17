@@ -436,3 +436,39 @@ describe('citation highlight', () => {
     expect(useMeetingStore.getState().highlightedSegmentIds).toEqual([]);
   });
 });
+
+describe('brief and agenda', () => {
+  const M = '3f8a1c2e-0000-4000-8000-000000000001';
+  it('keeps the brief and replaces the agenda wholesale', () => {
+    let s = emptyState();
+    s = applyEvent(s, {
+      type: 'brief:ready',
+      meetingId: M,
+      seq: '0-5',
+      brief: {
+        topic: 't',
+        headline: 'h',
+        points: [],
+        openQuestions: [],
+        notCovered: [],
+        suggestedAgenda: [],
+        sources: [],
+        generatedBy: 'empty',
+      },
+    });
+    s = applyEvent(s, {
+      type: 'agenda:update',
+      meetingId: M,
+      seq: '1-0',
+      items: [{ text: 'a', status: 'pending', segmentIds: [] }],
+    });
+    s = applyEvent(s, {
+      type: 'agenda:update',
+      meetingId: M,
+      seq: '2-0',
+      items: [{ text: 'a', status: 'decided', segmentIds: ['s1'] }],
+    });
+    expect(s.brief?.headline).toBe('h');
+    expect(s.agenda).toEqual([{ text: 'a', status: 'decided', segmentIds: ['s1'] }]);
+  });
+});

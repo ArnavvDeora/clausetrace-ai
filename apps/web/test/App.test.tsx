@@ -85,3 +85,37 @@ describe('an expired link', () => {
     expect(screen.getByText('/clausetrace dashboard')).toBeInTheDocument();
   });
 });
+
+describe('brief and agenda in the room', () => {
+  it('shows the brief and the agenda once the meeting has them', async () => {
+    const { act } = await import('@testing-library/react');
+    render(<App />);
+    act(() => {
+      const store = useMeetingStore.getState();
+      store.enqueue({
+        type: 'brief:ready',
+        meetingId: '3f8a1c2e-0000-4000-8000-000000000001',
+        seq: '1-0',
+        brief: {
+          topic: 't',
+          headline: 'Sessions are in Redis.',
+          points: [],
+          openQuestions: [],
+          notCovered: [],
+          suggestedAgenda: [],
+          sources: [],
+          generatedBy: 'template',
+        },
+      });
+      store.enqueue({
+        type: 'agenda:update',
+        meetingId: '3f8a1c2e-0000-4000-8000-000000000001',
+        seq: '2-0',
+        items: [{ text: 'Session store', status: 'discussed', segmentIds: ['s1'] }],
+      });
+      store.flush();
+    });
+    expect(screen.getByText('Sessions are in Redis.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Session store' })).toBeInTheDocument();
+  });
+});
