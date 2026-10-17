@@ -10,6 +10,7 @@ import {
   closeMeeting,
   setConsentMessageId,
   setMeetingType,
+  listMeetings,
 } from './db/meetings.js';
 import { readPostmortem } from './db/postmortems.js';
 import { readSummary } from './db/memory.js';
@@ -172,6 +173,18 @@ export function createServer(deps: ServerDeps = {}): Express {
 
   if (deps.pool) {
     const pool = deps.pool;
+
+    // The front door's list: what this team has met about, newest first.
+    app.get('/api/meetings', (req, res) => {
+      const orgId = orgOf(req) ?? (typeof req.query.orgId === 'string' ? req.query.orgId : '');
+      if (!UUID.test(orgId)) {
+        res.status(400).json({ error: 'invalid_org' });
+        return;
+      }
+      void listMeetings(pool, orgId)
+        .then((meetings) => res.json(meetings))
+        .catch(() => res.status(500).json({ error: 'read_failed' }));
+    });
 
     app.post('/api/meetings', (req, res) => {
       const parsed = CreateMeetingSchema.safeParse(req.body);

@@ -108,3 +108,16 @@ describe('GET /api/meetings/:id/summary', () => {
     await pool.query('delete from knowledge_docs where meeting_id = $1', [id]);
   });
 });
+
+describe('GET /api/meetings', () => {
+  it('lists the org’s meetings', async () => {
+    const id = await createMeeting(pool, { orgId, title: 'Listed', severity: 'SEV-3' });
+    const res = await request(createServer({ pool })).get(`/api/meetings?orgId=${orgId}`);
+    expect(res.status).toBe(200);
+    expect(res.body.map((m: { id: string }) => m.id)).toContain(id);
+  });
+
+  it('refuses a malformed org', async () => {
+    expect((await request(createServer({ pool })).get('/api/meetings?orgId=nope')).status).toBe(400);
+  });
+});

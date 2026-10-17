@@ -3,7 +3,15 @@ import { render, screen } from '@testing-library/react';
 import { useMeetingStore } from '../src/store/meetingStore.js';
 import { App } from '../src/App.js';
 
+// The dashboard tests are about layout, not the socket; a real connection would only
+// leave reconnect timers running after the file finishes.
+vi.mock('../src/socket/client.js', () => ({
+  connectMeetingSocket: () => () => undefined,
+  requestIncidentState: vi.fn(),
+}));
+
 beforeEach(() => {
+  window.history.pushState({}, '', '/?meeting=i-1');
   useMeetingStore.getState().reset();
   vi.stubGlobal(
     'fetch',
@@ -34,9 +42,10 @@ describe('App', () => {
     expect(screen.getByLabelText('Entities')).toBeInTheDocument();
   });
 
-  it('prompts for a meeting when the url names none', () => {
+  it('opens on the landing page when the url names no meeting', () => {
+    window.history.pushState({}, '', '/');
     render(<App />);
-    expect(screen.getByText(/no meeting selected/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent("Your team's memory, in the meeting.");
   });
 
   it('states plainly that nothing has matched yet, rather than showing an empty box', () => {

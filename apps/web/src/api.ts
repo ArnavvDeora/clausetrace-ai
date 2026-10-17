@@ -109,6 +109,21 @@ export async function markItemDone(apiUrl: string, id: string, meetingId: string
   await expectOk(res, 'mark item done');
 }
 
+export interface MeetingListItem {
+  id: string;
+  title: string;
+  type: PlaybookId;
+  createdAt: string;
+  closedAt: string | null;
+  summary: string | null;
+}
+
+export async function fetchMeetings(apiUrl: string, orgId: string): Promise<MeetingListItem[]> {
+  const res = await fetch(`${apiUrl}/api/meetings?orgId=${orgId}`);
+  await expectOk(res, 'fetch meetings');
+  return (await res.json()) as MeetingListItem[];
+}
+
 /** What a meeting that is not an incident leaves behind (GET /api/meetings/:id/summary). */
 export interface StoredSummary {
   playbook: PlaybookId;

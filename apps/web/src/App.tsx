@@ -6,40 +6,29 @@ import { TranscriptPanel } from './panels/TranscriptPanel.js';
 import { MatchesPanel } from './panels/MatchesPanel.js';
 import { EntitiesPanel } from './panels/EntitiesPanel.js';
 import { NotesPanel } from './panels/NotesPanel.js';
+import { Landing } from './Landing.js';
 import { OpenItems } from './panels/OpenItems.js';
 import { Contradictions } from './panels/Contradictions.js';
 import { useMeetingStore } from './store/meetingStore.js';
 import { askMemory, fetchOpenItems, markItemDone, type OpenActionItem } from './api.js';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
-const MEETING_ID = new URLSearchParams(window.location.search).get('meeting') ?? '';
-
 /**
- * Shown instead of the header, not instead of the app: the panels below still say
- * plainly what would fill them, which is more use than a dead end.
+ * Read at render, not at module load, so the same bundle serves the front door and a
+ * meeting's room — and tests can choose which.
  */
-function NoMeeting(): JSX.Element {
-  return (
-    <header className="flex flex-none flex-wrap items-center gap-x-5 gap-y-2 border-b border-edge bg-ink-header px-5 py-3.5">
-      <span className="font-mono text-[10px] font-semibold uppercase tracking-badge text-fg-faint">
-        ClauseTrace
-      </span>
-      <span className="text-[15px] font-semibold text-fg">No meeting selected</span>
-      <span className="text-[13px] text-fg-mid">
-        ClauseTrace opens against one live meeting, and this URL names none.
-      </span>
-      <span className="rounded border border-edge bg-ink-sunken px-2.5 py-1.5 font-mono text-[12px] text-fg-dim">
-        ?meeting=<span className="text-signal-info">&lt;meeting-id&gt;</span>
-      </span>
-    </header>
-  );
+export function App(): JSX.Element {
+  const params = new URLSearchParams(window.location.search);
+  const meetingId = params.get('meeting') ?? '';
+  if (meetingId === '') {
+    const orgId = params.get('org') ?? import.meta.env.VITE_ORG_ID ?? null;
+    return <Landing apiUrl={API_URL} orgId={orgId} />;
+  }
+  return <Dashboard meetingId={meetingId} />;
 }
 
-export function App(): JSX.Element {
-  useEffect(() => {
-    if (MEETING_ID === '') return;
-    return connectMeetingSocket(MEETING_ID, API_URL);
-  }, []);
+function Dashboard({ meetingId }: { meetingId: string }): JSX.Element {
+  useEffect(() => connectMeetingSocket(meetingId, API_URL), [meetingId]);
 
   // Memory belongs to the team, so it waits for the meeting to say which team that is.
   const orgId = useMeetingStore((s) => s.meeting?.orgId);
@@ -64,11 +53,7 @@ export function App(): JSX.Element {
 
   return (
     <div className="flex h-screen flex-col bg-ink text-fg">
-      {MEETING_ID === '' ? (
-        <NoMeeting />
-      ) : (
-        <MeetingHeader apiUrl={API_URL} meetingId={MEETING_ID} />
-      )}
+      <MeetingHeader apiUrl={API_URL} meetingId={meetingId} />
 
       {/*
         Memory, then what is being said, then what it amounts to: "Seen before" stays
@@ -82,12 +67,12 @@ export function App(): JSX.Element {
             <>
               <AskBox
                 ask={(question) =>
-                  askMemory(API_URL, { orgId, question, meetingId: MEETING_ID })
+                  askMemory(API_URL, { orgId, question, meetingId: meetingId })
                 }
               />
               <OpenItems
                 items={openItems}
-                onDone={(id) => markItemDone(API_URL, id, MEETING_ID)}
+                onDone={(id) => markItemDone(API_URL, id, meetingId)}
               />
             </>
           )}

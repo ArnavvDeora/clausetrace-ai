@@ -106,10 +106,25 @@ test.describe.serial('walking skeleton', () => {
   });
 });
 
-// Deliberately outside the serial block and without a meeting: the rail must
-// render its empty states on their own, with no pipeline behind them.
-test('renders the layout B rail alongside the transcript', async ({ page }) => {
+test('opens on the landing page when no meeting is named', async ({ page }) => {
   await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    "Your team's memory, in the meeting.",
+  );
+});
+
+// Deliberately outside the serial block, in a meeting nothing has been replayed into:
+// the rail must render its empty states on their own, with no pipeline behind them.
+test('renders the layout B rail alongside the transcript', async ({ page }) => {
+  const id = execFileSync(process.execPath, ['scripts/seed-demo-meeting.mjs'], {
+    encoding: 'utf8',
+    cwd: ROOT,
+  })
+    .trim()
+    .split('\n')
+    .pop()!
+    .trim();
+  await page.goto(`/?meeting=${id}`);
   await expect(page.getByLabel('Live transcript')).toBeVisible();
   await expect(page.getByLabel('Seen before')).toBeVisible();
   await expect(page.getByLabel('Entities')).toBeVisible();
