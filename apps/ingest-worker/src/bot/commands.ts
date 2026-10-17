@@ -6,6 +6,7 @@ export interface VoiceChannelRef {
 export type BotCommand =
   | { kind: 'join'; userId: string; voiceChannel: VoiceChannelRef | null; title: string | null }
   | { kind: 'end'; userId: string; voiceChannel: VoiceChannelRef | null }
+  | { kind: 'dashboard'; userId: string; voiceChannel: VoiceChannelRef | null }
   | { kind: 'ask'; userId: string; voiceChannel: VoiceChannelRef | null; question: string };
 
 export interface BotReply {
@@ -29,6 +30,7 @@ export const COMMANDS = [
         options: [{ type: 3, name: 'title', description: 'What the meeting is about', required: false }],
       },
       { type: 1, name: 'end', description: 'End the meeting and write the summary' },
+      { type: 1, name: 'dashboard', description: "Get a link to your team's dashboard" },
     ],
   },
   {
@@ -68,5 +70,6 @@ export function toBotCommand(i: InteractionLike): BotCommand | null {
     return { kind: 'join', userId: i.user.id, voiceChannel, title: i.options.getString('title') };
   }
   if (sub === 'end') return { kind: 'end', userId: i.user.id, voiceChannel };
+  if (sub === 'dashboard') return { kind: 'dashboard', userId: i.user.id, voiceChannel };
   return null;
 }

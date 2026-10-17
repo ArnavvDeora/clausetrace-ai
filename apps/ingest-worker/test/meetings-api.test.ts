@@ -31,6 +31,21 @@ describe('HttpMeetingsApi', () => {
     expect((f.calls[0]!.init.headers as Record<string, string>).authorization).toBe('Bearer t');
   });
 
+  it('asks the api for a viewer link token', async () => {
+    const f = fakeFetch([{ status: 201, body: { token: 'v', expiresAt: '2026-11-16T00:00:00.000Z' } }]);
+    const api = new HttpMeetingsApi({ apiUrl: 'http://api', orgId: ORG, token: 't', fetchImpl: f.impl });
+
+    expect(await api.link()).toEqual({ token: 'v', expiresAt: '2026-11-16T00:00:00.000Z' });
+    expect(f.calls[0]!.url).toBe('http://api/api/links');
+    expect(f.calls[0]!.init.method).toBe('POST');
+  });
+
+  it('has no link token when auth is off', async () => {
+    const f = fakeFetch([{ status: 501 }]);
+    const api = new HttpMeetingsApi({ apiUrl: 'http://api', orgId: ORG, fetchImpl: f.impl });
+    expect(await api.link()).toBeNull();
+  });
+
   it('throws with the status when the api refuses to open', async () => {
     const f = fakeFetch([{ status: 500 }]);
     const api = new HttpMeetingsApi({ apiUrl: 'http://api', orgId: ORG, fetchImpl: f.impl });

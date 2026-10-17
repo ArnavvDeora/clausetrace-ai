@@ -24,7 +24,7 @@ beforeEach(async () => {
   posts = [];
   await startBot(gateway, {
     api,
-    dashboardLink: (id) => `http://dash/?meeting=${id}`,
+    dashboardLink: (id) => (id === null ? 'http://dash/' : `http://dash/?meeting=${id}`),
     post: async (channelId, text) => {
       posts.push([channelId, text]);
     },
@@ -36,6 +36,12 @@ beforeEach(async () => {
 describe('the ClauseTrace bot', () => {
   it('registers its commands on start', () => {
     expect(gateway.registered).toBe(true);
+  });
+
+  it('hands out the team’s dashboard link privately', async () => {
+    const reply = await gateway.invoke({ kind: 'dashboard', userId: 'u1', voiceChannel: null });
+    expect(reply.ephemeral).toBe(true);
+    expect(reply.text).toContain('http://dash/');
   });
 
   it('opens a meeting in the caller voice channel and links the dashboard', async () => {
