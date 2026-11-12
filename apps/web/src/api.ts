@@ -138,6 +138,38 @@ export async function startMeeting(
   return body.id;
 }
 
+export interface Integrations {
+  github: boolean;
+  zoom: boolean;
+  meetAndTeams: boolean;
+}
+
+/** What this deployment can do; nothing, if it cannot say. */
+export async function fetchIntegrations(apiUrl: string): Promise<Integrations> {
+  const res = await apiFetch(`${apiUrl}/api/integrations`);
+  if (!res.ok) return { github: false, zoom: false, meetAndTeams: false };
+  return (await res.json()) as Integrations;
+}
+
+/** Files one action item; the room learns the issue number from the socket. */
+export async function fileTicket(
+  apiUrl: string,
+  meetingId: string,
+  item: { text: string; owner?: string | null; segmentIds: string[] },
+): Promise<void> {
+  const res = await apiFetch(`${apiUrl}/api/meetings/${meetingId}/tickets`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text: item.text, owner: item.owner ?? null, segmentIds: item.segmentIds }),
+  });
+  await expectOk(res, 'file ticket');
+}
+
+export async function fileAllTickets(apiUrl: string, meetingId: string): Promise<void> {
+  const res = await apiFetch(`${apiUrl}/api/meetings/${meetingId}/tickets/all`, { method: 'POST' });
+  await expectOk(res, 'file all tickets');
+}
+
 export interface MeetingListItem {
   id: string;
   title: string;

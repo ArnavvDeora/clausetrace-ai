@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type {
   AgendaItem,
   Brief,
+  TicketFiledEvent,
   ContradictionEvent,
   EntityExtractedEvent,
   EntityMention,
@@ -82,6 +83,8 @@ export interface IncidentState {
   brief: Brief | null;
   /** Replace semantics: each update is the whole agenda. */
   agenda: AgendaItem[];
+  /** Action items filed in the tracker, by their text: the notes link them by it. */
+  tickets: Record<string, TicketFiledEvent>;
   lastSeq: string | null;
   connection: ConnectionStatus;
 }
@@ -106,6 +109,7 @@ export function emptyState(): IncidentState {
     contradictions: [],
     brief: null,
     agenda: [],
+    tickets: {},
     lastSeq: null,
     connection: 'connecting',
   };
@@ -218,6 +222,9 @@ export function applyEvent(state: IncidentState, event: ServerEvent): IncidentSt
 
     case 'agenda:update':
       return { ...state, agenda: event.items, lastSeq };
+
+    case 'ticket:filed':
+      return { ...state, tickets: { ...state.tickets, [event.text]: event }, lastSeq };
   }
 }
 
