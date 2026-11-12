@@ -26,6 +26,8 @@ import {
 import { signJwt, verifyJwt } from './auth/jwt.js';
 import type { AgendaItem, Brief } from '@clausetrace/shared';
 import { readAgenda, readBrief, saveAgenda } from './db/briefs.js';
+import type { TicketService } from './pipeline/ticket-service.js';
+import { readNotes } from './db/notes.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { findMeetingByExternal, linkPlatform, meetingPlatform } from './db/platforms.js';
 import { platformOfUrl, type RecallClient } from './integrations/recall.js';
@@ -122,6 +124,8 @@ export interface ServerDeps {
   search?: (req: SearchRequest) => Promise<Match[]>;
   /** Prepares the team for a meeting about a topic. Absent, /api/brief is 501. */
   brief?: (q: { orgId: string; topic: string; excludeMeetingId?: string }) => Promise<Brief>;
+  /** Files action items in the team's tracker. Absent: GitHub is not configured. */
+  tickets?: TicketService;
   /** Notified after a person edits the agenda, so the room sees it change. */
   onAgendaChanged?: (meetingId: string, items: AgendaItem[]) => void;
   /** Zoom (direct) and Recall (Meet, Teams). Each part absent means that platform is off. */
@@ -439,6 +443,69 @@ export function createServer(deps: ServerDeps = {}): Express {
           res.status(502).json({ error: 'bot_failed', detail: err instanceof Error ? err.message : String(err) });
         }
       })().catch(() => res.status(500).json({ error: 'create_failed' }));
+    });
+
+    // What this deployment can do, so the page offers only buttons that work.
+    app.get('/api/integrations', (_req, res) => {
+      const p = deps.platforms ?? {};
+      res.json({
+        github: deps.tickets !== undefined,
+        zoom: Boolean(p.zoomWebhookSecret && p.orgId),
+        meetAndTeams: Boolean(p.recall && p.publicUrl),
+      });
+    });
+
+    const TicketSchema = z.object({
+      text: z.string().trim().min(1).max(500),
+      owner: z.string().max(100).nullish(),
+      segmentIds: z.array(z.string()).max(50).default([]),
+    });
+
+    app.post('/api/meetings/:id/tickets', (req, res) => {
+      const tickets = deps.tickets;
+      if (!tickets) {
+        res.status(501).json({ error: 'github_not_configured' });
+        return;
+      }
+      const parsed = TicketSchema.safeParse(req.body);
+      const id = req.params.id;
+      if (!parsed.success || !UUID.test(id)) {
+        res.status(400).json({ error: 'invalid_body' });
+        return;
+      }
+      void (async () => {
+        if (!visible(req, await getMeeting(pool, id))) {
+          res.status(404).json({ error: 'not_found' });
+          return;
+        }
+        res.json(await tickets.file(id, { ...parsed.data, owner: parsed.data.owner ?? null }));
+      })().catch((err: unknown) =>
+        res.status(502).json({ error: 'ticket_failed', detail: err instanceof Error ? err.message : String(err) }),
+      );
+    });
+
+    app.post('/api/meetings/:id/tickets/all', (req, res) => {
+      const tickets = deps.tickets;
+      if (!tickets) {
+        res.status(501).json({ error: 'github_not_configured' });
+        return;
+      }
+      const id = req.params.id;
+      void (async () => {
+        if (!UUID.test(id) || !visible(req, await getMeeting(pool, id))) {
+          res.status(404).json({ error: 'not_found' });
+          return;
+        }
+        const items = (await readNotes(pool, id))?.notes.action_items ?? [];
+        // One after another: each search should see the issues the last one created.
+        const results = [];
+        for (const a of items) {
+          results.push({ text: a.text, ...(await tickets.file(id, { text: a.text, owner: a.owner ?? null, segmentIds: a.segmentIds })) });
+        }
+        res.json({ results });
+      })().catch((err: unknown) =>
+        res.status(502).json({ error: 'ticket_failed', detail: err instanceof Error ? err.message : String(err) }),
+      );
     });
 
     app.post('/api/brief', (req, res) => {

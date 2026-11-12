@@ -18,6 +18,7 @@ const SERVER_EVENTS = [
   'memory:contradiction',
   'brief:ready',
   'agenda:update',
+  'ticket:filed',
 ] as const;
 
 /**

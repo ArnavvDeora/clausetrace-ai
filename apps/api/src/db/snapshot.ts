@@ -2,6 +2,7 @@ import type { Pool } from 'pg';
 import type {
   AgendaUpdateEvent,
   BriefReadyEvent,
+  TicketFiledEvent,
   ContradictionEvent,
   EntityExtractedEvent,
   IncidentStateEvent,
@@ -14,6 +15,7 @@ import type { MeetingSnapshot } from '../socket/gateway.js';
 import { activeEntities } from './entities.js';
 import { readNotes } from './notes.js';
 import { readAgenda, readBrief } from './briefs.js';
+import { meetingActionItems } from './actions.js';
 import { currentState } from './state.js';
 
 /**
@@ -116,7 +118,22 @@ export async function meetingSnapshot(
       ? null
       : { type: 'brief:ready', meetingId, seq: SNAPSHOT_SEQ(entities.length + 4), brief: storedBrief };
 
+  // Filed issues are stored against their action items, so a late joiner sees the links.
+  const tickets: TicketFiledEvent[] = (await meetingActionItems(pool, meetingId))
+    .filter((a) => a.issue !== null)
+    .map((a, i) => ({
+      type: 'ticket:filed',
+      meetingId,
+      seq: SNAPSHOT_SEQ(entities.length + 5 + i),
+      text: a.text,
+      action: 'created',
+      number: a.issue!.number,
+      url: a.issue!.url,
+      reason: null,
+    }));
+
   return {
+    tickets,
     state: stateEvent,
     entities,
     matches: lastMatches,

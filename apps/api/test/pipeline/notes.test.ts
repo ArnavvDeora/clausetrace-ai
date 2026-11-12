@@ -241,3 +241,52 @@ describe('agenda tracking, in the same call as the notes', () => {
     expect(llm.calls[0]!.messages.map((m) => m.content).join('\n')).not.toContain('Agenda');
   });
 });
+
+describe('filing a ticket by voice', () => {
+  it('asks for a ticket once, when someone says to file an action item', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply(
+      'notes',
+      { sections: { action_items: [{ text: 'Dev builds the session store', segmentIds: ['s1'], owner: 'Dev', ticket: true }] } },
+      { sections: { action_items: [{ text: 'Dev builds the session store', segmentIds: ['s1'], owner: 'Dev', ticket: true }] } },
+    );
+    const requested: unknown[] = [];
+    const saved: MeetingNotes[] = [];
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      playbook: async () => PLAYBOOKS.planning,
+      save: async (_v, notes) => void saved.push(notes),
+      emit: () => undefined,
+      onTicketRequested: (item) => requested.push(item),
+    });
+    engine.add(seg("Dev will build the session store, make a ticket for that"));
+    await engine.flush();
+    engine.add(seg('moving on'));
+    await engine.flush();
+
+    expect(requested).toEqual([{ text: 'Dev builds the session store', owner: 'Dev', segmentIds: ['s1'] }]);
+    // The flag is a request, not part of the notes people read.
+    expect(saved[0]!.action_items![0]).not.toHaveProperty('ticket');
+    expect(llm.calls[0]!.messages[0]!.content).toMatch(/ticket/);
+  });
+
+  it('never files a decision or a question, only action items', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', {
+      sections: { decisions: [{ text: 'Use Redis', segmentIds: ['s1'], ticket: true }] },
+    });
+    const requested: unknown[] = [];
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      playbook: async () => PLAYBOOKS.planning,
+      save: async () => undefined,
+      emit: () => undefined,
+      onTicketRequested: (item) => requested.push(item),
+    });
+    engine.add(seg('we use redis, ticket it'));
+    await engine.flush();
+    expect(requested).toEqual([]);
+  });
+});

@@ -78,6 +78,35 @@ Recall.ai runs a bot that joins either call and streams each participant's audio
 
 **Not supported:** Teams live events and town halls, registration-only meetings, and breakout rooms. Screen-share audio isn't transcribed.
 
+## GitHub issues from action items
+
+ClauseTrace can file a meeting's action items as GitHub issues. You can trigger it three ways:
+- the **Create issue** button beside an action item in the live notes;
+- **File all … action items** at the bottom of the notes;
+- saying "make a ticket for that" in the call.
+
+**How it decides.** A small agent drafts the issue from what was said, then searches the repository's open issues:
+- If one already covers the item, it **comments on that issue** instead of opening a duplicate. The card says "Added to existing".
+- If the item isn't really work (say, "let's think about it"), it skips it.
+
+**What the code enforces, whatever the model says:**
+- it can't create an issue before searching;
+- it can only comment on issues the search actually returned;
+- it can only use labels the repository already has;
+- it gets four steps at most.
+
+Every issue ends with the meeting's name and date, the transcript lines it came from (quoted with their speakers), and a link to the meeting.
+
+**Setup:**
+1. Create a **fine-grained personal access token** at <https://github.com/settings/personal-access-tokens>:
+   - Under **Repository access**, choose **Only select repositories** and pick your team's repository.
+   - Under **Permissions**, set **Issues** to *Read and write*. Nothing else is needed.
+2. In `deploy/.env`, set:
+   - `GITHUB_TOKEN`
+   - `GITHUB_REPO=owner/name`
+   - optionally `GITHUB_ASSIGNEES=Priya=priya-gh,Dev=devk`, so an action item's owner, as named in the meeting, is assigned on GitHub.
+3. Run `docker compose up -d api`. On startup the api logs `tickets configured` with the repository name.
+
 ## Testing from a laptop
 
 Zoom's webhook and Recall's audio stream both need to reach your machine from the internet. Use a tunnel with a **fixed** address. A free ngrok account includes one static domain.

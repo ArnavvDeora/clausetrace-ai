@@ -11,7 +11,17 @@ import { OpenItems } from './panels/OpenItems.js';
 import { Contradictions } from './panels/Contradictions.js';
 import { useMeetingStore } from './store/meetingStore.js';
 import { orgFromToken, UNAUTHORISED } from './auth.js';
-import { askMemory, fetchOpenItems, markItemDone, setAgenda, type OpenActionItem } from './api.js';
+import {
+  askMemory,
+  fetchIntegrations,
+  fetchOpenItems,
+  fileAllTickets,
+  fileTicket,
+  markItemDone,
+  setAgenda,
+  type OpenActionItem,
+} from './api.js';
+import { TicketsFeed } from './panels/TicketsFeed.js';
 import { BriefCard } from './panels/BriefCard.js';
 import { AgendaPanel } from './panels/AgendaPanel.js';
 
@@ -68,6 +78,10 @@ function Dashboard({ meetingId }: { meetingId: string }): JSX.Element {
   const agenda = useMeetingStore((s) => s.agenda);
   const highlightSegments = useMeetingStore((s) => s.highlightSegments);
   const [openItems, setOpenItems] = useState<OpenActionItem[]>([]);
+  const [github, setGithub] = useState(false);
+  useEffect(() => {
+    void fetchIntegrations(API_URL).then((i) => setGithub(i.github));
+  }, []);
   useEffect(() => {
     if (orgId === undefined) return;
     let cancelled = false;
@@ -93,6 +107,7 @@ function Dashboard({ meetingId }: { meetingId: string }): JSX.Element {
       <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto px-5 pb-4 pt-3 xl:grid-cols-[1.25fr_1fr_1fr] xl:overflow-hidden">
         <div className="flex min-h-[24rem] flex-col gap-3 xl:min-h-0 xl:overflow-y-auto">
           <Contradictions />
+          <TicketsFeed />
           {brief !== null && (
             <BriefCard
               brief={brief}
@@ -127,7 +142,14 @@ function Dashboard({ meetingId }: { meetingId: string }): JSX.Element {
             onHighlight={highlightSegments}
           />
           <div className="min-h-0 flex-1">
-            <NotesPanel />
+            <NotesPanel
+              {...(github
+                ? {
+                    fileTicket: (b) => fileTicket(API_URL, meetingId, b),
+                    fileAll: () => fileAllTickets(API_URL, meetingId),
+                  }
+                : {})}
+            />
           </div>
           {showEntities && (
             <div className="h-56 flex-none">
