@@ -1,6 +1,7 @@
 import { createServer as createHttpServer } from 'node:http';
 import { consumeAsrHealth, createRedis, publishClosure, publishControl } from '@clausetrace/bus';
 import { createServer } from './server.js';
+import { platformsFromEnv } from './integrations/config.js';
 import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
 import { attachGateway, type Gateway } from './socket/gateway.js';
@@ -271,9 +272,10 @@ const httpServer = createHttpServer(
     brief: (q) => briefer.brief(q),
     onAgendaChanged: (meetingId, items) =>
       broadcast({ type: 'agenda:update', meetingId, seq: `${Date.now()}-0`, items }),
-    onMeetingOpened: (meetingId, channelId) => {
+    platforms: platformsFromEnv(process.env),
+    onMeetingOpened: (meetingId, channelId, platform) => {
       consume(meetingId);
-      void publishControl(controlRedis, { type: 'join', meetingId, channelId }).catch(
+      void publishControl(controlRedis, { type: 'join', meetingId, channelId, ...platform }).catch(
         (err: unknown) => console.error(JSON.stringify({ msg: 'join publish failed' }), err),
       );
       void briefMeeting(meetingId).catch((err: unknown) =>

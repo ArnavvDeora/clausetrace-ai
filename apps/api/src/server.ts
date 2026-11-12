@@ -26,6 +26,16 @@ import {
 import { signJwt, verifyJwt } from './auth/jwt.js';
 import type { AgendaItem, Brief } from '@clausetrace/shared';
 import { readAgenda, readBrief, saveAgenda } from './db/briefs.js';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { findMeetingByExternal, linkPlatform, meetingPlatform } from './db/platforms.js';
+import { platformOfUrl, type RecallClient } from './integrations/recall.js';
+
+/** Constant-time, so a forger cannot learn a signature one byte at a time. */
+function safeEqual(a: string, b: string): boolean {
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
 
 /** Postgres raises 22P02 on a malformed uuid, which would surface as a 500 and read
  *  as an outage rather than as the bad request it is. */
@@ -38,6 +48,8 @@ const CreateMeetingSchema = z.object({
   channelId: z.string().min(1).nullish(),
   type: z.enum(PLAYBOOK_IDS).optional(),
   agenda: z.array(z.string().trim().min(1).max(200)).max(12).optional(),
+  /** A Meet, Teams or Zoom link: Recall's bot joins it and streams the audio to us. */
+  meetingUrl: z.string().url().max(2000).optional(),
 });
 
 /** A whole agenda, replaced at once: what a person edits is a list of lines. */
@@ -95,8 +107,11 @@ export interface ServerDeps {
   corsOrigin?: string;
   /** Starts (or no-ops on) a stream consumer for this meeting. */
   onConsume?: (meetingId: string) => void;
-  /** Notified after a meeting is created, so ingestion can be provisioned. */
-  onMeetingOpened?: (meetingId: string, channelId: string | null) => void;
+  /**
+   * Notified after a meeting is created, so ingestion can be provisioned. `platform`
+   * says where its audio comes from when that is not Discord or the worker's default.
+   */
+  onMeetingOpened?: (meetingId: string, channelId: string | null, platform?: PlatformJoin) => void;
   /** Notified after a meeting is closed, so ingestion can be torn down. */
   onMeetingClosed?: (meetingId: string, channelId: string | null) => void;
   /** Notified after a person sets the meeting's type, so the room sees it change. */
@@ -109,11 +124,42 @@ export interface ServerDeps {
   brief?: (q: { orgId: string; topic: string; excludeMeetingId?: string }) => Promise<Brief>;
   /** Notified after a person edits the agenda, so the room sees it change. */
   onAgendaChanged?: (meetingId: string, items: AgendaItem[]) => void;
+  /** Zoom (direct) and Recall (Meet, Teams). Each part absent means that platform is off. */
+  platforms?: PlatformsConfig;
 }
+
+export interface PlatformsConfig {
+  /** The team a Zoom webhook's meetings belong to: one team per deployment. */
+  orgId?: string;
+  /** Zoom app's webhook secret token: signs every webhook and answers its validation. */
+  zoomWebhookSecret?: string;
+  recall?: RecallClient;
+  /** Shared secret in Recall's status-webhook URL (?token=). */
+  recallWebhookToken?: string;
+  /** https://DOMAIN: Recall's bot streams audio to wss://DOMAIN/recall/ws/... */
+  publicUrl?: string;
+}
+
+/** What the worker needs, beyond a meeting id, to hear a meeting held elsewhere. */
+export type PlatformJoin =
+  | { source: 'zoom'; zoom: { meetingUuid: string; rtmsStreamId: string; serverUrls: string } }
+  | { source: 'recall'; recall: { token: string } };
+
+/** Zoom signs the raw bytes it sent; a re-serialised body would not match. */
+type WithRawBody = Request & { rawBody?: Buffer };
+
+/** A webhook older than this is a replay, however well signed. */
+const WEBHOOK_MAX_AGE_SECONDS = 300;
 
 export function createServer(deps: ServerDeps = {}): Express {
   const app = express();
-  app.use(express.json());
+  app.use(
+    express.json({
+      verify: (req, _res, buf) => {
+        (req as WithRawBody).rawBody = buf;
+      },
+    }),
+  );
 
   // The dashboard is served from a different origin than the api — Vercel and Fly in
   // production, two ports in development — so every browser request is cross-origin.
@@ -138,6 +184,105 @@ export function createServer(deps: ServerDeps = {}): Express {
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'clausetrace-api' });
   });
+
+  /**
+   * Closing is one path wherever it starts: the dashboard, Zoom's stream stopping, or
+   * Recall's call ending. Ingestion is torn down, a Recall bot is told to leave, and
+   * closure writes the summary and memory.
+   */
+  async function closeAndNotify(
+    pool: Pool,
+    existing: { id: string; channelId: string | null },
+  ): Promise<{ mttrSeconds: number } | null> {
+    const closed = await closeMeeting(pool, existing.id);
+    if (closed === null) return null;
+    deps.onMeetingClosed?.(existing.id, existing.channelId);
+    const where = await meetingPlatform(pool, existing.id);
+    if (where?.platform === 'recall' && where.externalId && deps.platforms?.recall) {
+      void deps.platforms.recall.leaveCall(where.externalId).catch((err: unknown) =>
+        console.error(JSON.stringify({ msg: 'recall leave failed', meetingId: existing.id }), err),
+      );
+    }
+    return closed;
+  }
+
+  // Open, like health: Zoom and Recall have no token of ours. Each checks its own
+  // signature or secret instead, and is absent when its platform is not configured.
+  if (deps.pool) {
+    const pool = deps.pool;
+    const platforms = deps.platforms ?? {};
+
+    app.post('/integrations/zoom/webhook', (req, res) => {
+      const secret = platforms.zoomWebhookSecret;
+      if (!secret) {
+        res.status(404).json({ error: 'not_found' });
+        return;
+      }
+      const ts = req.header('x-zm-request-timestamp') ?? '';
+      const raw = (req as WithRawBody).rawBody ?? Buffer.alloc(0);
+      const expected = `v0=${createHmac('sha256', secret).update(`v0:${ts}:${raw.toString('utf8')}`).digest('hex')}`;
+      const age = Math.abs(Date.now() / 1000 - Number(ts));
+      if (!safeEqual(req.header('x-zm-signature') ?? '', expected) || !(age <= WEBHOOK_MAX_AGE_SECONDS)) {
+        res.status(401).json({ error: 'unauthorized' });
+        return;
+      }
+
+      const body = req.body as { event?: string; payload?: Record<string, unknown> };
+      const p = body.payload ?? {};
+      if (body.event === 'endpoint.url_validation') {
+        const plainToken = String(p.plainToken ?? '');
+        res.json({ plainToken, encryptedToken: createHmac('sha256', secret).update(plainToken).digest('hex') });
+        return;
+      }
+
+      void (async () => {
+        const uuid = typeof p.meeting_uuid === 'string' ? p.meeting_uuid : '';
+        if (body.event === 'meeting.rtms_started' && uuid !== '' && platforms.orgId) {
+          // Redelivered, or restarted after an interruption: the same meeting, not a second.
+          let id = await findMeetingByExternal(pool, 'zoom', uuid);
+          if (id === null) {
+            id = await createMeeting(pool, {
+              orgId: platforms.orgId,
+              title: `Zoom meeting ${String(p.meeting_id ?? '')}`.trim(),
+              severity: 'SEV-3',
+            });
+            await linkPlatform(pool, id, 'zoom', uuid);
+          }
+          deps.onMeetingOpened?.(id, null, {
+            source: 'zoom',
+            zoom: { meetingUuid: uuid, rtmsStreamId: String(p.rtms_stream_id), serverUrls: String(p.server_urls) },
+          });
+        } else if (body.event === 'meeting.rtms_stopped' && uuid !== '') {
+          const id = await findMeetingByExternal(pool, 'zoom', uuid);
+          const existing = id === null ? null : await getMeeting(pool, id);
+          if (existing !== null) await closeAndNotify(pool, existing);
+        }
+        res.json({ ok: true });
+      })().catch((err: unknown) => {
+        console.error(JSON.stringify({ msg: 'zoom webhook failed', event: body.event }), err);
+        res.status(500).json({ error: 'webhook_failed' });
+      });
+    });
+
+    app.post('/integrations/recall/webhook', (req, res) => {
+      const token = platforms.recallWebhookToken;
+      if (!token || !safeEqual(String(req.query.token ?? ''), token)) {
+        res.status(token ? 401 : 404).json({ error: token ? 'unauthorized' : 'not_found' });
+        return;
+      }
+      const body = req.body as { event?: string; data?: { bot?: { id?: string } } };
+      const botId = body.data?.bot?.id;
+      void (async () => {
+        // call_ended, done, fatal: the bot is out of the call, whoever ended it.
+        if (botId && ['bot.call_ended', 'bot.done', 'bot.fatal'].includes(body.event ?? '')) {
+          const id = await findMeetingByExternal(pool, 'recall', botId);
+          const existing = id === null ? null : await getMeeting(pool, id);
+          if (existing !== null) await closeAndNotify(pool, existing);
+        }
+        res.json({ ok: true });
+      })().catch(() => res.status(500).json({ error: 'webhook_failed' }));
+    });
+  }
 
   const authSecret = deps.authSecret ?? process.env.AUTH_JWT_SECRET;
 
@@ -245,24 +390,54 @@ export function createServer(deps: ServerDeps = {}): Express {
     });
 
     app.post('/api/meetings', (req, res) => {
-      if (!serviceOnly(req, res)) return;
       const parsed = CreateMeetingSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: 'invalid_body' });
         return;
       }
+      const { agenda, meetingUrl, ...meeting } = parsed.data;
+      // A person with a dashboard link may send ClauseTrace into their call. Opening a
+      // meeting with no call to join stays the bot's (Discord, replays).
+      if (meetingUrl === undefined && !serviceOnly(req, res)) return;
+      if (meetingUrl !== undefined && platformOfUrl(meetingUrl) === null) {
+        res.status(400).json({ error: 'unsupported_meeting_link' });
+        return;
+      }
+      const recall = deps.platforms?.recall;
+      const publicUrl = deps.platforms?.publicUrl;
+      if (meetingUrl !== undefined && (recall === undefined || publicUrl === undefined)) {
+        res.status(501).json({ error: 'recall_not_configured' });
+        return;
+      }
       // The token wins over the body: the body is attacker-controlled and the token
       // is not.
       const orgId = orgOf(req) ?? parsed.data.orgId;
-      const { agenda, ...meeting } = parsed.data;
       void (async () => {
         const id = await createMeeting(pool, { ...meeting, orgId });
         // Before the meeting is announced: its first notes update should know the agenda.
         if (agenda !== undefined && agenda.length > 0) {
           await saveAgenda(pool, id, mergeAgenda(agenda, []));
         }
-        deps.onMeetingOpened?.(id, parsed.data.channelId ?? null);
-        res.status(201).json({ id });
+        if (meetingUrl === undefined) {
+          deps.onMeetingOpened?.(id, parsed.data.channelId ?? null);
+          res.status(201).json({ id });
+          return;
+        }
+
+        // The worker is told to expect the bot before the bot exists, so audio arriving
+        // the moment it is admitted has somewhere to go.
+        const token = randomBytes(24).toString('hex');
+        deps.onMeetingOpened?.(id, null, { source: 'recall', recall: { token } });
+        const wsUrl = `${publicUrl!.replace(/^http/, 'ws').replace(/\/$/, '')}/recall/ws/${id}?token=${token}`;
+        try {
+          const bot = await recall!.createBot({ meetingUrl, botName: 'ClauseTrace', wsUrl });
+          await linkPlatform(pool, id, 'recall', bot.id);
+          res.status(201).json({ id });
+        } catch (err: unknown) {
+          // No bot, no audio: the meeting is closed rather than left open and silent.
+          await closeAndNotify(pool, { id, channelId: null });
+          res.status(502).json({ error: 'bot_failed', detail: err instanceof Error ? err.message : String(err) });
+        }
       })().catch(() => res.status(500).json({ error: 'create_failed' }));
     });
 
@@ -534,12 +709,11 @@ export function createServer(deps: ServerDeps = {}): Express {
           res.status(404).json({ error: 'not_found' });
           return;
         }
-        const closed = await closeMeeting(pool, id);
+        const closed = await closeAndNotify(pool, existing);
         if (closed === null) {
           res.status(409).json({ error: 'already_closed' });
           return;
         }
-        deps.onMeetingClosed?.(id, existing.channelId);
         res.json({ id, state: 'RESOLVED', mttrSeconds: closed.mttrSeconds });
       })().catch(() => res.status(500).json({ error: 'close_failed' }));
     });
