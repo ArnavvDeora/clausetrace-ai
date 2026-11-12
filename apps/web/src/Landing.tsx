@@ -1,6 +1,7 @@
 import { useEffect, useState, type JSX } from 'react';
 import { PLAYBOOKS } from '@clausetrace/playbooks';
-import { fetchMeetings, type MeetingListItem } from './api.js';
+import { fetchMeetings, startMeeting, type MeetingListItem } from './api.js';
+import { JoinCall } from './components/JoinCall.js';
 
 const PROMISES = [
   'Takes notes in any call — every line tied to what was actually said.',
@@ -48,10 +49,18 @@ export function Landing({ apiUrl, orgId }: { apiUrl: string; orgId: string | nul
           ))}
         </ul>
         <p className="text-[14px] text-fg-mid">
-          Start: run <code className="rounded bg-ink-sunken px-1.5 py-0.5 text-signal-info">/clausetrace join</code>{' '}
-          in a Discord voice channel. The bot posts this meeting&apos;s link.
+          Hold your meeting where you already meet. On Zoom with the ClauseTrace app installed,
+          just start the meeting. For Google Meet or Teams, paste the link below. In Discord, run{' '}
+          <code className="rounded bg-ink-sunken px-1.5 py-0.5 text-signal-info">/clausetrace join</code>.
         </p>
       </header>
+
+      {orgId !== null && (
+        <JoinCall
+          start={(input) => startMeeting(apiUrl, { ...input, orgId })}
+          onStarted={(id) => window.location.assign(`/?meeting=${id}`)}
+        />
+      )}
 
       {meetings !== null && (
         <section aria-label="Recent meetings" className="flex flex-col gap-3">

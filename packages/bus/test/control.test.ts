@@ -68,3 +68,40 @@ describe('control stream', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('control stream: where the audio comes from', () => {
+  it('carries a Zoom stream’s connection details to the worker', async () => {
+    await ensureControlGroup(redis, 'g-zoom');
+    await publishControl(redis, {
+      type: 'join',
+      meetingId: '3f8a1c2e-0000-4000-8000-000000000031',
+      channelId: null,
+      source: 'zoom',
+      zoom: { meetingUuid: 'u==', rtmsStreamId: 's1', serverUrls: 'wss://zoom.example/sig' },
+    });
+    const consumer = createRedis();
+    let stop = false;
+    const seen: unknown[] = [];
+    for await (const e of consumeControl(consumer, 'g-zoom', 'c1', 100, () => !stop)) {
+      seen.push(e.command);
+      await ackControl(redis, 'g-zoom', e.seq);
+      stop = true;
+    }
+    await consumer.quit();
+    expect(seen[0]).toMatchObject({
+      source: 'zoom',
+      zoom: { meetingUuid: 'u==', rtmsStreamId: 's1', serverUrls: 'wss://zoom.example/sig' },
+    });
+  });
+
+  it('rejects a source it does not know', async () => {
+    await expect(
+      publishControl(redis, {
+        type: 'join',
+        meetingId: 'm',
+        channelId: null,
+        source: 'skype' as never,
+      }),
+    ).rejects.toThrow();
+  });
+});

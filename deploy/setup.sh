@@ -52,6 +52,7 @@ fi
 
 [ -n "$(get POSTGRES_PASSWORD)" ] || put POSTGRES_PASSWORD "$(openssl rand -hex 24)"
 [ -n "$(get AUTH_JWT_SECRET)" ] || put AUTH_JWT_SECRET "$(openssl rand -hex 32)"
+[ -n "$(get RECALL_WEBHOOK_TOKEN)" ] || put RECALL_WEBHOOK_TOKEN "$(openssl rand -hex 24)"
 
 say "Your keys (kept in deploy/.env, never printed)"
 IP="$(curl -fsS https://api.ipify.org || echo '')"
@@ -60,6 +61,12 @@ ask DISCORD_BOT_TOKEN "Discord bot token"
 ask DISCORD_GUILD_ID "Discord server id"
 ask DEEPGRAM_API_KEY "Deepgram API key"
 ask GROQ_API_KEY "Groq API key"
+
+say "Meeting platforms (press Enter to skip one; docs/platforms.md has the steps)"
+ask ZOOM_CLIENT_ID "Zoom app Client ID"
+ask ZOOM_CLIENT_SECRET "Zoom app Client Secret"
+ask ZOOM_WEBHOOK_SECRET "Zoom app webhook Secret Token"
+ask RECALL_API_KEY "Recall.ai API key (for Google Meet and Teams)"
 
 DOMAIN="$(get DOMAIN)"
 [ -n "$DOMAIN" ] || die "DOMAIN is empty: set it in deploy/.env and run this again"
@@ -99,7 +106,8 @@ if [ -z "$(get API_TOKEN)" ]; then
 fi
 
 say "Starting the bot"
-docker compose up -d worker
+# The api too: Zoom's webhooks need the team's id, which only exists now.
+docker compose up -d api worker
 
 # ── Nightly backups ──────────────────────────────────────────────────────────────
 if [ ! -f /etc/cron.d/clausetrace-backup ]; then
@@ -116,6 +124,9 @@ cat <<DONE
   Dashboard:  https://$DOMAIN
   In Discord: join a voice channel and type  /clausetrace join
               /clausetrace dashboard  gives you a link to the team's dashboard
+
+  Zoom:       webhook URL   https://$DOMAIN/integrations/zoom/webhook
+  Recall:     webhook URL   https://$DOMAIN/integrations/recall/webhook?token=$(get RECALL_WEBHOOK_TOKEN)
 
   Logs:       cd $DEPLOY_DIR && docker compose logs -f worker api
   Update:     git pull && cd deploy && docker compose up -d --build

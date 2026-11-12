@@ -10,6 +10,14 @@
 	handle /socket.io/* {
 		reverse_proxy api:8080
 	}
+	# Zoom's and Recall's webhooks: open routes, each checked by its own signature.
+	handle /integrations/* {
+		reverse_proxy api:8080
+	}
+	# Recall's bot streams Meet and Teams audio here, one WebSocket per meeting.
+	handle /recall/* {
+		reverse_proxy worker:8090
+	}
 	handle {
 		root * /srv
 		# The dashboard is one page; ?meeting= and #t= are read in the browser.

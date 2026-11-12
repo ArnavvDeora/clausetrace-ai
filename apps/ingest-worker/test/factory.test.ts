@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { makeTranscriber, makeSource } from '../src/factory.js';
+import { ZoomRtmsSource } from '../src/sources/zoom-rtms.js';
 import { DeepgramTranscriber } from '../src/transcribers/deepgram.js';
 import { StubTranscriber } from '../src/transcribers/stub.js';
 import { FasterWhisperTranscriber } from '../src/transcribers/faster-whisper.js';
@@ -50,6 +51,56 @@ describe('makeTranscriber', () => {
 
   it('requires REPLAY_SCRIPT for the stub provider', async () => {
     await expect(makeTranscriber({})).rejects.toThrow(/REPLAY_SCRIPT/);
+  });
+});
+
+describe('makeSource: meetings held elsewhere', () => {
+  const zoom = { meetingUuid: 'u==', rtmsStreamId: 's1', serverUrls: 'wss://zoom.example' };
+
+  it('listens to Zoom directly when the meeting is on Zoom', () => {
+    const s = makeSource({
+      env: { ZOOM_CLIENT_ID: 'id', ZOOM_CLIENT_SECRET: 'secret' },
+      meetingId: 'i1',
+      channelId: null,
+      platform: 'zoom',
+      zoom,
+    });
+    expect(s).toBeInstanceOf(ZoomRtmsSource);
+  });
+
+  it('needs the Zoom app’s credentials and the stream’s details', () => {
+    expect(() =>
+      makeSource({ env: {}, meetingId: 'i1', channelId: null, platform: 'zoom', zoom }),
+    ).toThrow(/ZOOM_CLIENT_ID/);
+    expect(() =>
+      makeSource({
+        env: { ZOOM_CLIENT_ID: 'id', ZOOM_CLIENT_SECRET: 'secret' },
+        meetingId: 'i1',
+        channelId: null,
+        platform: 'zoom',
+      }),
+    ).toThrow(/rtms/i);
+  });
+
+  it('waits for Recall’s bot when the meeting is on Meet or Teams', () => {
+    const expected: Array<[string, string]> = [];
+    const source = { subscribe: async function* () {} };
+    const hub = {
+      port: 0,
+      expect: (m: string, t: string) => void expected.push([m, t]),
+      source: () => source,
+      end: () => undefined,
+      close: async () => undefined,
+    };
+    const s = makeSource({
+      env: {},
+      meetingId: 'i1',
+      channelId: null,
+      platform: 'recall',
+      recall: { hub, token: 'a-token-of-at-least-sixteen' },
+    });
+    expect(s).toBe(source);
+    expect(expected).toEqual([['i1', 'a-token-of-at-least-sixteen']]);
   });
 });
 

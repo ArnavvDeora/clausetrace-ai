@@ -1,4 +1,10 @@
-import { ackControl, consumeControl, ensureControlGroup, type RedisClient } from '@clausetrace/bus';
+import {
+  ackControl,
+  consumeControl,
+  ensureControlGroup,
+  type ControlCommand,
+  type RedisClient,
+} from '@clausetrace/bus';
 import type { AnnouncerPort } from './discord/ports.js';
 import { CONSENT_TEXT } from './sources/discord-voice.js';
 
@@ -9,7 +15,8 @@ export interface ControlLoopDeps {
   announcer?: AnnouncerPort;
   /** Persist the consent message id against the meeting. */
   onConsent?: (meetingId: string, messageId: string) => Promise<void>;
-  startCapture: (meetingId: string, channelId: string | null) => Promise<void>;
+  /** The whole command too: where the meeting is held and how to reach it. */
+  startCapture: (meetingId: string, channelId: string | null, command: ControlCommand) => Promise<void>;
   stopCapture: (meetingId: string) => Promise<void>;
   onError?: (err: unknown) => void;
 }
@@ -45,7 +52,7 @@ export function startControlLoop(deps: ControlLoopDeps): ControlLoopHandle {
             const messageId = await deps.announcer.announce(channelId, CONSENT_TEXT);
             await deps.onConsent?.(meetingId, messageId);
           }
-          await deps.startCapture(meetingId, channelId);
+          await deps.startCapture(meetingId, channelId, entry.command);
         } else {
           await deps.stopCapture(meetingId);
         }
