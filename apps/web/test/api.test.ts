@@ -9,6 +9,7 @@ import {
   fetchOpenItems,
   markItemDone,
   setAgenda,
+  startMeeting,
 } from '../src/api.js';
 
 afterEach(() => {
@@ -156,5 +157,14 @@ describe('agenda', () => {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ items: ['Session store', 'Rollout'] }),
     });
+  });
+});
+
+describe('startMeeting', () => {
+  it('returns the new meeting, or throws the api’s reason', async () => {
+    stubFetch({ status: 201, body: { id: 'm-1' } });
+    expect(await startMeeting('http://api.test', { orgId: 'o', title: 't', meetingUrl: 'https://meet.google.com/a' })).toBe('m-1');
+    stubFetch({ status: 501, body: { error: 'recall_not_configured' } });
+    await expect(startMeeting('http://api.test', { orgId: 'o', title: 't', meetingUrl: 'https://meet.google.com/a' })).rejects.toThrow('recall_not_configured');
   });
 });

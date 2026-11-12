@@ -120,6 +120,24 @@ export async function setAgenda(apiUrl: string, meetingId: string, items: string
   await expectOk(res, 'set agenda');
 }
 
+/**
+ * Sends ClauseTrace into a Meet, Teams or Zoom call. A refusal throws the api's error
+ * code ("recall_not_configured"…), which the form turns into words.
+ */
+export async function startMeeting(
+  apiUrl: string,
+  input: { orgId: string; title: string; meetingUrl: string },
+): Promise<string> {
+  const res = await apiFetch(`${apiUrl}/api/meetings`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  });
+  const body = (await res.json().catch(() => ({}))) as { id?: string; error?: string; detail?: string };
+  if (!res.ok || body.id === undefined) throw new Error(body.detail ?? body.error ?? `status ${res.status}`);
+  return body.id;
+}
+
 export interface MeetingListItem {
   id: string;
   title: string;

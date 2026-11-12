@@ -60,7 +60,7 @@ export function TranscriptPanel(): JSX.Element {
       title="Live transcript"
       status={status}
       degradedMessage="Fallback recogniser"
-      emptyMessage="No transcript yet — waiting for audio. Speech appears here as people talk."
+      emptyMessage="No transcript yet — waiting for audio. If ClauseTrace is waiting in the call's lobby, let it in. Speech appears here as people talk."
     >
       {/* A transcript is a list that grows at the end, which is exactly what role=log
           means. Polite, because assertive would talk over the engineer mid-sentence
