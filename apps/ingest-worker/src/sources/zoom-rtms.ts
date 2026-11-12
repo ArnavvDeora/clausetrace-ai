@@ -60,7 +60,14 @@ interface RtmsMessage {
 }
 
 export class ZoomRtmsSource implements AudioSource {
+  private stopper: (() => void) | null = null;
+
   constructor(private readonly opts: ZoomRtmsOptions) {}
+
+  /** The meeting was closed on our side (the dashboard), not by Zoom. */
+  stop(): void {
+    this.stopper?.();
+  }
 
   async *subscribe(meetingId: string): AsyncIterable<PcmChunk> {
     const { clientId, clientSecret, meetingUuid, rtmsStreamId } = this.opts;
@@ -77,6 +84,7 @@ export class ZoomRtmsSource implements AudioSource {
       if (err === undefined) out.close();
       else out.fail(err);
     };
+    this.stopper = () => end();
     const send = (ws: WebSocket, m: object) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
     };

@@ -140,3 +140,14 @@ describe('ZoomRtmsSource', () => {
     ).rejects.toThrow(/status 7/);
   });
 });
+
+describe('ZoomRtmsSource.stop', () => {
+  it('ends the stream when the meeting is closed on our side', async () => {
+    fake = await fakeRtms({ audio: [] });
+    const source = new ZoomRtmsSource({ clientId: CLIENT_ID, clientSecret: SECRET, meetingUuid: MEETING, rtmsStreamId: STREAM, serverUrls: fake.url.replace('/signal', '/hold') });
+    const done = collect(source);
+    await new Promise((r) => setTimeout(r, 100));
+    source.stop();
+    await expect(done).resolves.toEqual([]);
+  });
+});

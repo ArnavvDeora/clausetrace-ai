@@ -1,4 +1,6 @@
-import { createRedis, publishAsrHealth } from '@clausetrace/bus';
+import { createRedis, publishAsrHealth, type ControlCommand } from '@clausetrace/bus';
+import { ZoomRtmsSource } from './sources/zoom-rtms.js';
+import { createRecallHub, type RecallHub } from './sources/recall.js';
 import { startControlLoop } from './control.js';
 import { makeSource, makeTranscriber } from './factory.js';
 import { runIngest } from './pipeline.js';
@@ -19,13 +21,41 @@ const discord =
 
 if (discord) await discord.connect();
 
-const active = new Set<string>();
+/** meeting id → how to stop its capture. Zoom and Recall meetings run side by side. */
+const active = new Map<string, () => Promise<void>>();
 
-async function startCapture(meetingId: string, channelId: string | null): Promise<void> {
+/**
+ * Recall's bot (Meet, Teams) connects to us. Daemon mode only: the one-shot replay below
+ * needs no server, and must not hold a port while the e2e runs it.
+ */
+let recallHub: RecallHub | undefined;
+
+async function startCapture(
+  meetingId: string,
+  channelId: string | null,
+  command?: ControlCommand,
+): Promise<void> {
   if (active.has(meetingId)) return;
-  active.add(meetingId);
 
-  const source = makeSource({ env, meetingId, channelId, discord });
+  const platform = command?.source;
+  if (platform === 'recall' && (recallHub === undefined || command?.recall === undefined)) {
+    throw new Error('a Recall meeting needs the hub and the token from the api');
+  }
+  const source = makeSource({
+    env,
+    meetingId,
+    channelId,
+    discord,
+    ...(platform ? { platform } : {}),
+    ...(command?.zoom ? { zoom: command.zoom } : {}),
+    ...(platform === 'recall' ? { recall: { hub: recallHub!, token: command!.recall!.token } } : {}),
+  });
+  active.set(meetingId, async () => {
+    if (source instanceof ZoomRtmsSource) source.stop();
+    else if (platform === 'recall') recallHub?.end(meetingId);
+    // Leaving the voice channel ends the speaker streams, which ends runIngest.
+    else if (discord) await discord.leave();
+  });
   const transcriber = await makeTranscriber(env);
   const redis = createRedis();
 
@@ -49,9 +79,10 @@ async function startCapture(meetingId: string, channelId: string | null): Promis
 }
 
 async function stopCapture(meetingId: string): Promise<void> {
+  const stop = active.get(meetingId);
   active.delete(meetingId);
-  // Leaving the voice channel ends the speaker streams, which ends runIngest.
-  if (discord) await discord.leave();
+  if (stop) await stop();
+  else if (discord) await discord.leave();
 }
 
 /**
@@ -97,6 +128,8 @@ if (discord) {
     },
   });
 }
+
+recallHub = await createRecallHub({ port: Number(env.RECALL_WS_PORT ?? 8090) });
 
 // Daemon mode: stay alive and capture whatever the API tells us to.
 const loop = startControlLoop({

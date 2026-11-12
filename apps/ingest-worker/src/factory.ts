@@ -6,6 +6,9 @@ import { loadKeyterms } from './transcribers/keyterms.js';
 import { WavReplaySource } from './sources/wav-replay.js';
 import { DiscordVoiceSource } from './sources/discord-voice.js';
 import type { VoiceReceiverPort } from './discord/ports.js';
+import type { AudioPlatform } from '@clausetrace/bus';
+import { ZoomRtmsSource } from './sources/zoom-rtms.js';
+import type { RecallHub } from './sources/recall.js';
 
 export async function makeTranscriber(
   env: NodeJS.ProcessEnv = process.env,
@@ -48,10 +51,31 @@ export interface MakeSourceOptions {
   channelId: string | null;
   /** Typed as the port, not the concrete client, so tests can supply a fake. */
   discord?: VoiceReceiverPort;
+  /** Where this meeting is held, from the join command. Absent: the worker's AUDIO_SOURCE. */
+  platform?: AudioPlatform;
+  zoom?: { meetingUuid: string; rtmsStreamId: string; serverUrls: string };
+  recall?: { hub: RecallHub; token: string };
 }
 
 export function makeSource(opts: MakeSourceOptions): AudioSource {
   const env = opts.env ?? process.env;
+
+  if (opts.platform === 'zoom') {
+    const clientId = env.ZOOM_CLIENT_ID;
+    const clientSecret = env.ZOOM_CLIENT_SECRET;
+    if (!clientId || !clientSecret) {
+      throw new Error('ZOOM_CLIENT_ID and ZOOM_CLIENT_SECRET are required for a Zoom meeting');
+    }
+    if (opts.zoom === undefined) throw new Error('a Zoom meeting needs its RTMS stream details');
+    return new ZoomRtmsSource({ clientId, clientSecret, ...opts.zoom });
+  }
+
+  if (opts.platform === 'recall') {
+    if (opts.recall === undefined) throw new Error('a Recall meeting needs the hub and its token');
+    opts.recall.hub.expect(opts.meetingId, opts.recall.token);
+    return opts.recall.hub.source(opts.meetingId);
+  }
+
   const kind = env.AUDIO_SOURCE ?? 'wav';
 
   if (kind === 'wav') {

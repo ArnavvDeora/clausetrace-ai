@@ -20,6 +20,8 @@ export const ControlCommandSchema = z.object({
       serverUrls: z.string().min(1),
     })
     .optional(),
+  /** The secret Recall's bot must present when it connects to stream this meeting's audio. */
+  recall: z.object({ token: z.string().min(16) }).optional(),
 });
 export type ControlCommand = z.infer<typeof ControlCommandSchema>;
 
