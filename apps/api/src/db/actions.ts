@@ -49,3 +49,55 @@ export async function setActionItemStatus(
   );
   return (rowCount ?? 0) > 0;
 }
+
+export interface MeetingActionItem {
+  id: string;
+  text: string;
+  owner: string | null;
+  segmentIds: string[];
+  issue: { number: number; url: string } | null;
+}
+
+const toItem = (r: Record<string, unknown>): MeetingActionItem => ({
+  id: r.id as string,
+  text: r.text as string,
+  owner: (r.owner as string | null) ?? null,
+  segmentIds: (r.segment_ids as string[]) ?? [],
+  issue: r.issue_number === null ? null : { number: r.issue_number as number, url: r.issue_url as string },
+});
+
+/**
+ * An action item filed mid-meeting is saved then, not at close: the issue needs a row
+ * to hang on. Unique (meeting_id, text) makes close's later save of the same item a no-op.
+ */
+export async function ensureActionItem(
+  pool: Pool,
+  meetingId: string,
+  item: { text: string; owner?: string | null; segmentIds: string[] },
+): Promise<MeetingActionItem> {
+  await pool.query(
+    `insert into action_items (org_id, meeting_id, text, owner, segment_ids)
+     select org_id, id, $2, $3, $4 from meetings where id = $1
+     on conflict (meeting_id, text) do nothing`,
+    [meetingId, item.text, item.owner ?? null, item.segmentIds],
+  );
+  const { rows } = await pool.query(
+    `select id, text, owner, segment_ids, issue_number, issue_url
+       from action_items where meeting_id = $1 and text = $2`,
+    [meetingId, item.text],
+  );
+  return toItem(rows[0]);
+}
+
+export async function setIssue(pool: Pool, id: string, number: number, url: string): Promise<void> {
+  await pool.query('update action_items set issue_number = $2, issue_url = $3 where id = $1', [id, number, url]);
+}
+
+export async function meetingActionItems(pool: Pool, meetingId: string): Promise<MeetingActionItem[]> {
+  const { rows } = await pool.query(
+    `select id, text, owner, segment_ids, issue_number, issue_url
+       from action_items where meeting_id = $1 order by created_at`,
+    [meetingId],
+  );
+  return rows.map(toItem);
+}
