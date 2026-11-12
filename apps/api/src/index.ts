@@ -33,6 +33,9 @@ import { startEnrichmentQueue } from './pipeline/queue.js';
 import { chooseExtractor, extractorEndpoint } from './pipeline/extractor-factory.js';
 import { asrHealthEvent } from './pipeline/asr-health.js';
 import { createBriefer } from './pipeline/brief.js';
+import { createTicketAgent } from './pipeline/tickets.js';
+import { createTicketService, type TicketService } from './pipeline/ticket-service.js';
+import { createGitHubClient } from './integrations/github.js';
 import { briefMaterial, readAgenda, saveAgenda, saveBrief } from './db/briefs.js';
 import { openActionItems } from './db/actions.js';
 
@@ -164,6 +167,12 @@ function consume(meetingId: string): void {
           playbook: async () =>
             getPlaybook((await getMeeting(pool, meetingId))?.type ?? 'brainstorm'),
           save: (version, notes) => saveNotes(pool, meetingId, version, notes),
+          // "Make a ticket for that": filed while the room is still talking.
+          onTicketRequested: (item) => {
+            void tickets?.file(meetingId, item).catch((err: unknown) =>
+              console.error(JSON.stringify({ msg: 'ticket failed', meetingId }), err),
+            );
+          },
           agenda: {
             read: () => readAgenda(pool, meetingId),
             save: (items) => saveAgenda(pool, meetingId, items),
@@ -237,6 +246,31 @@ function consume(meetingId: string): void {
   console.log(JSON.stringify({ msg: 'consumer started', meetingId }));
 }
 
+/** GITHUB_ASSIGNEES="Priya=priya-gh,Dev=devk": the room's names to GitHub logins. */
+function parseAssignees(raw: string | undefined): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const pair of (raw ?? '').split(',')) {
+    const [name, login] = pair.split('=').map((s) => s.trim());
+    if (name && login) map[name] = login;
+  }
+  return map;
+}
+
+const tickets: TicketService | undefined =
+  process.env.GITHUB_TOKEN && process.env.GITHUB_REPO
+    ? createTicketService({
+        pool,
+        agent: createTicketAgent({
+          llm,
+          github: createGitHubClient({ token: process.env.GITHUB_TOKEN, repo: process.env.GITHUB_REPO }),
+          assignees: parseAssignees(process.env.GITHUB_ASSIGNEES),
+        }),
+        ...(process.env.PUBLIC_URL ? { publicUrl: process.env.PUBLIC_URL } : {}),
+        emit: (event) => broadcast(event),
+      })
+    : undefined;
+console.log(JSON.stringify({ msg: 'tickets configured', github: tickets ? process.env.GITHUB_REPO : 'off (needs GITHUB_TOKEN and GITHUB_REPO)' }));
+
 const briefer = createBriefer({
   llm,
   material: (orgId, excludeMeetingId) =>
@@ -270,6 +304,7 @@ const httpServer = createHttpServer(
     search: (req) => search({ pool, embedder }, req),
     ask: (q) => answerQuestion({ llm, search: (req) => search({ pool, embedder }, req) }, q),
     brief: (q) => briefer.brief(q),
+    ...(tickets ? { tickets } : {}),
     onAgendaChanged: (meetingId, items) =>
       broadcast({ type: 'agenda:update', meetingId, seq: `${Date.now()}-0`, items }),
     platforms: platformsFromEnv(process.env),

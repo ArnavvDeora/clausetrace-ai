@@ -236,6 +236,20 @@ export const BriefReadyEventSchema = z.object({
 });
 export type BriefReadyEvent = z.infer<typeof BriefReadyEventSchema>;
 
+/** An action item became (or joined) an issue in the team's tracker. */
+export const TicketFiledEventSchema = z.object({
+  type: z.literal('ticket:filed'),
+  meetingId: z.string().uuid(),
+  seq: z.string().min(1),
+  /** The action item, as the notes word it: how the room finds the bullet to link. */
+  text: z.string().min(1),
+  action: z.enum(['created', 'commented', 'skipped']),
+  number: z.number().int().nullable(),
+  url: z.string().nullable(),
+  reason: z.string().nullable(),
+});
+export type TicketFiledEvent = z.infer<typeof TicketFiledEventSchema>;
+
 export const ServerEventSchema = z.discriminatedUnion('type', [
   TranscriptSegmentEventSchema,
   EntityExtractedEventSchema,
@@ -250,6 +264,7 @@ export const ServerEventSchema = z.discriminatedUnion('type', [
   ContradictionEventSchema,
   AgendaUpdateEventSchema,
   BriefReadyEventSchema,
+  TicketFiledEventSchema,
 ]);
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 

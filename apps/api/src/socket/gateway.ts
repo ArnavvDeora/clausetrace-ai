@@ -6,6 +6,7 @@ import {
   SetStateRequestSchema,
   type AgendaUpdateEvent,
   type BriefReadyEvent,
+  type TicketFiledEvent,
   type ContradictionEvent,
   type EntityExtractedEvent,
   type IncidentStateEvent,
@@ -36,6 +37,7 @@ export interface MeetingSnapshot {
   contradictions: ContradictionEvent[];
   agenda?: AgendaUpdateEvent | null;
   brief?: BriefReadyEvent | null;
+  tickets?: TicketFiledEvent[];
 }
 
 export interface GatewayDeps {
@@ -166,6 +168,7 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
         for (const entity of snapshot?.entities ?? []) socket.emit('entity:extracted', entity);
         if (snapshot?.matches) socket.emit('match:historical', snapshot.matches);
         for (const c of snapshot?.contradictions ?? []) socket.emit('memory:contradiction', c);
+        for (const t of snapshot?.tickets ?? []) socket.emit('ticket:filed', t);
 
         const rows = await readSegmentsAfter(deps.pool, meetingId, lastSeq, REPLAY_LIMIT);
         for (const row of rows) {
