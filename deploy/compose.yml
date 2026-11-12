@@ -37,6 +37,7 @@ services:
       REDIS_URL: redis://redis:6379
       PORT: '8080'
       CORS_ORIGIN: https://${DOMAIN}
+      PUBLIC_URL: https://${DOMAIN}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -56,6 +57,7 @@ services:
       WEB_URL: https://${DOMAIN}
       AUDIO_SOURCE: discord
       ASR_PROVIDER: deepgram
+      RECALL_WS_PORT: '8090'
     depends_on:
       api: { condition: service_healthy }
 
