@@ -67,6 +67,8 @@ ask ZOOM_CLIENT_ID "Zoom app Client ID"
 ask ZOOM_CLIENT_SECRET "Zoom app Client Secret"
 ask ZOOM_WEBHOOK_SECRET "Zoom app webhook Secret Token"
 ask RECALL_API_KEY "Recall.ai API key (for Google Meet and Teams)"
+ask GITHUB_TOKEN "GitHub fine-grained token (Issues read/write), to file action items"
+ask GITHUB_REPO "GitHub repository for issues, as owner/name"
 
 DOMAIN="$(get DOMAIN)"
 [ -n "$DOMAIN" ] || die "DOMAIN is empty: set it in deploy/.env and run this again"
