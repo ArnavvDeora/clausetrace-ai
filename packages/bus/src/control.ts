@@ -3,10 +3,23 @@ import type { Redis } from 'ioredis';
 
 export const CONTROL_STREAM = 'control:ingest';
 
+/** Where a meeting's audio comes from. Absent means the worker's AUDIO_SOURCE. */
+export const AUDIO_PLATFORMS = ['discord', 'zoom', 'recall'] as const;
+export type AudioPlatform = (typeof AUDIO_PLATFORMS)[number];
+
 export const ControlCommandSchema = z.object({
   type: z.enum(['join', 'leave']),
   meetingId: z.string().min(1),
   channelId: z.string().nullable(),
+  source: z.enum(AUDIO_PLATFORMS).optional(),
+  /** What the worker needs to open a Zoom Realtime Media Stream (from meeting.rtms_started). */
+  zoom: z
+    .object({
+      meetingUuid: z.string().min(1),
+      rtmsStreamId: z.string().min(1),
+      serverUrls: z.string().min(1),
+    })
+    .optional(),
 });
 export type ControlCommand = z.infer<typeof ControlCommandSchema>;
 
