@@ -192,7 +192,8 @@ export function createEnricher(deps: EnricherDeps): Enricher {
             title: m.title,
             similarity: m.score,
             rootCause: m.rootCause,
-            resolution: m.resolution,
+            // A document has no resolution: what it says is the passage itself.
+            resolution: m.source === 'DOCUMENT' ? m.context : m.resolution,
             // A day is the precision a person remembers a past meeting by.
             date: m.createdAt.slice(0, 10),
             signals: Object.entries(m.signals)
