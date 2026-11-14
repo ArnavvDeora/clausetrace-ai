@@ -40,15 +40,15 @@ await mkdir(dirname(out), { recursive: true });
 const answers = existsSync(out) ? JSON.parse(await readFile(out, 'utf8')) : {};
 const SCORE = { no: 1, partial: 2, supports: 3 };
 
-const rl = createInterface({ input: process.stdin, output: process.stdin.isTTY ? process.stdout : process.stdout });
+const rl = createInterface({ input: process.stdin, output: process.stdout });
 for (const [i, b] of sample.entries()) {
   if (answers[b.key]) continue;
   const m = meetings.get(b.meetingId);
   console.log(`\n────────── ${i + 1}/${sample.length} · ${m.title}`);
-  for (const l of m.lines) console.log(`  [${l.id}] ${l.speaker}: ${l.text}`);
+  // The judge saw only the cited lines; so should you. Older runs did not keep them.
+  const cited = new Set(b.segmentIds ?? m.lines.map((l) => l.id));
+  for (const l of m.lines) if (cited.has(l.id)) console.log(`  ${l.speaker}: ${l.text}`);
   console.log(`\nNote (${b.section}): ${b.text}`);
-  const cited = run.result.meetings.find((x) => x.id === b.meetingId);
-  void cited;
   let a = '';
   while (!['s', 'p', 'n'].includes(a)) {
     a = (await rl.question('Do the lines support this note? s = fully, p = partly, n = no: ')).trim().toLowerCase();
