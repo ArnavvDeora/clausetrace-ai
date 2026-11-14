@@ -42,6 +42,13 @@ describe('MatchesPanel', () => {
     expect(screen.getByText(/rolled the deploy back and raised the ceiling/)).toBeInTheDocument();
   });
 
+  it('labels a match from a team document as Doc', () => {
+    seed([{ ...match('d-1', 'data-policy.md · Retention', 0.8), source: 'DOCUMENT' }]);
+    render(<MatchesPanel />);
+    expect(screen.getByTestId('match-provenance')).toHaveTextContent('Doc');
+    expect(screen.getByText('Says')).toBeInTheDocument();
+  });
+
   it('shows why it matched, so a match is explainable', () => {
     seed([match('d-1', 'Checkout pool exhaustion', 0.82)]);
     render(<MatchesPanel />);

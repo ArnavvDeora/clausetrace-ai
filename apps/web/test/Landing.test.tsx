@@ -46,4 +46,12 @@ describe('Landing', () => {
     expect(link).toHaveTextContent('Sessions live in Redis.');
     expect(screen.getByRole('link', { name: /wednesday standup/i })).toHaveTextContent('live now');
   });
+
+  it('offers documents and the graph to a team', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('[]', { status: 200 })));
+    render(<Landing apiUrl="http://api.test" orgId="o-1" />);
+    expect(await screen.findByLabelText(/upload a document/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /memory as a graph/i })).toHaveAttribute('href', '/?graph=1');
+    vi.unstubAllGlobals();
+  });
 });

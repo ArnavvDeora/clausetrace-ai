@@ -2,6 +2,7 @@ import { useEffect, useState, type JSX } from 'react';
 import { PLAYBOOKS } from '@clausetrace/playbooks';
 import { fetchMeetings, startMeeting, type MeetingListItem } from './api.js';
 import { JoinCall } from './components/JoinCall.js';
+import { DocumentsPanel } from './components/DocumentsPanel.js';
 
 const PROMISES = [
   'Takes notes in any call — every line tied to what was actually said.',
@@ -56,10 +57,16 @@ export function Landing({ apiUrl, orgId }: { apiUrl: string; orgId: string | nul
       </header>
 
       {orgId !== null && (
-        <JoinCall
-          start={(input) => startMeeting(apiUrl, { ...input, orgId })}
-          onStarted={(id) => window.location.assign(`/?meeting=${id}`)}
-        />
+        <>
+          <JoinCall
+            start={(input) => startMeeting(apiUrl, { ...input, orgId })}
+            onStarted={(id) => window.location.assign(`/?meeting=${id}`)}
+          />
+          <DocumentsPanel apiUrl={apiUrl} orgId={orgId} />
+          <a href="/?graph=1" className="text-[14px] text-signal-info hover:underline">
+            Explore your team’s memory as a graph →
+          </a>
+        </>
       )}
 
       {meetings !== null && (

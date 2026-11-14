@@ -61,7 +61,7 @@ export interface Citation {
   n: number;
   docId: string;
   title: string;
-  source: 'MINED_PUBLIC' | 'SYNTHETIC' | 'AUTHORED' | 'MEETING' | 'DECISION';
+  source: 'MINED_PUBLIC' | 'SYNTHETIC' | 'AUTHORED' | 'MEETING' | 'DECISION' | 'DOCUMENT';
   date: string;
   meetingId: string | null;
 }
@@ -209,4 +209,44 @@ export async function fetchPostmortem(
   if (res.status === 404) return null;
   await expectOk(res, 'fetch post-mortem');
   return (await res.json()) as StoredPostmortem;
+}
+
+export interface DocumentItem {
+  id: string;
+  filename: string;
+  mime: string;
+  bytes: number;
+  pages: number | null;
+  passages: number;
+  uploadedAt: string;
+}
+
+export async function fetchDocuments(apiUrl: string, orgId: string): Promise<DocumentItem[]> {
+  const res = await apiFetch(`${apiUrl}/api/documents?orgId=${orgId}`);
+  await expectOk(res, 'fetch documents');
+  return (await res.json()) as DocumentItem[];
+}
+
+/** The file is sent as the body, unchanged; the server says why when it refuses one. */
+export async function uploadDocument(
+  apiUrl: string,
+  orgId: string,
+  file: File,
+): Promise<{ document: DocumentItem; created: boolean }> {
+  const res = await apiFetch(`${apiUrl}/api/documents?name=${encodeURIComponent(file.name)}&orgId=${orgId}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/octet-stream' },
+    body: file,
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { message?: string };
+    throw new Error(body.message ?? `upload failed: ${res.status}`);
+  }
+  const { document } = (await res.json()) as { document: DocumentItem };
+  return { document, created: res.status === 201 };
+}
+
+export async function deleteDocument(apiUrl: string, orgId: string, id: string): Promise<void> {
+  const res = await apiFetch(`${apiUrl}/api/documents/${id}?orgId=${orgId}`, { method: 'DELETE' });
+  await expectOk(res, 'delete document');
 }

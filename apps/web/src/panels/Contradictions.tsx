@@ -22,13 +22,19 @@ export function Contradictions(): JSX.Element | null {
           }`}
         >
           <span className="font-mono text-[10px] font-semibold uppercase tracking-badge text-fg-bright">
-            ⚠ {c.relation === 'contradicts' ? 'Contradicts' : 'Updates'} a decision from{' '}
-            {c.previous.date}
+            ⚠ {c.relation === 'contradicts' ? 'Contradicts' : 'Updates'}{' '}
+            {c.previous.kind === 'document' ? `your document ${c.previous.title}` : `a decision from ${c.previous.date}`}
           </span>
           <p className="text-[14px] text-fg-bright">{c.decision}</p>
-          <p className="text-[12px] text-fg-mid">
-            Earlier: <span>{c.previous.title}</span>
-          </p>
+          {c.previous.kind === 'document' ? (
+            <blockquote className="border-l-2 border-edge-strong pl-2 text-[12px] text-fg-mid">
+              “{c.previous.excerpt}”
+            </blockquote>
+          ) : (
+            <p className="text-[12px] text-fg-mid">
+              Earlier: <span>{c.previous.title}</span>
+            </p>
+          )}
           <p className="text-[12px] text-fg-faint">{c.reason}</p>
         </article>
       ))}
