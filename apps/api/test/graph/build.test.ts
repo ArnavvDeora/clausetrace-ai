@@ -68,6 +68,21 @@ describe('buildGraph', () => {
     expect(edge(g, 'decision:d2', 'document:doc1')).toMatchObject({ type: 'contradicts', reason: 'Policy says 90 days.' });
   });
 
+  it('keeps a conflict whose decision was reworded or is still live, as its own decision node', () => {
+    const r = rows();
+    r.conflicts = [
+      { meetingId: 'm2', decision: 'Purge logs weekly', relation: 'contradicts', reason: 'Policy says 90 days.', against: { kind: 'document', documentId: 'doc1', locator: 'Retention', text: 'Logs are retained for 90 days.' } },
+      { meetingId: 'm2', decision: 'Purge logs weekly', relation: 'contradicts', reason: 'Earlier: 90 days.', against: { kind: 'decision', meetingId: 'm1', text: 'Keep logs for 90 days' } },
+    ];
+    const g = buildGraph(r);
+    const node = g.nodes.find((n) => n.type === 'decision' && n.label === 'Purge logs weekly');
+    expect(node).toMatchObject({ meetingId: 'm2', evidence: [{ label: 'Reason', text: 'Policy says 90 days.' }] });
+    expect(g.nodes.filter((n) => n.label === 'Purge logs weekly')).toHaveLength(1);
+    expect(edge(g, node!.id, 'document:doc1')).toMatchObject({ type: 'contradicts', reason: 'Policy says 90 days.' });
+    expect(edge(g, node!.id, 'decision:d1')).toMatchObject({ type: 'contradicts' });
+    expect(edge(g, node!.id, 'meeting:m2')?.type).toBe('decided_in');
+  });
+
   it('carries evidence a person can read', () => {
     const g = buildGraph(rows());
     expect(g.nodes.find((n) => n.id === 'decision:d1')?.evidence).toEqual([{ label: 'Priya', text: "Let's keep them 90 days." }]);

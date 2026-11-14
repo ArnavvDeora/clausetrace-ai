@@ -93,10 +93,23 @@ export function buildGraph(rows: GraphRows, opts: { focus?: string; maxNodes?: n
     for (const from of froms) link(from, id, 'mentions');
   }
 
+  // A conflict carries the wording the live checker saw. When the meeting is still open,
+  // or the decision was reworded at close, no decision row matches; the conflict then gets
+  // a decision node of its own, so its edge is not lost.
+  const conflictDecisions = new Map<string, number>();
   for (const c of rows.conflicts) {
-    const from = decisionByText.get(`${c.meetingId}|${c.decision}`);
+    let from = decisionByText.get(`${c.meetingId}|${c.decision}`);
     const to = c.against.kind === 'decision' ? decisionByText.get(`${c.against.meetingId}|${c.against.text}`) : `document:${c.against.documentId}`;
-    if (from === undefined || to === undefined || !nodes.has(to)) continue;
+    if (to === undefined || !nodes.has(to)) continue;
+    if (from === undefined) {
+      if (!nodes.has(`meeting:${c.meetingId}`)) continue;
+      const n = conflictDecisions.get(c.meetingId) ?? 0;
+      conflictDecisions.set(c.meetingId, n + 1);
+      from = `decision:conflict:${c.meetingId}:${n}`;
+      add({ id: from, type: 'decision', label: c.decision, meetingId: c.meetingId, evidence: [{ label: 'Reason', text: c.reason }] });
+      decisionByText.set(`${c.meetingId}|${c.decision}`, from);
+      link(from, `meeting:${c.meetingId}`, 'decided_in');
+    }
     link(from, to, c.relation, c.reason);
   }
 
