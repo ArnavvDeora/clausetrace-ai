@@ -1,6 +1,7 @@
 import { createServer as createHttpServer } from 'node:http';
 import { consumeAsrHealth, createRedis, publishClosure, publishControl } from '@clausetrace/bus';
 import { createServer } from './server.js';
+import { ingestDocument } from './documents/ingest.js';
 import { platformsFromEnv } from './integrations/config.js';
 import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
@@ -19,10 +20,12 @@ import { chooseLlm, llmProviderNames } from './llm.js';
 import { answerQuestion } from './qa.js';
 import { createNotesEngine, type NotesEngine } from './pipeline/notes.js';
 import { createClassifier, type Classifier } from './pipeline/classify.js';
-import { createContradictionChecker, type ContradictionChecker } from './pipeline/contradict.js';
+import { createContradictionChecker, DOCUMENT_CANDIDATES, type ContradictionChecker } from './pipeline/contradict.js';
+import { nearestPassages } from './db/documents.js';
 import { loadEmbedder } from '@clausetrace/embed';
 import { chooseGenerator, loadKeyterms, LlmPostmortemGenerator } from '@clausetrace/nlp';
-import { search } from './retrieval/search.js';
+import { search, type Match } from './retrieval/search.js';
+import { recordConflict } from './db/conflicts.js';
 import { createEnricher } from './pipeline/enrich.js';
 import { startClosureConsumer } from './pipeline/closure.js';
 import { logRedactions } from './db/entities.js';
@@ -105,6 +108,21 @@ function broadcast(event: ServerEvent): void {
   if (event.type === 'match:historical') lastMatches.set(event.meetingId, event);
   if (event.type === 'memory:contradiction') {
     contradictions.set(event.meetingId, [...(contradictions.get(event.meetingId) ?? []), event]);
+    void getMeeting(pool, event.meetingId)
+      .then((m) =>
+        m === null
+          ? undefined
+          : recordConflict(pool, {
+              orgId: m.orgId,
+              meetingId: event.meetingId,
+              decision: event.decision,
+              segmentIds: event.segmentIds,
+              relation: event.relation,
+              reason: event.reason,
+              againstDocId: event.previous.docId,
+            }),
+      )
+      .catch((err) => console.error(JSON.stringify({ msg: 'conflict not recorded', meetingId: event.meetingId }), err));
   }
   gateway.broadcast(event);
 }
@@ -206,6 +224,13 @@ function consume(meetingId: string): void {
             },
           );
         },
+        // search() fuses by rank, so its signals are not cosines; nearestPassages scores
+        // each passage with its real cosine, by an exact scan of this team's passages.
+        similarDocuments: async (text) => {
+          const meeting = await getMeeting(pool, meetingId);
+          if (meeting === null) return [];
+          return nearestPassages(pool, meeting.orgId, await embedder.embed(text), DOCUMENT_CANDIDATES);
+        },
         emit: broadcast,
         onError: (err) =>
           console.error(JSON.stringify({ msg: 'contradiction check failed', meetingId }), err),
@@ -300,6 +325,7 @@ async function briefMeeting(meetingId: string): Promise<void> {
 const httpServer = createHttpServer(
   createServer({
     pool,
+    documents: { ingest: (orgId, filename, bytes) => ingestDocument({ pool, embedder }, { orgId, filename, bytes }) },
     onConsume: consume,
     search: (req) => search({ pool, embedder }, req),
     ask: (q) => answerQuestion({ llm, search: (req) => search({ pool, embedder }, req) }, q),

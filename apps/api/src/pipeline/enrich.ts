@@ -25,8 +25,7 @@ const SOURCES: Record<MemoryKind, DocSource[]> = {
   corpus: ['MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED'],
   meeting: ['MEETING'],
   decision: ['DECISION'],
-  // Document upload is Tier 3; until then nothing is stored under it.
-  document: [],
+  document: ['DOCUMENT'],
 };
 
 /** The playbook names what a meeting may remember; this names where that lives. */
@@ -192,8 +191,11 @@ export function createEnricher(deps: EnricherDeps): Enricher {
             docId: m.docId,
             title: m.title,
             similarity: m.score,
-            rootCause: m.rootCause,
-            resolution: m.resolution,
+            // A document's root_cause column holds its locator, which the card must not
+            // label "Root cause"; the citation already names the section.
+            rootCause: m.source === 'DOCUMENT' ? '' : m.rootCause,
+            // A document has no resolution: what it says is the passage itself.
+            resolution: m.source === 'DOCUMENT' ? m.context : m.resolution,
             // A day is the precision a person remembers a past meeting by.
             date: m.createdAt.slice(0, 10),
             signals: Object.entries(m.signals)

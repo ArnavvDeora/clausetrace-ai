@@ -9,6 +9,11 @@ import { ensureOrg, createMeeting } from '../apps/api/dist/db/meetings.js';
 const pool = createPool();
 await runMigrations(pool);
 const orgId = await ensureOrg(pool, 'demo-org');
+if (process.argv.includes('--org-only')) {
+  console.log(orgId);
+  await pool.end();
+  process.exit(0);
+}
 const meetingId = await createMeeting(pool, {
   orgId,
   title: 'Checkout failures — payment-svc',

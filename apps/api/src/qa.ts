@@ -23,7 +23,7 @@ export interface Answer {
 const AnswerSchema = z.object({ answer: z.string().min(1), cited: z.array(z.number().int()) });
 
 /** A question may be about anything the team has lived through, or anyone else has. */
-const SOURCES: DocSource[] = ['MEETING', 'DECISION', 'MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED'];
+const SOURCES: DocSource[] = ['MEETING', 'DECISION', 'DOCUMENT', 'MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED'];
 
 const citation = (m: Match, n: number): Citation => ({
   n,

@@ -35,6 +35,7 @@ export const whyLabel = (signal: string): string => WHY[signal] ?? signal;
 function provenanceOf(source: HistoricalMatch['source']): { label: string; caption: string } {
   if (source === 'MEETING') return { label: 'Ours', caption: 'from a past meeting' };
   if (source === 'DECISION') return { label: 'Decision', caption: 'decided in a past meeting' };
+  if (source === 'DOCUMENT') return { label: 'Doc', caption: 'from your team’s documents' };
   return { label: 'Public', caption: 'mined post-mortem corpus' };
 }
 
@@ -50,7 +51,7 @@ export function dedupe(matches: HistoricalMatch[]): HistoricalMatch[] {
 
 function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
   const band = bandFor(match);
-  const ours = match.source === 'MEETING' || match.source === 'DECISION';
+  const ours = match.source === 'MEETING' || match.source === 'DECISION' || match.source === 'DOCUMENT';
   const provenance = provenanceOf(match.source);
 
   return (
@@ -96,7 +97,7 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
           <span className="rounded-sm bg-signal-ok/85" />
           <div className="flex flex-col gap-1">
             <span className="font-mono text-[9.5px] font-semibold uppercase tracking-badge text-signal-ok">
-              {match.source === 'DECISION' ? 'Decided' : 'Resolution'}
+              {match.source === 'DOCUMENT' ? 'Says' : match.source === 'DECISION' ? 'Decided' : 'Resolution'}
             </span>
             <p className="text-[15px] leading-normal text-fg-bright">{match.resolution}</p>
           </div>
@@ -138,7 +139,7 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
 }
 
 function MatchRow({ match }: { match: HistoricalMatch }): JSX.Element {
-  const ours = match.source === 'MEETING' || match.source === 'DECISION';
+  const ours = match.source === 'MEETING' || match.source === 'DECISION' || match.source === 'DOCUMENT';
 
   return (
     <div

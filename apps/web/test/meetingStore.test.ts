@@ -415,7 +415,7 @@ describe('contradictions', () => {
     segmentIds: ['s1'],
     relation: 'contradicts',
     reason: 'r',
-    previous: { docId, title: 't', date: '2026-10-03', meetingId: null },
+    previous: { docId, title: 't', date: '2026-10-03', meetingId: null, kind: 'decision', locator: null, excerpt: null },
   });
 
   it('keeps one card per pair, however often it is re-sent', () => {

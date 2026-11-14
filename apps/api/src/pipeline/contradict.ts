@@ -8,6 +8,8 @@ export interface ContradictionCheckerDeps {
   llm: Llm;
   /** The team's nearest earlier decisions to this text, scoped by the caller. */
   similarDecisions: (text: string) => Promise<Match[]>;
+  /** The team's nearest document passages to this text. Absent: decisions only. */
+  similarDocuments?: (text: string) => Promise<Match[]>;
   emit: (event: ContradictionEvent) => void;
   now?: () => number;
   onError?: (err: unknown) => void;
@@ -28,7 +30,7 @@ const VerdictSchema = z.object({
 });
 
 const SYSTEM_PROMPT = [
-  'You compare a decision a team just made with decisions it made before.',
+  'You compare a decision a team just made with decisions it made before and with rules written in its documents.',
   'For each numbered earlier decision, say whether the new one:',
   '- contradicts it (it picks a different option for the same question, so both cannot be true at once),',
   '- updates it (it keeps the earlier choice but changes a detail of it: a number, a limit, a date, a scope), or',
@@ -41,16 +43,30 @@ const SYSTEM_PROMPT = [
 /** How many earlier decisions a new one is weighed against. */
 const CANDIDATES = 3;
 
+/** A passage this far from the decision is about something else; weighing it costs a call for nothing. */
+export const DOCUMENT_MIN_SIMILARITY = 0.55;
+export const DOCUMENT_CANDIDATES = 2;
+
 export function createContradictionChecker(deps: ContradictionCheckerDeps): ContradictionChecker {
   const now = deps.now ?? Date.now;
   const checked = new Set<string>();
 
   async function checkOne(decision: { text: string; segmentIds: string[] }): Promise<void> {
-    const candidates = (await deps.similarDecisions(decision.text)).slice(0, CANDIDATES);
+    const decisions = (await deps.similarDecisions(decision.text)).slice(0, CANDIDATES);
+    const documents = deps.similarDocuments
+      ? (await deps.similarDocuments(decision.text))
+          .filter((m) => (m.signals.semantic ?? m.score) >= DOCUMENT_MIN_SIMILARITY)
+          .slice(0, DOCUMENT_CANDIDATES)
+      : [];
+    const candidates = [...decisions, ...documents];
     if (candidates.length === 0) return;
 
     const earlier = candidates
-      .map((m, i) => `[${i + 1}] ${m.title} (${m.createdAt.slice(0, 10)})`)
+      .map((m, i) =>
+        m.source === 'DOCUMENT'
+          ? `[${i + 1}] From ${m.title}: "${m.context}"`
+          : `[${i + 1}] ${m.title} (${m.createdAt.slice(0, 10)})`,
+      )
       .join('\n');
     const { value } = await completeJson(
       deps.llm,
@@ -61,7 +77,7 @@ export function createContradictionChecker(deps: ContradictionCheckerDeps): Cont
           { role: 'system', content: SYSTEM_PROMPT },
           {
             role: 'user',
-            content: `New decision: ${decision.text}\n\nEarlier decisions:\n${earlier}`,
+            content: `New decision: ${decision.text}\n\nEarlier decisions and documented rules:\n${earlier}`,
           },
         ],
       },
@@ -85,6 +101,9 @@ export function createContradictionChecker(deps: ContradictionCheckerDeps): Cont
           title: previous.title,
           date: previous.createdAt.slice(0, 10),
           meetingId: previous.meetingId,
+          kind: previous.source === 'DOCUMENT' ? 'document' : 'decision',
+          locator: previous.source === 'DOCUMENT' ? previous.rootCause || null : null,
+          excerpt: previous.source === 'DOCUMENT' ? previous.context : null,
         },
       });
     }

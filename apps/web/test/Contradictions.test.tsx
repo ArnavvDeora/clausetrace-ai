@@ -11,7 +11,7 @@ const event = (relation: 'contradicts' | 'updates') => ({
   segmentIds: ['s1'],
   relation,
   reason: 'Sessions were to live in Redis.',
-  previous: { docId: 'd1', title: 'Sessions live in Redis', date: '2026-10-03', meetingId: 'm-old' },
+  previous: { docId: 'd1', title: 'Sessions live in Redis', date: '2026-10-03', meetingId: 'm-old', kind: 'decision' as const, locator: null, excerpt: null },
 });
 
 beforeEach(() => useMeetingStore.setState(emptyState()));
@@ -30,6 +30,28 @@ describe('Contradictions', () => {
     useMeetingStore.setState({ contradictions: [event('updates')] });
     render(<Contradictions />);
     expect(screen.getByRole('alert')).toHaveTextContent('Updates a decision from 2026-10-03');
+  });
+
+  it('names a document it contradicts and quotes the passage', () => {
+    useMeetingStore.setState({
+      contradictions: [
+        {
+          ...event('contradicts'),
+          previous: {
+            docId: 'p1',
+            title: 'data-policy.md · Retention',
+            date: '2026-11-01',
+            meetingId: null,
+            kind: 'document' as const,
+            locator: 'Retention',
+            excerpt: 'Logs are retained for 90 days.',
+          },
+        },
+      ],
+    });
+    render(<Contradictions />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Contradicts your document data-policy.md · Retention');
+    expect(screen.getByText(/Logs are retained for 90 days\./)).toBeInTheDocument();
   });
 
   it('renders nothing when there is nothing to flag', () => {

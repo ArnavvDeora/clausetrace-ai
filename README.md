@@ -68,6 +68,23 @@ pnpm models     # download the local ONNX embedding model into models/
 pnpm test
 ```
 
+## Documents and the team graph
+
+Upload a team's own documents (PDF, Word `.docx`, Markdown or plain text) from the Documents
+panel on the front page, or `POST /api/documents?name=<file>&orgId=<org>`. Files can be up to
+10 MB and 400 passages (about 80,000 words); anything else is refused with a clear reason.
+Uploading the same file twice returns the existing document. Nothing is sent to a model at
+upload: text is parsed, split into passages at headings and pages, and embedded locally.
+
+Passages join team memory. When the team asks a question, an answer that draws on a document
+cites it as `file · locator`, for example `data-policy.md · Retention` or `Policy.pdf · p. 4`.
+During a live meeting, a decision that contradicts a document passage raises the same conflict
+warning as a contradicted earlier decision, naming the file and quoting the passage. The
+meeting brief is unchanged: it reads decisions only.
+
+The knowledge graph (decisions, documents, people, conflicts, each edge with its evidence) is at
+`/?graph=1`, linked from the front page. A document node links back to the Documents list.
+
 ## Memory and retrieval
 
 The corpus of public post-mortems is mined once and committed as structured JSON —

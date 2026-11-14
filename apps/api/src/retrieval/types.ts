@@ -12,7 +12,7 @@ export interface RankedDoc {
 
 export type ArmName = 'entity' | 'lexical' | 'semantic';
 
-export type DocSource = 'MINED_PUBLIC' | 'SYNTHETIC' | 'AUTHORED' | 'MEETING' | 'DECISION';
+export type DocSource = 'MINED_PUBLIC' | 'SYNTHETIC' | 'AUTHORED' | 'MEETING' | 'DECISION' | 'DOCUMENT';
 
 /**
  * Which memory a live meeting may draw on: its own team's and the public corpus,

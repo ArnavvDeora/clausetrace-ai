@@ -63,6 +63,9 @@ describe('contradiction checker', () => {
           title: 'Sessions live in Redis with a one hour expiry',
           date: '2026-10-03',
           meetingId: 'm-old',
+          kind: 'decision',
+          locator: null,
+          excerpt: null,
         },
       }),
     ]);
@@ -122,5 +125,60 @@ describe('contradiction checker', () => {
     expect(errors).toHaveLength(1);
     await checker.check(notes('y'));
     expect(events).toHaveLength(1);
+  });
+});
+
+describe('documents', () => {
+  const passage = (score: number): Match => ({
+    docId: 'passage-1',
+    title: 'data-policy.md · Retention',
+    resolution: '',
+    rootCause: 'Retention',
+    context: 'Application logs are retained for 90 days.',
+    source: 'DOCUMENT',
+    sourceUrl: 'document://d/0',
+    meetingId: null,
+    createdAt: '2026-11-01T00:00:00.000Z',
+    score,
+    signals: { entity: null, lexical: null, semantic: score },
+  });
+  const decisions = { decisions: [{ text: 'Delete logs after 7 days', segmentIds: ['s1'] }] };
+
+  it('weighs a close document passage, and names the document in the event', async () => {
+    const events: ContradictionEvent[] = [];
+    const llm = new FakeLlm().reply('contradict', {
+      verdicts: [{ n: 1, relation: 'contradicts', reason: 'The policy says 90 days.' }],
+    });
+    const checker = createContradictionChecker({
+      meetingId: ID,
+      llm,
+      similarDecisions: async () => [],
+      similarDocuments: async () => [passage(0.71)],
+      emit: (e) => events.push(e),
+    });
+    await checker.check(decisions);
+    const prompt = llm.calls[0]!.messages.map((m) => m.content).join('\n');
+    expect(prompt).toContain('documented rules');
+    expect(prompt).toContain('Application logs are retained for 90 days.');
+    expect(events).toHaveLength(1);
+    expect(events[0]!.previous).toMatchObject({
+      docId: 'passage-1',
+      kind: 'document',
+      locator: 'Retention',
+      excerpt: 'Application logs are retained for 90 days.',
+    });
+  });
+
+  it('ignores passages below the similarity floor, and calls no model when nothing is left', async () => {
+    const llm = new FakeLlm();
+    const checker = createContradictionChecker({
+      meetingId: ID,
+      llm,
+      similarDecisions: async () => [],
+      similarDocuments: async () => [passage(0.4)],
+      emit: () => undefined,
+    });
+    await checker.check(decisions);
+    expect(llm.calls).toHaveLength(0);
   });
 });

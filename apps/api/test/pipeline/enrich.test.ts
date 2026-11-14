@@ -44,7 +44,7 @@ async function persistSegment(externalId = 'seg-1', seq = '1-0'): Promise<void> 
 }
 
 function enricher(
-  matches: Array<{ docId: string; source?: 'MEETING' | 'MINED_PUBLIC' }> = [],
+  matches: Array<{ docId: string; source?: 'MEETING' | 'MINED_PUBLIC' | 'DOCUMENT' }> = [],
   scope?: () => Promise<{ orgId: string; meetingType: PlaybookId }>,
 ) {
   return createEnricher({
@@ -285,7 +285,7 @@ describe('memory scope', () => {
     expect(requests[0]!.scope).toEqual({
       orgId,
       excludeMeetingId: meetingId,
-      sources: ['MEETING', 'DECISION'],
+      sources: ['MEETING', 'DECISION', 'DOCUMENT'],
     });
   });
 
@@ -298,6 +298,7 @@ describe('memory scope', () => {
       'AUTHORED',
       'MEETING',
       'DECISION',
+      'DOCUMENT',
     ]);
   });
 
@@ -319,6 +320,14 @@ describe('memory scope', () => {
 });
 
 describe('match provenance', () => {
+  it('sends a document’s passage as the match resolution', async () => {
+    await persistSegment();
+    await enricher([{ docId: 'd-1', source: 'DOCUMENT' }]).enrich([segment()]);
+    const match = emitted.find((e) => e.type === 'match:historical');
+    expect(match?.type === 'match:historical' && match.matches[0]?.resolution).toBe('checkout timed out');
+    expect(match?.type === 'match:historical' && match.matches[0]?.rootCause).toBe('');
+  });
+
   it('says which meeting a match came from', async () => {
     await persistSegment();
     await enricher([{ docId: 'd-1' }]).enrich([segment()]);
