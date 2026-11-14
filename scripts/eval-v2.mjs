@@ -18,6 +18,8 @@ const pkg = (name) => import(new URL(`../packages/${name}/dist/index.js`, import
 const argv = process.argv.slice(2);
 const suite = argv[0] ?? 'all';
 const split = argv.includes('--split') ? argv[argv.indexOf('--split') + 1] : 'dev';
+/** Repeated runs of the same split, so the report can give a range rather than one lucky number. */
+const run = argv.includes('--run') ? Number(argv[argv.indexOf('--run') + 1]) : 1;
 const eval_ = await pkg('eval');
 eval_.requireFinalForTest(split, argv);
 
@@ -141,6 +143,43 @@ async function judgeSupport(bullet, lines) {
   return value.verdict;
 }
 
+const SameSchema = z.object({ same: z.boolean() });
+/**
+ * Paraphrase-aware matching: clear matches (cosine >= 0.8) count; clear misses (< 0.4)
+ * do not; in between, the judge model decides whether the two describe the same item.
+ * Embeddings alone under-match ("Pull the bounce numbers" vs "Arun will pull the bounce
+ * numbers by Wednesday"), which would understate the notes.
+ */
+const judgedPairs = { asked: 0, same: 0 };
+async function judgedSimilarity(kind, gold, predicted) {
+  const sim = await similarityOver([...gold, ...predicted]);
+  const { completeJson } = await pkg('llm');
+  const verdict = new Map();
+  for (const g of gold) {
+    for (const p of predicted) {
+      const s = sim(g, p);
+      if (s < 0.4 || s >= 0.8) continue;
+      judgedPairs.asked += 1;
+      const { value } = await completeJson(judge, {
+        tag: 'judge-same',
+        maxTokens: 120,
+        messages: [
+          { role: 'system', content: `Two meeting notes, one written by a person and one by software. Answer JSON {"same": true|false}. true when B records the same ${kind} as A: the same task or choice, even if B words it differently or leaves out a detail such as who owns it, the deadline or a qualifier. false when B is a different ${kind}, or only a step towards A.` },
+          { role: 'user', content: `A: ${g}
+B: ${p}` },
+        ],
+      }, SameSchema).catch(() => ({ value: { same: false } }));
+      if (value.same) judgedPairs.same += 1;
+      verdict.set(`${g} ${p}`, value.same);
+    }
+  }
+  return (a, b) => {
+    const s = sim(a, b);
+    if (s >= 0.8) return s;
+    return verdict.get(`${a} ${b}`) ?? verdict.get(`${b} ${a}`) ? 0.79 : 0;
+  };
+}
+
 async function suiteNotes() {
   const { createNotesEngine } = await api('pipeline/notes.js');
   const meetings = await load('meetings');
@@ -165,9 +204,9 @@ async function suiteNotes() {
     const decisions = (notes.decisions ?? []).map((b) => b.text);
     const actions = (notes.action_items ?? []).map((b) => b.text);
     const goldActions = m.gold.actionItems.map((a) => a.text);
-    const sim = await similarityOver([...decisions, ...actions, ...m.gold.decisions, ...goldActions, ...requested, ...(m.gold.ticketRequests ?? [])]);
-    const d = eval_.matchItems(m.gold.decisions, decisions, sim);
-    const a = eval_.matchItems(goldActions, actions, sim);
+    const d = eval_.matchItems(m.gold.decisions, decisions, await judgedSimilarity('decision', m.gold.decisions, decisions));
+    const a = eval_.matchItems(goldActions, actions, await judgedSimilarity('action item', goldActions, actions));
+    const sim = await judgedSimilarity('action item', m.gold.ticketRequests ?? [], requested);
     totals.decisions.push(d);
     totals.actions.push(a);
 
@@ -215,6 +254,7 @@ async function suiteNotes() {
     agenda: { accuracy: totals.agenda.total === 0 ? null : totals.agenda.correct / totals.agenda.total, items: totals.agenda.total, transitions: totals.agenda.byGold },
     voiceTickets: { precision: tk.tp + tk.fp === 0 ? 1 : tk.tp / (tk.tp + tk.fp), recall: tk.tp + tk.fn === 0 ? 1 : tk.tp / (tk.tp + tk.fn), ...tk },
     failedUpdates: totals.failedUpdates,
+    matching: { rule: 'cosine >= 0.8 matches; < 0.4 does not; in between the judge decides', judgedPairs: judgedPairs.asked, judgedSame: judgedPairs.same, judgeModel: JUDGE_MODEL },
     meetings: per,
   };
 }
@@ -311,7 +351,7 @@ for (const name of chosen) {
     suite: name, split, model: MODEL, ranAt: new Date().toISOString(), seconds: Math.round((Date.now() - started) / 1000),
     calls: { total: mine.length, failed: mine.filter((c) => !c.ok).length, rateLimitWaits, p50ms: Math.round(eval_.percentile(ms, 50)), p95ms: Math.round(eval_.percentile(ms, 95)) },
   };
-  await writeFile(join(outDir, `${name}-${split}.json`), JSON.stringify({ meta, result }, null, 2));
+  await writeFile(join(outDir, `${name}-${split}${run > 1 ? `-r${run}` : ''}.json`), JSON.stringify({ meta: { ...meta, run }, result }, null, 2));
   console.log(JSON.stringify(summary(name, result), null, 2), '\n', JSON.stringify(meta.calls));
 }
 
