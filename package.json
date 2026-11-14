@@ -26,6 +26,7 @@
     "eval:asr": "node --env-file-if-exists=.env scripts/eval-asr.mjs",
     "eval:retrieval": "node --env-file-if-exists=.env scripts/eval-retrieval.mjs",
     "eval:postmortems": "node --env-file-if-exists=.env scripts/eval-postmortems.mjs",
+    "eval:v2": "node --env-file-if-exists=.env scripts/eval-v2.mjs",
     "study:session": "node scripts/study-session.mjs",
     "study:relevance": "node scripts/study-relevance.mjs",
     "study:report": "node --env-file-if-exists=.env scripts/study-report.mjs",

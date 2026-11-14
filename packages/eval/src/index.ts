@@ -26,3 +26,11 @@ export type {
 } from './judge.js';
 export { describeGroup, cohensD, welchT, compareConditions } from './study.js';
 export type { GroupSummary, EffectSize, TTest, ConditionComparison } from './study.js';
+export {
+  classification,
+  matchItems,
+  keywordTypeBaseline,
+  similarityRelationBaseline,
+  percentile,
+} from './meetings.js';
+export type { ClassScore, ClassificationReport, MatchReport } from './meetings.js';

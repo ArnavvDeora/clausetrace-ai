@@ -32,6 +32,8 @@ const SYSTEM_PROMPT = [
   'For each numbered earlier decision, say whether the new one:',
   '- contradicts it (it picks a different option for the same question, so both cannot be true at once),',
   '- updates it (it keeps the earlier choice but changes a detail of it: a number, a limit, a date, a scope), or',
+  '  A new value for the same setting (a price, a retention period, a limit, a deadline, how widely something applies)',
+  '  is always an update, never a contradiction, even though the old and new values cannot both hold.',
   '- is consistent with it (agrees, or is about something else).',
   'Judge only what the texts say. Reply with JSON: {"verdicts": [{"n", "relation", "reason"}]}, one short reason each.',
 ].join('\n');
