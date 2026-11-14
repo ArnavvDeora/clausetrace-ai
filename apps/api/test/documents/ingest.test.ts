@@ -29,7 +29,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-const policy = `# Data policy\n\n## Retention\nApplication logs from checkout-api are retained for 90 days, then deleted. ${randomUUID()}\n`;
+const policy = `# Data policy\n\n## Retention\nApplication logs from checkout-api are retained for 90 days, then deleted. Backups follow the same rule and are purged within thirty days of that date. ${randomUUID()}\n`;
 
 describe('ingestDocument', () => {
   it('stores a Markdown file as passages, one embedding each, with entities', async () => {

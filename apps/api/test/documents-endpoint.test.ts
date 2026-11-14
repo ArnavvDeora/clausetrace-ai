@@ -12,7 +12,7 @@ let pool: Pool;
 let orgId: string;
 const embedder = { embed: async () => new Float32Array(384).fill(0.01) };
 const text = (seed: string) =>
-  `# Data policy\n\n## Retention\nApplication logs are retained for 90 days and then deleted for good. ${seed}\n`;
+  `# Data policy\n\n## Retention\nApplication logs are retained for 90 days and then deleted for good. Backups follow the same rule and are purged within thirty days of that date. ${seed}\n`;
 
 beforeAll(async () => {
   pool = createPool();

@@ -7,7 +7,7 @@ import { storeDocument, type DocumentRow, type PassageWrite } from '../db/docume
 
 export const MAX_BYTES = 10 * 1024 * 1024;
 export const MAX_PASSAGES = 400;
-export const MIN_DOCUMENT_WORDS = 10;
+export const MIN_DOCUMENT_WORDS = 20;
 
 export class DocumentError extends Error {
   constructor(
