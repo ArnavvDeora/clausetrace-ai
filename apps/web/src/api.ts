@@ -250,3 +250,29 @@ export async function deleteDocument(apiUrl: string, orgId: string, id: string):
   const res = await apiFetch(`${apiUrl}/api/documents/${id}?orgId=${orgId}`, { method: 'DELETE' });
   await expectOk(res, 'delete document');
 }
+
+export type NodeType = 'person' | 'meeting' | 'decision' | 'action' | 'document' | 'topic';
+export type EdgeType = 'spoke_in' | 'decided_in' | 'owns' | 'action_of' | 'mentions' | 'contradicts' | 'updates';
+export interface GraphNode {
+  id: string;
+  type: NodeType;
+  label: string;
+  date?: string;
+  meetingId?: string;
+  documentId?: string;
+  evidence: Array<{ label: string; text: string }>;
+}
+export interface GraphEdge { source: string; target: string; type: EdgeType; reason?: string }
+export interface Graph { nodes: GraphNode[]; edges: GraphEdge[]; truncated: boolean }
+
+export async function fetchGraph(
+  apiUrl: string,
+  orgId: string,
+  opts: { days?: number; focus?: string } = {},
+): Promise<Graph> {
+  const q = new URLSearchParams({ orgId, days: String(opts.days ?? 90) });
+  if (opts.focus) q.set('focus', opts.focus);
+  const res = await apiFetch(`${apiUrl}/api/graph?${q.toString()}`);
+  await expectOk(res, 'fetch graph');
+  return (await res.json()) as Graph;
+}

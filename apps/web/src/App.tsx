@@ -24,6 +24,7 @@ import {
 import { TicketsFeed } from './panels/TicketsFeed.js';
 import { BriefCard } from './panels/BriefCard.js';
 import { AgendaPanel } from './panels/AgendaPanel.js';
+import { GraphView } from './graph/GraphView.js';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
 /**
@@ -43,6 +44,9 @@ export function App(): JSX.Element {
   const meetingId = params.get('meeting') ?? '';
   if (meetingId === '') {
     const orgId = params.get('org') ?? orgFromToken() ?? import.meta.env.VITE_ORG_ID ?? null;
+    if (params.get('graph') === '1' && orgId !== null) {
+      return <GraphView apiUrl={API_URL} orgId={orgId} />;
+    }
     return <Landing apiUrl={API_URL} orgId={orgId} />;
   }
   return <Dashboard meetingId={meetingId} />;
