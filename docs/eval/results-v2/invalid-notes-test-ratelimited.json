@@ -1,0 +1,1406 @@
+{
+  "meta": {
+    "suite": "notes",
+    "split": "test",
+    "model": "openai/gpt-oss-120b",
+    "ranAt": "2026-11-14T09:46:46.825Z",
+    "seconds": 13917,
+    "calls": {
+      "total": 134,
+      "failed": 110,
+      "rateLimitWaits": 293,
+      "p50ms": 1415,
+      "p95ms": 3583
+    },
+    "run": 1
+  },
+  "result": {
+    "decisions": {
+      "precision": 0.3333333333333333,
+      "recall": 0.2222222222222222,
+      "f1": 0.26666666666666666,
+      "truePositives": 4,
+      "predicted": 12,
+      "gold": 18
+    },
+    "actionItems": {
+      "precision": 0.6842105263157895,
+      "recall": 0.29545454545454547,
+      "f1": 0.41269841269841273,
+      "truePositives": 13,
+      "predicted": 19,
+      "gold": 44
+    },
+    "citationSupport": {
+      "judged": 75,
+      "supports": 0.9466666666666667,
+      "partial": 0.02666666666666667,
+      "no": 0.02666666666666667,
+      "judgeModel": "openai/gpt-oss-20b"
+    },
+    "agenda": {
+      "accuracy": 0.4583333333333333,
+      "items": 24,
+      "transitions": {
+        "discussed→discussed": 2,
+        "decided→decided": 1,
+        "pending→pending": 8,
+        "decided→discussed": 1,
+        "decided→pending": 4,
+        "discussed→pending": 8
+      }
+    },
+    "voiceTickets": {
+      "precision": 1,
+      "recall": 0.5,
+      "tp": 2,
+      "fp": 0,
+      "fn": 2
+    },
+    "failedUpdates": 110,
+    "matching": {
+      "rule": "cosine >= 0.8 matches; < 0.4 does not; in between the judge decides",
+      "judgedPairs": 18,
+      "judgedSame": 9,
+      "judgeModel": "openai/gpt-oss-20b"
+    },
+    "meetings": [
+      {
+        "id": "a05",
+        "type": "incident",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [],
+          "extra": [
+            "Leave it for now"
+          ]
+        },
+        "actions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "verdicts": [
+          {
+            "section": "impact",
+            "text": "Warehouse table for yesterday has zero rows in three partitions",
+            "segmentIds": [
+              "l1"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "impact",
+            "text": "Dashboards for finance are blank for yesterday",
+            "segmentIds": [
+              "l10"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Nightly orders ETL finished green but extract step found zero files, resulting in empty partitions",
+            "segmentIds": [
+              "l1",
+              "l3"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "hypotheses",
+            "text": "Vendor may have changed the S3 path",
+            "segmentIds": [
+              "l4"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "hypotheses",
+            "text": "Export may have landed late, after the job runs at 1 am",
+            "segmentIds": [
+              "l5"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Leave it for now",
+            "segmentIds": [
+              "l9"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Lena will look at the bucket timestamps and the vendor's changelog after this",
+            "segmentIds": [
+              "l6",
+              "l11"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Omar will rerun the job once we know the files are there",
+            "segmentIds": [
+              "l12"
+            ],
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "a06",
+        "type": "incident",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Scale the notif-dispatch consumers to eight and restore the minimum replicas to four"
+          ],
+          "extra": [
+            "Scale service to eight replicas immediately",
+            "Set minimum replicas back to four",
+            "Fix helm values in a PR today to prevent revert"
+          ]
+        },
+        "actions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "verdicts": [
+          {
+            "section": "impact",
+            "text": "Customers are receiving push notifications two to three hours late, affecting order shipped messages",
+            "segmentIds": [
+              "l1"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "impact",
+            "text": "Exact number of delayed vs dropped messages unknown",
+            "segmentIds": [
+              "l11"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Customers reported delayed notifications (l1)",
+            "segmentIds": [
+              "l1"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Queue depth observed at 400,000 (l2)",
+            "segmentIds": [
+              "l2"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Autoscaler reduced replicas to two last night (l6)",
+            "segmentIds": [
+              "l6"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Scaling to eight replicas started and depth began draining at ~10k/min (l8,l9)",
+            "segmentIds": [
+              "l8",
+              "l9"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "hypotheses",
+            "text": "Reduced autoscaler minimum replicas may have caused the queue backup",
+            "segmentIds": [
+              "l6",
+              "l7"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "hypotheses",
+            "text": "APNs issue unlikely because both iOS and Android are affected (l4)",
+            "segmentIds": [
+              "l4"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Scale service to eight replicas immediately",
+            "segmentIds": [
+              "l8"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Set minimum replicas back to four",
+            "segmentIds": [
+              "l8"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Fix helm values in a PR today to prevent revert",
+            "segmentIds": [
+              "l10"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Sam will submit a PR today to update helm values",
+            "segmentIds": [
+              "l10"
+            ],
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [
+          {
+            "text": "How many notifications were delayed",
+            "status": "discussed",
+            "segmentIds": [
+              "l1"
+            ]
+          },
+          {
+            "text": "Why the queue backed up",
+            "status": "decided",
+            "segmentIds": [
+              "l2",
+              "l8",
+              "l10"
+            ]
+          },
+          {
+            "text": "Re-sending missed notifications",
+            "status": "pending",
+            "segmentIds": []
+          }
+        ],
+        "requested": []
+      },
+      {
+        "id": "a07",
+        "type": "incident",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Flush the tax rate cache now and regenerate the affected invoices"
+          ],
+          "extra": [
+            "Flush the tax rate cache now",
+            "Regenerate and resend the affected invoices with corrected invoice numbers"
+          ]
+        },
+        "actions": {
+          "p": 0.6666666666666666,
+          "r": 1,
+          "missed": [],
+          "extra": [
+            "Regenerate and resend the affected invoices"
+          ]
+        },
+        "verdicts": [
+          {
+            "section": "impact",
+            "text": "About 140 Ontario invoices are using the old tax rate",
+            "segmentIds": [
+              "l1",
+              "l3"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Finance flagged the issue when TAX_RATE_STALE warnings appeared",
+            "segmentIds": [
+              "l1"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Rate provider changed on Monday, causing cache to become stale",
+            "segmentIds": [
+              "l4"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "hypotheses",
+            "text": "The tax rate cache is stale because it is cached for seven days and the provider changed the rate on Monday",
+            "segmentIds": [
+              "l4"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Flush the tax rate cache now",
+            "segmentIds": [
+              "l6",
+              "l7",
+              "l9"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Regenerate and resend the affected invoices with corrected invoice numbers",
+            "segmentIds": [
+              "l7",
+              "l8"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Dev will flush the rate cache",
+            "segmentIds": [
+              "l9"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Regenerate and resend the affected invoices",
+            "segmentIds": [
+              "l7",
+              "l8"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Ana will write the regeneration script and file an issue",
+            "segmentIds": [
+              "l10",
+              "l11"
+            ],
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": [
+          "Ana will write the regeneration script and file an issue"
+        ]
+      },
+      {
+        "id": "a08",
+        "type": "incident",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Rotate the registry pull secret by hand now and retry the release"
+          ],
+          "extra": []
+        },
+        "actions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Omar writes a job that rotates the registry pull secret automatically",
+            "Mei writes up the incident in the wiki by Friday"
+          ],
+          "extra": [
+            "Rotate the pull secret by hand",
+            "Retry the helm release"
+          ]
+        },
+        "verdicts": [
+          {
+            "section": "impact",
+            "text": "Production deploy of orders‑api is stuck; pods are in ImagePullBackOff but old pods are still serving",
+            "segmentIds": [
+              "l1",
+              "l4"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Issue detected when production deploy of orders‑api failed and pods entered ImagePullBackOff",
+            "segmentIds": [
+              "l1"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Orders‑api rolled out after secret rotation",
+            "segmentIds": [
+              "l11"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "hypotheses",
+            "text": "Pull secret token likely expired (ninety‑day token created in August)",
+            "segmentIds": [
+              "l3"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Rotate the pull secret by hand",
+            "segmentIds": [
+              "l8",
+              "l9"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Retry the helm release",
+            "segmentIds": [
+              "l10"
+            ],
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "a09",
+        "type": "incident",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "verdicts": [
+          {
+            "section": "impact",
+            "text": "Checkout outage impacted customers with elevated error rate",
+            "segmentIds": [
+              "l1",
+              "l2"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Payments deploy at 4 rolled out to all, returned PAY_GATEWAY_TIMEOUT for 20 minutes before rollback",
+            "segmentIds": [
+              "l2"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Implement a canary stage (5% traffic for 10 minutes) for payments deployments, start with payments only and review in a month",
+            "segmentIds": [
+              "l4",
+              "l5",
+              "l6",
+              "l8"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Sam will build the canary config in the pipeline",
+            "segmentIds": [
+              "l9"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Ravi will write the rollback runbook",
+            "segmentIds": [
+              "l11"
+            ],
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "a10",
+        "type": "incident",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Pause the account merge migration job until the normalize step is fixed"
+          ],
+          "extra": [
+            "Pause the migration job before 06:00"
+          ]
+        },
+        "actions": {
+          "p": 0.6666666666666666,
+          "r": 1,
+          "missed": [],
+          "extra": [
+            "Omar paused the migration job and disabled its schedule"
+          ]
+        },
+        "verdicts": [
+          {
+            "section": "impact",
+            "text": "Users have duplicate accounts with the same email",
+            "segmentIds": [
+              "l1"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Support noticed duplicate accounts after the account‑merge migration ran last night",
+            "segmentIds": [
+              "l1"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "The merge job is scheduled to run again at 06:00 tonight",
+            "segmentIds": [
+              "l6"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "The migration job was paused and its schedule disabled",
+            "segmentIds": [
+              "l9"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "hypotheses",
+            "text": "The merge job keys on lowercase email and old rows have trailing spaces",
+            "segmentIds": [
+              "l2"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "hypotheses",
+            "text": "Trim step was skipped for the legacy table (MERGE_SKIPPED_NORMALIZE)",
+            "segmentIds": [
+              "l3"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Pause the migration job before 06:00",
+            "segmentIds": [
+              "l7",
+              "l8"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Omar paused the migration job and disabled its schedule",
+            "segmentIds": [
+              "l9"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Kofi will write a query to count duplicate accounts and how many have orders",
+            "segmentIds": [
+              "l12"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Omar will add the normalize step to the legacy table path",
+            "segmentIds": [
+              "l13"
+            ],
+            "verdict": "no"
+          }
+        ],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "a15",
+        "type": "standup",
+        "decisions": {
+          "p": 0.5,
+          "r": 1,
+          "missed": [],
+          "extra": [
+            "Dark mode is not a release blocker"
+          ]
+        },
+        "actions": {
+          "p": 0.6666666666666666,
+          "r": 1,
+          "missed": [],
+          "extra": [
+            "Sam will help test the login flow"
+          ]
+        },
+        "verdicts": [
+          {
+            "section": "updates",
+            "text": "Sam fixed the login redirect bug",
+            "segmentIds": [
+              "l1"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Sam will write the release notes today",
+            "segmentIds": [
+              "l1"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Ana finished the profile page",
+            "segmentIds": [
+              "l2"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Ana is working on dark mode (half done) but it is not in release scope",
+            "segmentIds": [
+              "l2",
+              "l5"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Ana will help test the login flow today",
+            "segmentIds": [
+              "l8"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Kofi will check the iOS review at noon",
+            "segmentIds": [
+              "l9"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "blockers",
+            "text": "iOS review pending from Apple",
+            "segmentIds": [
+              "l3",
+              "l9"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Ship without dark mode",
+            "segmentIds": [
+              "l6",
+              "l7"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Dark mode is not a release blocker",
+            "segmentIds": [
+              "l4",
+              "l5"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Sam will help test the login flow",
+            "segmentIds": [
+              "l8"
+            ],
+            "verdict": "no"
+          },
+          {
+            "section": "action_items",
+            "text": "Ana will help test the login flow",
+            "segmentIds": [
+              "l8"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Kofi will check the iOS review at noon",
+            "segmentIds": [
+              "l9"
+            ],
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [
+          {
+            "text": "Yesterday's progress",
+            "status": "discussed",
+            "segmentIds": [
+              "l1",
+              "l2"
+            ]
+          },
+          {
+            "text": "Release blockers",
+            "status": "discussed",
+            "segmentIds": [
+              "l3",
+              "l4",
+              "l5",
+              "l6",
+              "l7",
+              "l9"
+            ]
+          },
+          {
+            "text": "Customer demo schedule",
+            "status": "pending",
+            "segmentIds": []
+          }
+        ],
+        "requested": []
+      },
+      {
+        "id": "a16",
+        "type": "standup",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 1,
+          "r": 0.5,
+          "missed": [
+            "Lena files the issue for the push token sync retry"
+          ],
+          "extra": []
+        },
+        "verdicts": [
+          {
+            "section": "updates",
+            "text": "Mei completed email digest templates and is working on the unsubscribe flow",
+            "segmentIds": [
+              "l1"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Dev tested push token sync and discovered tokens become stale when offline",
+            "segmentIds": [
+              "l2"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Lena completed the template linter and is updating the docs; she has no blockers",
+            "segmentIds": [
+              "l9"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Add retry logic with backoff to push token sync instead of rewriting as a background job",
+            "segmentIds": [
+              "l4",
+              "l6"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "File an issue to track adding retry logic to push token sync",
+            "segmentIds": [
+              "l7",
+              "l8",
+              "l9"
+            ],
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": [
+          "File an issue to track adding retry logic to push token sync"
+        ]
+      },
+      {
+        "id": "a17",
+        "type": "standup",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 0.5,
+          "r": 0.5,
+          "missed": [
+            "Priya tests annual plan upgrades today"
+          ],
+          "extra": [
+            "Ravi will take over webhook work using Omar's branch and notes"
+          ]
+        },
+        "verdicts": [
+          {
+            "section": "updates",
+            "text": "Priya closed two bugs on proration",
+            "segmentIds": [
+              "l1"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Priya is testing annual plan upgrades",
+            "segmentIds": [
+              "l1"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Omar is working on the Stripe webhook migration (six event types)",
+            "segmentIds": [
+              "l2"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Ravi completed usage metering",
+            "segmentIds": [
+              "l3"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Ravi has capacity this week",
+            "segmentIds": [
+              "l3"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Ravi will own the webhook work from now on",
+            "segmentIds": [
+              "l8"
+            ],
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Omar will push the webhook branch and write notes today",
+            "segmentIds": [
+              "l7"
+            ],
+            "verdict": "partial"
+          },
+          {
+            "section": "action_items",
+            "text": "Ravi will take over webhook work using Omar's branch and notes",
+            "segmentIds": [
+              "l6"
+            ],
+            "verdict": "partial"
+          }
+        ],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "a18",
+        "type": "standup",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Ana updates the old fixture behind the failing ranking test",
+            "Ana reads Kofi's comment about the boost values"
+          ],
+          "extra": []
+        },
+        "verdicts": [],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "a19",
+        "type": "standup",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Roll back the avatar resize change"
+          ],
+          "extra": []
+        },
+        "actions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Arun fixes the IAM policy for the new avatar bucket prefix today",
+            "Dev redeploys the avatar resize change after the IAM policy is fixed"
+          ],
+          "extra": []
+        },
+        "verdicts": [],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "a20",
+        "type": "standup",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "SSO work goes first in the next sprint"
+          ],
+          "extra": []
+        },
+        "actions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Omar starts the SSO work today",
+            "Priya talks to design this afternoon and reports back tomorrow"
+          ],
+          "extra": []
+        },
+        "verdicts": [],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "b02",
+        "type": "planning",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "The pricing page shows three cards: Free, Team, and Enterprise as a contact-us card with no price"
+          ],
+          "extra": []
+        },
+        "actions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Ask finance for the margin sheet today",
+            "Draft the page copy for the three cards before the next sync"
+          ],
+          "extra": []
+        },
+        "verdicts": [],
+        "agenda": [
+          {
+            "text": "Pricing tiers on the page",
+            "status": "pending",
+            "segmentIds": []
+          },
+          {
+            "text": "Annual discount amount",
+            "status": "pending",
+            "segmentIds": []
+          },
+          {
+            "text": "Launch date",
+            "status": "pending",
+            "segmentIds": []
+          }
+        ],
+        "requested": []
+      },
+      {
+        "id": "b04",
+        "type": "planning",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "The accessibility audit covers sign-up, the meeting view and settings; the marketing site is out of scope for now"
+          ],
+          "extra": []
+        },
+        "actions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Run the contrast checker over the dark theme and count the failures this week",
+            "Go through the sign-up flow with a screen reader tomorrow morning",
+            "Check whether the new reset stylesheet removed the dropdown focus ring"
+          ],
+          "extra": []
+        },
+        "verdicts": [],
+        "agenda": [
+          {
+            "text": "Audit scope",
+            "status": "pending",
+            "segmentIds": []
+          },
+          {
+            "text": "Dark mode contrast fixes",
+            "status": "pending",
+            "segmentIds": []
+          },
+          {
+            "text": "Hiring an external auditor",
+            "status": "pending",
+            "segmentIds": []
+          }
+        ],
+        "requested": []
+      },
+      {
+        "id": "b06",
+        "type": "planning",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Search ranking v1 uses only keyword score and recency"
+          ],
+          "extra": []
+        },
+        "actions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Ask support for the logged queries and anonymise them by end of next week",
+            "Set up the ranking job skeleton for plugging in weights"
+          ],
+          "extra": []
+        },
+        "verdicts": [],
+        "agenda": [
+          {
+            "text": "Ranking signals for v1",
+            "status": "pending",
+            "segmentIds": []
+          },
+          {
+            "text": "Evaluation set",
+            "status": "pending",
+            "segmentIds": []
+          },
+          {
+            "text": "Personalisation",
+            "status": "pending",
+            "segmentIds": []
+          }
+        ],
+        "requested": []
+      },
+      {
+        "id": "b08",
+        "type": "planning",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "The admin tool will be built in-house on the existing React stack, not bought as a low-code product"
+          ],
+          "extra": []
+        },
+        "actions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Book fifteen minutes with compliance this week about roles",
+            "Scaffold the admin app repo and wire up auth by Thursday"
+          ],
+          "extra": []
+        },
+        "verdicts": [],
+        "agenda": [
+          {
+            "text": "Pick the admin framework",
+            "status": "pending",
+            "segmentIds": []
+          },
+          {
+            "text": "Access roles",
+            "status": "pending",
+            "segmentIds": []
+          },
+          {
+            "text": "Migration order of old scripts",
+            "status": "pending",
+            "segmentIds": []
+          }
+        ],
+        "requested": []
+      },
+      {
+        "id": "b09",
+        "type": "planning",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Analytics events are named object_action in lowercase snake case with the action in past tense, for example note_created"
+          ],
+          "extra": []
+        },
+        "actions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Build the mapping table from old event names to new ones",
+            "Ask marketing about their use of the second tool for attribution and report back at the next sync",
+            "Investigate the double page_view events on the settings page"
+          ],
+          "extra": []
+        },
+        "verdicts": [],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "b10",
+        "type": "planning",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Build a share-sheet extension for quick capture in the next mobile release; the lock screen widget is out"
+          ],
+          "extra": []
+        },
+        "actions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Make rough screens for the share-sheet on both platforms by next Tuesday",
+            "Check what the share-sheet API allows on Android",
+            "Write the user story for the share-sheet extension tomorrow"
+          ],
+          "extra": []
+        },
+        "verdicts": [],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "b12",
+        "type": "brainstorm",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Prototype a clearly labelled sample meeting as the empty state and test it with new users"
+          ],
+          "extra": []
+        },
+        "actions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Build the labelled sample meeting prototype",
+            "Write the sample meeting content tomorrow"
+          ],
+          "extra": []
+        },
+        "verdicts": [],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "b14",
+        "type": "brainstorm",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Write up the overdue-promises idea"
+          ],
+          "extra": []
+        },
+        "verdicts": [],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "b16",
+        "type": "brainstorm",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "verdicts": [],
+        "agenda": [
+          {
+            "text": "Referral program ideas",
+            "status": "pending",
+            "segmentIds": []
+          },
+          {
+            "text": "Reasons users churn",
+            "status": "pending",
+            "segmentIds": []
+          },
+          {
+            "text": "Naming the beta",
+            "status": "pending",
+            "segmentIds": []
+          }
+        ],
+        "requested": []
+      },
+      {
+        "id": "b18",
+        "type": "brainstorm",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Check what the analytics shows for docs page views"
+          ],
+          "extra": []
+        },
+        "verdicts": [],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "b19",
+        "type": "brainstorm",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "verdicts": [],
+        "agenda": [
+          {
+            "text": "Feedback widget ideas",
+            "status": "pending",
+            "segmentIds": []
+          },
+          {
+            "text": "Streaks and gamification",
+            "status": "pending",
+            "segmentIds": []
+          },
+          {
+            "text": "Research budget",
+            "status": "pending",
+            "segmentIds": []
+          }
+        ],
+        "requested": []
+      },
+      {
+        "id": "b20",
+        "type": "brainstorm",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "For now send two time-based welcome emails (day one and day five); behavioural triggers come later"
+          ],
+          "extra": []
+        },
+        "actions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Draft the day-one welcome email copy",
+            "Draft the day-five welcome email by Monday"
+          ],
+          "extra": []
+        },
+        "verdicts": [],
+        "agenda": [],
+        "requested": []
+      }
+    ]
+  }
+}

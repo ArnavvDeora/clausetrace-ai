@@ -1,0 +1,1250 @@
+{
+  "meta": {
+    "suite": "notes",
+    "split": "dev",
+    "model": "openai/gpt-oss-120b",
+    "ranAt": "2026-11-14T05:50:36.127Z",
+    "seconds": 371,
+    "calls": {
+      "total": 43,
+      "failed": 1,
+      "rateLimitWaits": 0,
+      "p50ms": 1259,
+      "p95ms": 2814
+    }
+  },
+  "result": {
+    "decisions": {
+      "precision": 0.631578947368421,
+      "recall": 0.8571428571428571,
+      "f1": 0.7272727272727273,
+      "truePositives": 12,
+      "predicted": 19,
+      "gold": 14
+    },
+    "actionItems": {
+      "precision": 0.6774193548387096,
+      "recall": 0.7241379310344828,
+      "f1": 0.7,
+      "truePositives": 21,
+      "predicted": 31,
+      "gold": 29
+    },
+    "citationSupport": {
+      "judged": 141,
+      "supports": 0.8794326241134752,
+      "partial": 0.09929078014184398,
+      "no": 0.02127659574468085,
+      "judgeModel": "openai/gpt-oss-20b"
+    },
+    "agenda": {
+      "accuracy": 0.6923076923076923,
+      "items": 13,
+      "transitions": {
+        "decided→discussed": 3,
+        "discussed→discussed": 5,
+        "decided→pending": 1,
+        "pending→pending": 4
+      }
+    },
+    "voiceTickets": {
+      "precision": 0.75,
+      "recall": 0.75,
+      "tp": 3,
+      "fp": 1,
+      "fn": 1
+    },
+    "failedUpdates": 1,
+    "matching": {
+      "rule": "cosine >= 0.8 matches; < 0.4 does not; in between the judge decides",
+      "judgedPairs": 23,
+      "judgedSame": 13,
+      "judgeModel": "openai/gpt-oss-20b"
+    },
+    "meetings": [
+      {
+        "id": "a01",
+        "type": "incident",
+        "decisions": {
+          "p": 0.5,
+          "r": 1,
+          "missed": [],
+          "extra": [
+            "Rework the rotation to write a single key per refresh before retrying."
+          ]
+        },
+        "actions": {
+          "p": 0.6666666666666666,
+          "r": 1,
+          "missed": [],
+          "extra": [
+            "Rollback the refresh token rotation change."
+          ]
+        },
+        "verdicts": [
+          {
+            "section": "impact",
+            "text": "Login requests are failing with 500 errors (AUTH_TOKEN_REFRESH_FAILED) affecting ~12% of attempts.",
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Deploy of new refresh token rotation at 2:00.",
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Error spike observed at 2:20.",
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Rollback of refresh token rotation deployed.",
+            "verdict": "partial"
+          },
+          {
+            "section": "hypotheses",
+            "text": "New refresh token rotation doubles Redis write load, possibly causing latency.",
+            "verdict": "partial"
+          },
+          {
+            "section": "hypotheses",
+            "text": "Redis latency spike may be a symptom, not the root cause.",
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Roll back the refresh token rotation change.",
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Rework the rotation to write a single key per refresh before retrying.",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Rollback the refresh token rotation change.",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Add alert for auth-service 5xx above five percent.",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Rework the rotation to write a single key per refresh.",
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": [
+          "Add alert for auth-service 5xx above five percent."
+        ]
+      },
+      {
+        "id": "a02",
+        "type": "incident",
+        "decisions": {
+          "p": 0.5,
+          "r": 0.5,
+          "missed": [
+            "Do not post this on the status page"
+          ],
+          "extra": [
+            "Do not add two more nodes to the cluster"
+          ]
+        },
+        "actions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Omar confirms whether category_path cardinality caused the facet slowdown"
+          ],
+          "extra": []
+        },
+        "verdicts": [
+          {
+            "section": "impact",
+            "text": "Search latency p99 is 8 s, causing degraded user experience",
+            "verdict": "partial"
+          },
+          {
+            "section": "impact",
+            "text": "Disabling facets removes sidebar for users",
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "SRCH_LAT_HIGH alert triggered when latency spiked",
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Catalog import finished at 10:05, increasing index size",
+            "verdict": "supports"
+          },
+          {
+            "section": "hypotheses",
+            "text": "Category facet aggregation on products index slowed queries after index grew",
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Do not add two more nodes to the cluster",
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Flip off search_facets_enabled flag to restore search performance",
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [
+          {
+            "text": "Triage the current search latency",
+            "status": "discussed",
+            "segmentIds": [
+              "l1",
+              "l2",
+              "l4"
+            ]
+          },
+          {
+            "text": "Root cause of the slow queries",
+            "status": "discussed",
+            "segmentIds": [
+              "l2",
+              "l4"
+            ]
+          },
+          {
+            "text": "Customer status update",
+            "status": "pending",
+            "segmentIds": []
+          },
+          {
+            "text": "Reindex schedule",
+            "status": "pending",
+            "segmentIds": []
+          }
+        ],
+        "requested": []
+      },
+      {
+        "id": "a03",
+        "type": "incident",
+        "decisions": {
+          "p": 0.5,
+          "r": 1,
+          "missed": [],
+          "extra": [
+            "Do not pause the webhook endpoint in Stripe."
+          ]
+        },
+        "actions": {
+          "p": 0.3333333333333333,
+          "r": 0.3333333333333333,
+          "missed": [
+            "Ana ships the webhook event-id dedupe hotfix this afternoon",
+            "Priya tells finance that the refund list is coming"
+          ],
+          "extra": [
+            "Add a small table keyed on event id and skip if seen.",
+            "Inform finance that refunds will be processed."
+          ]
+        },
+        "verdicts": [
+          {
+            "section": "impact",
+            "text": "Customers are receiving double charges, generating about thirty support tickets.",
+            "verdict": "supports"
+          },
+          {
+            "section": "hypotheses",
+            "text": "Stripe retries the webhook because the handler takes over thirty seconds.",
+            "verdict": "supports"
+          },
+          {
+            "section": "hypotheses",
+            "text": "Webhooks are not deduplicated on event id; no idempotency table exists.",
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Do not pause the webhook endpoint in Stripe.",
+            "verdict": "no"
+          },
+          {
+            "section": "decisions",
+            "text": "Implement dedupe on event id as a hotfix.",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Add a small table keyed on event id and skip if seen.",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Pull the list of affected orders for finance to refund.",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Inform finance that refunds will be processed.",
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "a04",
+        "type": "incident",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 0.6666666666666666,
+          "r": 1,
+          "missed": [],
+          "extra": [
+            "Sam will pause the rollout."
+          ]
+        },
+        "verdicts": [
+          {
+            "section": "impact",
+            "text": "Crash‑free sessions on Android fell to 88% on the 4.12 build (Android 14) due to a NullPointerException in DeepLinkRouter.",
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Issue detected when crash‑free sessions dropped (l1).",
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Rollout was at 20% staged, planned to reach 50% tomorrow (l5).",
+            "verdict": "supports"
+          },
+          {
+            "section": "timeline",
+            "text": "Rollout paused (l9).",
+            "verdict": "supports"
+          },
+          {
+            "section": "hypotheses",
+            "text": "The NullPointerException is caused by a recent change to DeepLinkRouter that reads the campaign param without a null check (l3).",
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Pause the 4.12 rollout.",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Sam will pause the rollout.",
+            "verdict": "partial"
+          },
+          {
+            "section": "action_items",
+            "text": "Dev will ship 4.12.1 with a null check and a unit test for missing params.",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Dev will bump the crash reporting SDK by two versions in the same PR.",
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "a11",
+        "type": "standup",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 1,
+          "r": 0.5,
+          "missed": [
+            "Mei fixes the tablet layout bug where cards overlap"
+          ],
+          "extra": []
+        },
+        "verdicts": [
+          {
+            "section": "updates",
+            "text": "Finished the settings screen and started the dark mode toggle",
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Continuing the dark mode toggle today",
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Did code review most of the day",
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Fixing the tablet layout bug today",
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Wrapped the analytics events yesterday",
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Will review Mei's tablet PR once it's up",
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Arun will review Mei's tablet PR today",
+            "verdict": "partial"
+          },
+          {
+            "section": "blockers",
+            "text": "Staging is down; build server can't reach the config store",
+            "verdict": "supports"
+          },
+          {
+            "section": "blockers",
+            "text": "Sam's team is working on it, expected by noon",
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Hold merges until staging is back",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Arun will review Mei's tablet PR once it's up",
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "a12",
+        "type": "standup",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [
+            "Ana and Ravi pair on the invoice PDF rendering on Thursday"
+          ],
+          "extra": []
+        },
+        "actions": {
+          "p": 0.25,
+          "r": 0.5,
+          "missed": [
+            "Priya tells the team tomorrow whether the retro is skipped"
+          ],
+          "extra": [
+            "Priya will create a ticket for the flaky checkout coupon test",
+            "Ana and Ravi will pair on PDF rendering on Thursday",
+            "Priya will pair on the invoice PDF on Thursday"
+          ]
+        },
+        "verdicts": [
+          {
+            "section": "updates",
+            "text": "Ana completed the CSV invoice export and is working on the PDF version",
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Kofi completed checkout e2e tests and identified a flaky coupon test",
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Ravi completed refund webhook tests and will help with PDF rendering",
+            "verdict": "supports"
+          },
+          {
+            "section": "blockers",
+            "text": "PDF library is rendering totals incorrectly, blocking Ana's PDF work",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Kofi will investigate and fix the flaky checkout coupon test",
+            "verdict": "partial"
+          },
+          {
+            "section": "action_items",
+            "text": "Priya will create a ticket for the flaky checkout coupon test",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Ana and Ravi will pair on PDF rendering on Thursday",
+            "verdict": "partial"
+          },
+          {
+            "section": "action_items",
+            "text": "Priya will pair on the invoice PDF on Thursday",
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": [
+          "Priya will create a ticket for the flaky checkout coupon test"
+        ]
+      },
+      {
+        "id": "a13",
+        "type": "standup",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [],
+          "extra": [
+            "The Airflow upgrade will be looked at in the next sprint"
+          ]
+        },
+        "actions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "verdicts": [
+          {
+            "section": "updates",
+            "text": "Lena finished the new events schema",
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Lena is writing the documentation for the new events schema",
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Omar was chasing a slow dbt model and is trying incremental materialization today",
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Sam is working on the dashboard refresh and needs the events schema doc",
+            "verdict": "supports"
+          },
+          {
+            "section": "blockers",
+            "text": "Omar does not have read access to the billing replica",
+            "verdict": "supports"
+          },
+          {
+            "section": "blockers",
+            "text": "Sam is waiting for the events schema doc from Lena",
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "The Airflow upgrade will be looked at in the next sprint",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Lena will provide the events schema documentation to Sam by end of day",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Omar will ask in the access channel for read access to the billing replica",
+            "verdict": "partial"
+          }
+        ],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "a14",
+        "type": "standup",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 1,
+          "r": 0.3333333333333333,
+          "missed": [
+            "Ravi writes the production Postgres upgrade plan",
+            "Arun cleans up the old cluster namespaces"
+          ],
+          "extra": []
+        },
+        "verdicts": [
+          {
+            "section": "updates",
+            "text": "Arun moved the cron jobs to the new cluster and is cleaning up the old namespaces.",
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Ravi upgraded the Postgres minor version in staging and is writing the prod upgrade plan.",
+            "verdict": "supports"
+          },
+          {
+            "section": "updates",
+            "text": "Priya completed the on‑call handoff docs.",
+            "verdict": "no"
+          },
+          {
+            "section": "blockers",
+            "text": "Priya is blocked on alert thresholds until Dev provides them.",
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Use the new staging cluster from Monday.",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Dev will drop the current alert thresholds in the channel.",
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "b01",
+        "type": "planning",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "verdicts": [
+          {
+            "section": "decisions",
+            "text": "Onboarding checklist will have four steps: profile, invite a teammate (skippable), connect a calendar, and first meeting",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Arun will pull the bounce numbers by Wednesday",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Mei will mock up the four-step checklist in Figma by tomorrow",
+            "verdict": "supports"
+          },
+          {
+            "section": "open_questions",
+            "text": "Should email verification be required before the checklist appears?",
+            "verdict": "partial"
+          },
+          {
+            "section": "discussion",
+            "text": "Considered dropping the invite step but kept it as skippable to preserve the growth loop",
+            "verdict": "supports"
+          },
+          {
+            "section": "discussion",
+            "text": "Debated whether to force email verification given deliverability concerns with free providers",
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [
+          {
+            "text": "Scope the onboarding checklist",
+            "status": "discussed",
+            "segmentIds": [
+              "l12"
+            ]
+          },
+          {
+            "text": "Decide on email verification step",
+            "status": "discussed",
+            "segmentIds": [
+              "l9",
+              "l10",
+              "l11"
+            ]
+          },
+          {
+            "text": "Plan analytics events",
+            "status": "pending",
+            "segmentIds": []
+          }
+        ],
+        "requested": []
+      },
+      {
+        "id": "b03",
+        "type": "planning",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "verdicts": [
+          {
+            "section": "decisions",
+            "text": "Use header-based versioning for the public API",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Add version header check at the gateway",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Update API changelog with new policy",
+            "verdict": "supports"
+          },
+          {
+            "section": "open_questions",
+            "text": "What to do about the old URL‑prefixed endpoints?",
+            "verdict": "supports"
+          },
+          {
+            "section": "discussion",
+            "text": "URL path versioning was suggested",
+            "verdict": "supports"
+          },
+          {
+            "section": "discussion",
+            "text": "Date-based versioning was suggested",
+            "verdict": "supports"
+          },
+          {
+            "section": "discussion",
+            "text": "Header-based versioning chosen to avoid caching and routing pain",
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": [
+          "Add version header check at the gateway"
+        ]
+      },
+      {
+        "id": "b05",
+        "type": "planning",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "verdicts": [
+          {
+            "section": "decisions",
+            "text": "v1 will include read-only offline access for notes that are already opened",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Create a ticket for a CRDT library spike for v2 sync",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Write the v1 specification by Friday",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Look up the storage limit on the device cache for iPhone and Android",
+            "verdict": "no"
+          },
+          {
+            "section": "discussion",
+            "text": "Considered full read/write offline but conflict handling is complex",
+            "verdict": "supports"
+          },
+          {
+            "section": "discussion",
+            "text": "Considered queueing edits with simple last-write-wins",
+            "verdict": "partial"
+          },
+          {
+            "section": "discussion",
+            "text": "Rejected last-write-wins for v1 due to data loss risk",
+            "verdict": "supports"
+          },
+          {
+            "section": "discussion",
+            "text": "Agreed to ship read-only first",
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": [
+          "Create a ticket for a CRDT library spike for v2 sync"
+        ]
+      },
+      {
+        "id": "b07",
+        "type": "planning",
+        "decisions": {
+          "p": 0.5,
+          "r": 1,
+          "missed": [],
+          "extra": [
+            "Skip in-app sound for mentions"
+          ]
+        },
+        "actions": {
+          "p": 0.3333333333333333,
+          "r": 0.5,
+          "missed": [
+            "Check the legal wording for notification quiet hours"
+          ],
+          "extra": [
+            "Dev will update notification defaults this sprint",
+            "Check legal wording on notification policy"
+          ]
+        },
+        "verdicts": [
+          {
+            "section": "decisions",
+            "text": "Set immediate push for mentions and a daily digest at 9 am local time for other notifications",
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Skip in-app sound for mentions",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Dev will update notification defaults this sprint",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Mei will implement the digest scheduler this sprint",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Check legal wording on notification policy",
+            "verdict": "partial"
+          },
+          {
+            "section": "open_questions",
+            "text": "How should quiet‑hours restrictions be handled for different countries?",
+            "verdict": "partial"
+          },
+          {
+            "section": "discussion",
+            "text": "Considered batching all notifications into a daily digest versus immediate pushes for mentions",
+            "verdict": "supports"
+          },
+          {
+            "section": "discussion",
+            "text": "Discussed using the user's local time for the daily digest schedule",
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "b11",
+        "type": "brainstorm",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "verdicts": [
+          {
+            "section": "topics",
+            "text": "Discussed possible recap formats including TLDR, per‑person view, timeline view, tweet‑length and audio summaries",
+            "verdict": "supports"
+          },
+          {
+            "section": "topics",
+            "text": "Discussed sharing a read‑only link to the recap without login",
+            "verdict": "supports"
+          },
+          {
+            "section": "topics",
+            "text": "Discussed link expiration and password protection options",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "One‑paragraph TLDR at the top followed by decisions and actions",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Tweet‑length recap for quick reading",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Thirty‑second audio summary",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Per‑person view showing individual responsibilities",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Timeline view with clickable decisions",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Read‑only share link that requires no login",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Expiring links (e.g., seven days) for shared recaps",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Password‑protected links, possibly combined with expiration",
+            "verdict": "partial"
+          }
+        ],
+        "agenda": [
+          {
+            "text": "Recap formats",
+            "status": "discussed",
+            "segmentIds": [
+              "l1",
+              "l2",
+              "l3",
+              "l4",
+              "l5",
+              "l6",
+              "l7"
+            ]
+          },
+          {
+            "text": "Share link ideas",
+            "status": "discussed",
+            "segmentIds": [
+              "l8"
+            ]
+          },
+          {
+            "text": "Pricing for team recaps",
+            "status": "pending",
+            "segmentIds": []
+          }
+        ],
+        "requested": []
+      },
+      {
+        "id": "b13",
+        "type": "brainstorm",
+        "decisions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "actions": {
+          "p": 0.5,
+          "r": 1,
+          "missed": [],
+          "extra": [
+            "Sam will prototype the question version this week"
+          ]
+        },
+        "verdicts": [
+          {
+            "section": "topics",
+            "text": "Dark theme palette direction discussed",
+            "verdict": "supports"
+          },
+          {
+            "section": "topics",
+            "text": "Welcome screen ideas discussed",
+            "verdict": "supports"
+          },
+          {
+            "section": "topics",
+            "text": "Welcome screen interaction ideas discussed",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Pure black dark theme",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Soft charcoal dark theme",
+            "verdict": "partial"
+          },
+          {
+            "section": "ideas",
+            "text": "Warm dark deep navy theme",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Allow users to pick between two dark themes",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Welcome screen single question: \"What do you want to remember from meetings?\"",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Three outcome cards for welcome screen",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Use Sam's question to highlight a card",
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Prototype question-first welcome screen this week",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Sam will prototype the question version this week",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Dev will sketch the question-first welcome screen",
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [
+          {
+            "text": "Dark theme palette direction",
+            "status": "discussed",
+            "segmentIds": [
+              "l1",
+              "l2",
+              "l3",
+              "l4",
+              "l5",
+              "l6"
+            ]
+          },
+          {
+            "text": "Welcome screen ideas",
+            "status": "discussed",
+            "segmentIds": [
+              "l7",
+              "l8"
+            ]
+          },
+          {
+            "text": "Brand voice",
+            "status": "pending",
+            "segmentIds": []
+          }
+        ],
+        "requested": []
+      },
+      {
+        "id": "b15",
+        "type": "brainstorm",
+        "decisions": {
+          "p": 0.5,
+          "r": 1,
+          "missed": [],
+          "extra": [
+            "Demo presentations will be held on Friday the 19th"
+          ]
+        },
+        "actions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "verdicts": [
+          {
+            "section": "topics",
+            "text": "Internal hackathon scheduled for December",
+            "verdict": "supports"
+          },
+          {
+            "section": "topics",
+            "text": "Possible hackathon themes: voice, paper cuts, multilingual meetings",
+            "verdict": "supports"
+          },
+          {
+            "section": "topics",
+            "text": "Demo presentations will be on Friday the 19th",
+            "verdict": "supports"
+          },
+          {
+            "section": "topics",
+            "text": "Prizes and budget are unclear",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Voice commands, voice notes, and voice recap as a theme",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Fix‑the‑paper‑cuts week focusing on tiny annoyances",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Meetings in other languages (e.g., Hinglish) as a theme",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Teams could choose between voice or paper‑cuts themes",
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Teams will pick one of three tracks: voice, paper cuts, or multilingual",
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Demo presentations will be held on Friday the 19th",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Lena will book the room and send the invite this week",
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": []
+      },
+      {
+        "id": "b17",
+        "type": "brainstorm",
+        "decisions": {
+          "p": 0,
+          "r": 0,
+          "missed": [],
+          "extra": [
+            "Drop browser extension idea due to legal concerns"
+          ]
+        },
+        "actions": {
+          "p": 1,
+          "r": 1,
+          "missed": [],
+          "extra": []
+        },
+        "verdicts": [
+          {
+            "section": "topics",
+            "text": "Discussed possible integrations to make the product stickier",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Add Slack integration to automatically post recaps to a channel",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Implement calendar synchronization",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Integrate with task management tools such as Linear and Jira",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Consider CRM integration to log sales calls onto deals",
+            "verdict": "supports"
+          },
+          {
+            "section": "ideas",
+            "text": "Create an email‑in address to forward threads for summarization, avoiding OAuth",
+            "verdict": "supports"
+          },
+          {
+            "section": "decisions",
+            "text": "Drop browser extension idea due to legal concerns",
+            "verdict": "supports"
+          },
+          {
+            "section": "action_items",
+            "text": "Write ideas on board and schedule vote",
+            "verdict": "supports"
+          }
+        ],
+        "agenda": [],
+        "requested": []
+      }
+    ]
+  }
+}

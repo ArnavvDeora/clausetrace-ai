@@ -1,0 +1,60 @@
+{"id":"c01","split":"dev","earlier":"Use Stripe for payments","decision":"Payments will go through Adyen","gold":"contradicts","why":"a different vendor for the same question"}
+{"id":"c02","split":"dev","earlier":"Cache API responses in Redis with a one hour TTL","decision":"API response cache stays in Redis, TTL raised to two hours","gold":"updates","why":"same cache, changed number"}
+{"id":"c03","split":"dev","earlier":"Use Postgres for orders","decision":"Postgres backups run nightly","gold":"consistent","why":"trap: shares vocabulary, about backups"}
+{"id":"c04","split":"test","earlier":"Keep the backend as a single monolith","decision":"Split the backend into microservices","gold":"contradicts","why":"monolith versus microservices"}
+{"id":"c05","split":"test","earlier":"Launch is on June 3","decision":"Launch moves to June 10","gold":"updates","why":"same launch, date moved"}
+{"id":"c06","split":"test","earlier":"Sessions are stored in Redis with a one hour expiry","decision":"Redis runs as a three-node cluster for availability","gold":"consistent","why":"trap: shares Redis, about availability"}
+{"id":"c07","split":"test","earlier":"Ship the redesign this Friday","decision":"Postpone the redesign until further notice","gold":"contradicts","why":"ship now versus indefinite delay"}
+{"id":"c08","split":"test","earlier":"Roll out the new checkout to US users","decision":"The new checkout rollout extends to EU users as well","gold":"updates","why":"same rollout, wider scope"}
+{"id":"c09","split":"test","earlier":"Ship the redesign this Friday","decision":"Marketing will announce the redesign on the blog once it ships","gold":"consistent","why":"trap: follows from the plan, not a conflict"}
+{"id":"c10","split":"dev","earlier":"Sessions are stored in Redis","decision":"Sessions will be stored in Postgres","gold":"contradicts","why":"a different session store"}
+{"id":"c11","split":"dev","earlier":"API rate limit is 100 requests per minute","decision":"API rate limit is now 300 requests per minute","gold":"updates","why":"same limit, changed number"}
+{"id":"c12","split":"dev","earlier":"Use Stripe for payments","decision":"Stripe webhook failures page the on-call engineer","gold":"consistent","why":"trap: same vendor, an alerting detail"}
+{"id":"c13","split":"test","earlier":"Build the mobile app in React Native","decision":"The mobile apps will be written natively in Swift and Kotlin","gold":"contradicts","why":"a different mobile stack"}
+{"id":"c14","split":"test","earlier":"Anna owns the onboarding revamp","decision":"Ravi takes over the onboarding revamp from Anna","gold":"updates","why":"same project, owner changed"}
+{"id":"c15","split":"test","earlier":"Build the mobile app in React Native","decision":"We will add Detox end-to-end tests for the React Native app","gold":"consistent","why":"trap: builds on the choice"}
+{"id":"c16","split":"dev","earlier":"Hire two backend engineers first","decision":"Hire a product designer first; backend hiring waits until next year","gold":"contradicts","why":"a different hiring priority, both cannot be first"}
+{"id":"c17","split":"dev","earlier":"The Pro plan costs $20 per month","decision":"The Pro plan goes to $25 per month","gold":"updates","why":"same plan, price changed"}
+{"id":"c18","split":"dev","earlier":"Login is handled by Auth0","decision":"The login page gets a new layout","gold":"consistent","why":"trap: shares login, about UI"}
+{"id":"c19","split":"test","earlier":"Pricing is per seat","decision":"Pricing will be usage-based, charged per API call","gold":"contradicts","why":"a different pricing model"}
+{"id":"c20","split":"test","earlier":"Code freeze starts Thursday","decision":"Code freeze starts Wednesday instead","gold":"updates","why":"same freeze, earlier date"}
+{"id":"c21","split":"test","earlier":"Hire two backend engineers","decision":"Backend interview questions are shared in the wiki","gold":"consistent","why":"trap: shares hiring words, about process docs"}
+{"id":"c22","split":"test","earlier":"Host everything on AWS","decision":"We are moving all workloads to GCP","gold":"contradicts","why":"a different cloud"}
+{"id":"c23","split":"test","earlier":"The beta is limited to 50 customers","decision":"The beta expands to 200 customers","gold":"updates","why":"same beta, bigger cap"}
+{"id":"c24","split":"test","earlier":"The public API is REST","decision":"REST endpoints get OpenAPI documentation","gold":"consistent","why":"trap: refines without conflict"}
+{"id":"c25","split":"dev","earlier":"The public API is REST","decision":"The public API will be GraphQL only","gold":"contradicts","why":"a different API style"}
+{"id":"c26","split":"dev","earlier":"Use Postgres 14 for the orders database","decision":"Orders database upgrades to Postgres 16","gold":"updates","why":"same database, newer version"}
+{"id":"c27","split":"dev","earlier":"Host everything on AWS","decision":"AWS spend is reviewed monthly in the finance sync","gold":"consistent","why":"trap: same cloud, about cost review"}
+{"id":"c28","split":"test","earlier":"Hold a daily standup at 10am","decision":"Replace standups with a weekly written update","gold":"contradicts","why":"a different cadence and format, implicitly drops the daily meeting"}
+{"id":"c29","split":"test","earlier":"Weekly retro is on Fridays","decision":"Weekly retro moves to Thursdays","gold":"updates","why":"same retro, day changed"}
+{"id":"c30","split":"test","earlier":"Style the web app with Tailwind","decision":"The Tailwind config will read from the design tokens file","gold":"consistent","why":"trap: same tool, a supporting detail"}
+{"id":"c31","split":"dev","earlier":"The free tier stays available to everyone","decision":"The free tier is being retired next quarter","gold":"contradicts","why":"keeping versus removing the same tier"}
+{"id":"c32","split":"dev","earlier":"Database backups are kept for 7 days","decision":"Database backups are kept for 30 days","gold":"updates","why":"same backups, longer retention"}
+{"id":"c33","split":"dev","earlier":"The free tier stays available to everyone","decision":"Support emails from free users get a 48 hour response target","gold":"consistent","why":"trap: shares free tier, about support"}
+{"id":"c34","split":"test","earlier":"Analytics events go to BigQuery","decision":"Analytics events will land in Snowflake","gold":"contradicts","why":"a different warehouse"}
+{"id":"c35","split":"test","earlier":"Hire two backend engineers","decision":"Hire three backend engineers","gold":"updates","why":"same plan, headcount changed"}
+{"id":"c36","split":"test","earlier":"Every pull request needs two approvals","decision":"Review comments should be specific and kind","gold":"consistent","why":"trap: shares review words, about tone"}
+{"id":"c37","split":"test","earlier":"Login is handled by Auth0","decision":"We will build login in-house","gold":"contradicts","why":"a different auth approach"}
+{"id":"c38","split":"test","earlier":"Ship dark mode in the iOS app","decision":"Dark mode will cover Android as well as iOS","gold":"updates","why":"same feature, wider scope"}
+{"id":"c39","split":"test","earlier":"Use trunk-based development","decision":"Release notes are generated from merged commits","gold":"consistent","why":"unrelated process topic"}
+{"id":"c40","split":"dev","earlier":"Use trunk-based development with short-lived branches","decision":"Each team keeps a long-lived feature branch until release","gold":"contradicts","why":"a different branching strategy"}
+{"id":"c41","split":"dev","earlier":"Sentry captures errors with a 10% sample rate","decision":"Sentry sample rate goes up to 50%","gold":"updates","why":"same tool, changed rate"}
+{"id":"c42","split":"dev","earlier":"Weekly retro is on Fridays","decision":"Retro notes are posted in Notion","gold":"consistent","why":"trap: shares retro, about where notes go"}
+{"id":"c43","split":"test","earlier":"Every pull request needs a human reviewer","decision":"Dependency bot PRs merge automatically without review","gold":"contradicts","why":"implicit conflict: review required versus none"}
+{"id":"c44","split":"test","earlier":"Support is staffed 9 to 5 on weekdays","decision":"Support hours extend to 8pm on weekdays","gold":"updates","why":"same support, longer hours"}
+{"id":"c45","split":"test","earlier":"Pricing is per seat","decision":"Annual contracts get a 10% discount","gold":"consistent","why":"trap: shares pricing, a separate offer"}
+{"id":"c46","split":"dev","earlier":"Launch in the US first","decision":"Germany is our first launch market","gold":"contradicts","why":"a different first market"}
+{"id":"c47","split":"dev","earlier":"Passwords need at least 8 characters","decision":"Passwords need at least 12 characters","gold":"updates","why":"same policy, stricter number"}
+{"id":"c48","split":"dev","earlier":"Launch in the US first","decision":"The press kit is ready by Monday","gold":"consistent","why":"unrelated task"}
+{"id":"c49","split":"test","earlier":"Style the web app with Tailwind","decision":"All styling moves to CSS modules","gold":"contradicts","why":"a different styling approach"}
+{"id":"c50","split":"test","earlier":"Finish the CRM migration by end of Q2","decision":"CRM migration deadline slides to end of Q3","gold":"updates","why":"same migration, date moved"}
+{"id":"c51","split":"test","earlier":"Keep the backend as a single monolith","decision":"Add a lint rule banning cross-module imports inside the monolith","gold":"consistent","why":"trap: supports the monolith choice"}
+{"id":"c52","split":"test","earlier":"The mobile app works offline and syncs later","decision":"The app will need a live connection and cache nothing locally","gold":"contradicts","why":"implicit conflict: offline-first versus online-only"}
+{"id":"c53","split":"test","earlier":"Ad budget is $10k a month","decision":"Ad budget rises to $15k a month","gold":"updates","why":"same budget line, new amount"}
+{"id":"c54","split":"test","earlier":"Analytics events go to BigQuery","decision":"Dashboard charts follow the brand colour palette","gold":"consistent","why":"unrelated topic"}
+{"id":"c55","split":"dev","earlier":"Data at rest is encrypted with customer-managed keys","decision":"The vendor will manage the keys for all customers","gold":"contradicts","why":"a different key management model"}
+{"id":"c56","split":"dev","earlier":"LaunchDarkly flags are used for checkout only","decision":"LaunchDarkly flags now cover every web page","gold":"updates","why":"same tool, wider scope"}
+{"id":"c57","split":"dev","earlier":"Data at rest is encrypted with customer-managed keys","decision":"A penetration test is scheduled for October","gold":"consistent","why":"unrelated security task"}
+{"id":"c58","split":"test","earlier":"The team runs a four-day work week","decision":"Everyone is back on a five-day schedule from January","gold":"contradicts","why":"a different schedule"}
+{"id":"c59","split":"test","earlier":"The interview loop has four rounds","decision":"The interview loop is cut to three rounds, dropping the second technical","gold":"updates","why":"same loop, one detail changed"}
+{"id":"c60","split":"test","earlier":"The team runs a four-day work week","decision":"Team lunch happens on the first Monday of each month","gold":"consistent","why":"unrelated social note"}

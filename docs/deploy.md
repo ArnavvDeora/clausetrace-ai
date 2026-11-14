@@ -13,6 +13,12 @@ the dashboard behind HTTPS. Setup takes about 20 minutes, most of it waiting for
 - **The Discord bot and its server id.** Follow the one-time setup in
   [discord-live.md](discord-live.md), steps 1–3.
 - **A Deepgram key** (console.deepgram.com) and a **Groq key** (console.groq.com).
+  - **Add a payment method to Groq before any real meeting.** The free tier allows `openai/gpt-oss-120b` about 8,000 tokens a minute and 200,000 a day:
+    - One live meeting's notes, made every 30 seconds, come close to the per-minute limit.
+    - About one meeting a day uses up the daily limit.
+    - Rehearsals and the demo itself would run out.
+  - The paid Developer tier lifts both limits by orders of magnitude. An hour-long meeting costs about ten cents.
+  - As insurance, set `LLM_FALLBACK_*` to a second provider (OpenRouter, for example). Requests move there when Groq refuses one.
 - **Optional: a domain.** Without one, setup offers `<server-ip>.sslip.io`, which is a
   real hostname with a real certificate and costs nothing.
 

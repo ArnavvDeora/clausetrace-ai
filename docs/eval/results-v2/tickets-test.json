@@ -1,0 +1,639 @@
+{
+  "meta": {
+    "suite": "tickets",
+    "split": "test",
+    "model": "openai/gpt-oss-120b",
+    "ranAt": "2026-11-14T05:53:44.774Z",
+    "seconds": 84,
+    "calls": {
+      "total": 31,
+      "failed": 1,
+      "rateLimitWaits": 1,
+      "p50ms": 2588,
+      "p95ms": 3871
+    },
+    "run": 1
+  },
+  "result": {
+    "model": {
+      "accuracy": 0.8888888888888888,
+      "actions": {
+        "accuracy": 0.8888888888888888,
+        "macroF1": 0.8690476190476191,
+        "perClass": {
+          "create": {
+            "precision": 0.8571428571428571,
+            "recall": 0.8571428571428571,
+            "f1": 0.8571428571428571,
+            "support": 7
+          },
+          "comment": {
+            "precision": 1,
+            "recall": 1,
+            "f1": 1,
+            "support": 7
+          },
+          "skip": {
+            "precision": 0.75,
+            "recall": 0.75,
+            "f1": 0.75,
+            "support": 4
+          }
+        },
+        "confusion": {
+          "create": {
+            "create": 6,
+            "comment": 0,
+            "skip": 1
+          },
+          "comment": {
+            "create": 0,
+            "comment": 7,
+            "skip": 0
+          },
+          "skip": {
+            "create": 1,
+            "comment": 0,
+            "skip": 3
+          }
+        },
+        "n": 18
+      },
+      "duplicatesAvoided": 1,
+      "wrongIssue": 0,
+      "meanSteps": 1.7222222222222223,
+      "fellBack": 1,
+      "rows": [
+        {
+          "id": "t09",
+          "gold": {
+            "action": "skip"
+          },
+          "got": {
+            "action": "skip",
+            "number": null
+          },
+          "correct": true,
+          "steps": 1,
+          "decidedBy": "llm",
+          "searches": 0
+        },
+        {
+          "id": "t12",
+          "gold": {
+            "action": "skip"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": false,
+          "steps": 1,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t15",
+          "gold": {
+            "action": "skip"
+          },
+          "got": {
+            "action": "skip",
+            "number": null
+          },
+          "correct": true,
+          "steps": 1,
+          "decidedBy": "llm",
+          "searches": 0
+        },
+        {
+          "id": "t16",
+          "gold": {
+            "action": "create"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": true,
+          "steps": 2,
+          "decidedBy": "llm",
+          "searches": 1
+        },
+        {
+          "id": "t17",
+          "gold": {
+            "action": "comment",
+            "number": 229
+          },
+          "got": {
+            "action": "comment",
+            "number": 229
+          },
+          "correct": true,
+          "steps": 2,
+          "decidedBy": "llm",
+          "searches": 1
+        },
+        {
+          "id": "t18",
+          "gold": {
+            "action": "skip"
+          },
+          "got": {
+            "action": "skip",
+            "number": null
+          },
+          "correct": true,
+          "steps": 1,
+          "decidedBy": "llm",
+          "searches": 0
+        },
+        {
+          "id": "t19",
+          "gold": {
+            "action": "create"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": true,
+          "steps": 2,
+          "decidedBy": "llm",
+          "searches": 1
+        },
+        {
+          "id": "t20",
+          "gold": {
+            "action": "comment",
+            "number": 118
+          },
+          "got": {
+            "action": "comment",
+            "number": 118
+          },
+          "correct": true,
+          "steps": 2,
+          "decidedBy": "llm",
+          "searches": 1
+        },
+        {
+          "id": "t21",
+          "gold": {
+            "action": "create"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": true,
+          "steps": 2,
+          "decidedBy": "llm",
+          "searches": 1
+        },
+        {
+          "id": "t22",
+          "gold": {
+            "action": "comment",
+            "number": 267
+          },
+          "got": {
+            "action": "comment",
+            "number": 267
+          },
+          "correct": true,
+          "steps": 2,
+          "decidedBy": "llm",
+          "searches": 1
+        },
+        {
+          "id": "t23",
+          "gold": {
+            "action": "create"
+          },
+          "got": {
+            "action": "skip",
+            "number": null
+          },
+          "correct": false,
+          "steps": 1,
+          "decidedBy": "llm",
+          "searches": 0
+        },
+        {
+          "id": "t24",
+          "gold": {
+            "action": "comment",
+            "number": 342
+          },
+          "got": {
+            "action": "comment",
+            "number": 342
+          },
+          "correct": true,
+          "steps": 2,
+          "decidedBy": "llm",
+          "searches": 1
+        },
+        {
+          "id": "t25",
+          "gold": {
+            "action": "create"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": true,
+          "steps": 2,
+          "decidedBy": "llm",
+          "searches": 1
+        },
+        {
+          "id": "t26",
+          "gold": {
+            "action": "comment",
+            "number": 85
+          },
+          "got": {
+            "action": "comment",
+            "number": 85
+          },
+          "correct": true,
+          "steps": 2,
+          "decidedBy": "llm",
+          "searches": 1
+        },
+        {
+          "id": "t27",
+          "gold": {
+            "action": "create"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": true,
+          "steps": 2,
+          "decidedBy": "llm",
+          "searches": 1
+        },
+        {
+          "id": "t28",
+          "gold": {
+            "action": "comment",
+            "number": 190
+          },
+          "got": {
+            "action": "comment",
+            "number": 190
+          },
+          "correct": true,
+          "steps": 2,
+          "decidedBy": "llm",
+          "searches": 1
+        },
+        {
+          "id": "t29",
+          "gold": {
+            "action": "create"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": true,
+          "steps": 2,
+          "decidedBy": "llm",
+          "searches": 1
+        },
+        {
+          "id": "t30",
+          "gold": {
+            "action": "comment",
+            "number": 157
+          },
+          "got": {
+            "action": "comment",
+            "number": 157
+          },
+          "correct": true,
+          "steps": 2,
+          "decidedBy": "llm",
+          "searches": 1
+        }
+      ]
+    },
+    "baseline": {
+      "accuracy": 0.3888888888888889,
+      "actions": {
+        "accuracy": 0.3888888888888889,
+        "macroF1": 0.18666666666666668,
+        "perClass": {
+          "create": {
+            "precision": 0.3888888888888889,
+            "recall": 1,
+            "f1": 0.56,
+            "support": 7
+          },
+          "comment": {
+            "precision": 0,
+            "recall": 0,
+            "f1": 0,
+            "support": 7
+          },
+          "skip": {
+            "precision": 0,
+            "recall": 0,
+            "f1": 0,
+            "support": 4
+          }
+        },
+        "confusion": {
+          "create": {
+            "create": 7,
+            "comment": 0,
+            "skip": 0
+          },
+          "comment": {
+            "create": 7,
+            "comment": 0,
+            "skip": 0
+          },
+          "skip": {
+            "create": 4,
+            "comment": 0,
+            "skip": 0
+          }
+        },
+        "n": 18
+      },
+      "duplicatesAvoided": 0,
+      "wrongIssue": 0,
+      "meanSteps": 0,
+      "fellBack": 18,
+      "rows": [
+        {
+          "id": "t09",
+          "gold": {
+            "action": "skip"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": false,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t12",
+          "gold": {
+            "action": "skip"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": false,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t15",
+          "gold": {
+            "action": "skip"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": false,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t16",
+          "gold": {
+            "action": "create"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": true,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t17",
+          "gold": {
+            "action": "comment",
+            "number": 229
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": false,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t18",
+          "gold": {
+            "action": "skip"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": false,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t19",
+          "gold": {
+            "action": "create"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": true,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t20",
+          "gold": {
+            "action": "comment",
+            "number": 118
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": false,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t21",
+          "gold": {
+            "action": "create"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": true,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t22",
+          "gold": {
+            "action": "comment",
+            "number": 267
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": false,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t23",
+          "gold": {
+            "action": "create"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": true,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t24",
+          "gold": {
+            "action": "comment",
+            "number": 342
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": false,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t25",
+          "gold": {
+            "action": "create"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": true,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t26",
+          "gold": {
+            "action": "comment",
+            "number": 85
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": false,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t27",
+          "gold": {
+            "action": "create"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": true,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t28",
+          "gold": {
+            "action": "comment",
+            "number": 190
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": false,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t29",
+          "gold": {
+            "action": "create"
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": true,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        },
+        {
+          "id": "t30",
+          "gold": {
+            "action": "comment",
+            "number": 157
+          },
+          "got": {
+            "action": "create",
+            "number": 9999
+          },
+          "correct": false,
+          "steps": 0,
+          "decidedBy": "fallback",
+          "searches": 1
+        }
+      ]
+    }
+  }
+}

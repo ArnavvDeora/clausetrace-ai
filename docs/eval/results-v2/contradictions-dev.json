@@ -1,0 +1,271 @@
+{
+  "meta": {
+    "suite": "contradictions",
+    "split": "dev",
+    "model": "openai/gpt-oss-120b",
+    "ranAt": "2026-11-14T05:25:44.354Z",
+    "seconds": 34,
+    "calls": {
+      "total": 34,
+      "failed": 0,
+      "p50ms": 726,
+      "p95ms": 2813
+    }
+  },
+  "result": {
+    "model": {
+      "accuracy": 0.9583333333333334,
+      "macroF1": 0.9581699346405229,
+      "perClass": {
+        "contradicts": {
+          "precision": 0.8888888888888888,
+          "recall": 1,
+          "f1": 0.9411764705882353,
+          "support": 8
+        },
+        "updates": {
+          "precision": 1,
+          "recall": 0.875,
+          "f1": 0.9333333333333333,
+          "support": 8
+        },
+        "consistent": {
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "support": 8
+        }
+      },
+      "confusion": {
+        "contradicts": {
+          "contradicts": 8,
+          "updates": 0,
+          "consistent": 0
+        },
+        "updates": {
+          "contradicts": 1,
+          "updates": 7,
+          "consistent": 0
+        },
+        "consistent": {
+          "contradicts": 0,
+          "updates": 0,
+          "consistent": 8
+        }
+      },
+      "n": 24
+    },
+    "baseline": {
+      "accuracy": 0.7083333333333334,
+      "macroF1": 0.6935286935286936,
+      "perClass": {
+        "contradicts": {
+          "precision": 0.6,
+          "recall": 0.375,
+          "f1": 0.4615384615384615,
+          "support": 8
+        },
+        "updates": {
+          "precision": 1,
+          "recall": 0.75,
+          "f1": 0.8571428571428571,
+          "support": 8
+        },
+        "consistent": {
+          "precision": 0.6153846153846154,
+          "recall": 1,
+          "f1": 0.761904761904762,
+          "support": 8
+        }
+      },
+      "confusion": {
+        "contradicts": {
+          "contradicts": 3,
+          "updates": 0,
+          "consistent": 5
+        },
+        "updates": {
+          "contradicts": 2,
+          "updates": 6,
+          "consistent": 0
+        },
+        "consistent": {
+          "contradicts": 0,
+          "updates": 0,
+          "consistent": 8
+        }
+      },
+      "n": 24
+    },
+    "rows": [
+      {
+        "id": "c01",
+        "gold": "contradicts",
+        "predicted": "contradicts",
+        "baseline": "consistent",
+        "similarity": 0.405
+      },
+      {
+        "id": "c02",
+        "gold": "updates",
+        "predicted": "updates",
+        "baseline": "contradicts",
+        "similarity": 0.909
+      },
+      {
+        "id": "c03",
+        "gold": "consistent",
+        "predicted": "consistent",
+        "baseline": "consistent",
+        "similarity": 0.364
+      },
+      {
+        "id": "c10",
+        "gold": "contradicts",
+        "predicted": "contradicts",
+        "baseline": "contradicts",
+        "similarity": 0.661
+      },
+      {
+        "id": "c11",
+        "gold": "updates",
+        "predicted": "updates",
+        "baseline": "updates",
+        "similarity": 0.934
+      },
+      {
+        "id": "c12",
+        "gold": "consistent",
+        "predicted": "consistent",
+        "baseline": "consistent",
+        "similarity": 0.452
+      },
+      {
+        "id": "c16",
+        "gold": "contradicts",
+        "predicted": "contradicts",
+        "baseline": "consistent",
+        "similarity": 0.47
+      },
+      {
+        "id": "c17",
+        "gold": "updates",
+        "predicted": "updates",
+        "baseline": "updates",
+        "similarity": 0.932
+      },
+      {
+        "id": "c18",
+        "gold": "consistent",
+        "predicted": "consistent",
+        "baseline": "consistent",
+        "similarity": 0.455
+      },
+      {
+        "id": "c25",
+        "gold": "contradicts",
+        "predicted": "contradicts",
+        "baseline": "contradicts",
+        "similarity": 0.643
+      },
+      {
+        "id": "c26",
+        "gold": "updates",
+        "predicted": "updates",
+        "baseline": "updates",
+        "similarity": 0.724
+      },
+      {
+        "id": "c27",
+        "gold": "consistent",
+        "predicted": "consistent",
+        "baseline": "consistent",
+        "similarity": 0.316
+      },
+      {
+        "id": "c31",
+        "gold": "contradicts",
+        "predicted": "contradicts",
+        "baseline": "contradicts",
+        "similarity": 0.761
+      },
+      {
+        "id": "c32",
+        "gold": "updates",
+        "predicted": "updates",
+        "baseline": "updates",
+        "similarity": 0.874
+      },
+      {
+        "id": "c33",
+        "gold": "consistent",
+        "predicted": "consistent",
+        "baseline": "consistent",
+        "similarity": 0.303
+      },
+      {
+        "id": "c40",
+        "gold": "contradicts",
+        "predicted": "contradicts",
+        "baseline": "consistent",
+        "similarity": 0.553
+      },
+      {
+        "id": "c41",
+        "gold": "updates",
+        "predicted": "updates",
+        "baseline": "updates",
+        "similarity": 0.817
+      },
+      {
+        "id": "c42",
+        "gold": "consistent",
+        "predicted": "consistent",
+        "baseline": "consistent",
+        "similarity": 0.288
+      },
+      {
+        "id": "c46",
+        "gold": "contradicts",
+        "predicted": "contradicts",
+        "baseline": "consistent",
+        "similarity": 0.538
+      },
+      {
+        "id": "c47",
+        "gold": "updates",
+        "predicted": "updates",
+        "baseline": "updates",
+        "similarity": 0.92
+      },
+      {
+        "id": "c48",
+        "gold": "consistent",
+        "predicted": "consistent",
+        "baseline": "consistent",
+        "similarity": 0.173
+      },
+      {
+        "id": "c55",
+        "gold": "contradicts",
+        "predicted": "contradicts",
+        "baseline": "consistent",
+        "similarity": 0.469
+      },
+      {
+        "id": "c56",
+        "gold": "updates",
+        "predicted": "contradicts",
+        "baseline": "contradicts",
+        "similarity": 0.677
+      },
+      {
+        "id": "c57",
+        "gold": "consistent",
+        "predicted": "consistent",
+        "baseline": "consistent",
+        "similarity": -0.076
+      }
+    ]
+  }
+}

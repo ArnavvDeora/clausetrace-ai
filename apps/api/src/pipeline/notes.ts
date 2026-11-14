@@ -85,6 +85,7 @@ function systemPrompt(playbook: Playbook): string {
     `Use only these section keys:\n${sections}`,
     'Keep every bullet from the current notes that is still true; add what the new lines establish; merge duplicates.',
     'Remove an open question once the lines answer it: an answered question is a decision or a discussion point, not open.',
+    'A decision is what the group chose to do. An idea that was floated and turned down is not a decision, unless the group explicitly agreed to rule it out from now on.',
     'Every bullet cites the ids of the lines it comes from in segmentIds. Never write anything the lines do not say.',
     'owner is the person who will do an action item, or null. Write bullets as short plain sentences.',
     'Set "ticket": true on an action item only when someone explicitly asked to file it ("make a ticket for that", "open an issue").',
