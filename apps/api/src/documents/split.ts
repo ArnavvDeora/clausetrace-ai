@@ -27,9 +27,12 @@ export function locatorOf(page: number | undefined, heading: string | null): str
   return parts.join(' · ');
 }
 
+/**
+ * Breaks only at whitespace after end punctuation, so the text is never rewritten:
+ * "99.9%", "v2.1" and a leading "..." come through as written.
+ */
 function sentences(text: string): string[] {
-  const found = text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g);
-  return (found ?? [text]).map((s) => s.trim()).filter(Boolean);
+  return text.split(/(?<=[.!?]["')\]]*)\s+/).map((s) => s.trim()).filter(Boolean);
 }
 
 function byWords(text: string): string[] {

@@ -56,6 +56,20 @@ describe('splitPassages', () => {
     expect(out.length).toBeGreaterThan(1);
     for (const p of out) expect(wordCount(p.text)).toBeLessThanOrEqual(MAX_WORDS);
     expect(out.reduce((n, p) => n + wordCount(p.text), 0)).toBe(600);
+    for (const p of out) expect(p.text.endsWith('end.')).toBe(true);
+  });
+
+  it('keeps decimals, versions and abbreviations exactly as written in a long paragraph', () => {
+    const text = `${words(200)} uptime is 99.9% per the v2.1 policy, e.g. logs are kept. ${words(100)}.`;
+    const out = splitPassages([{ kind: 'paragraph', text }]);
+    expect(out.length).toBeGreaterThan(1);
+    expect(out.map((p) => p.text).join(' ')).toContain('uptime is 99.9% per the v2.1 policy, e.g. logs');
+  });
+
+  it('keeps a leading ellipsis in a long paragraph', () => {
+    const text = `...and so on. ${words(300)}.`;
+    const out = splitPassages([{ kind: 'paragraph', text }]);
+    expect(out[0]!.text.startsWith('...and so on.')).toBe(true);
   });
 
   it('cuts a single sentence longer than the limit at word boundaries', () => {
