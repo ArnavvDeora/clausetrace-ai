@@ -216,7 +216,7 @@ async function suiteNotes() {
     for (const [section, bullets] of Object.entries(notes)) {
       for (const b of bullets) {
         const v = await judgeSupport(b.text, b.segmentIds.map((id) => byId.get(id)).filter(Boolean)).catch(() => null);
-        if (v) { totals.support[v] += 1; verdicts.push({ section, text: b.text, verdict: v }); }
+        if (v) { totals.support[v] += 1; verdicts.push({ section, text: b.text, segmentIds: b.segmentIds, verdict: v }); }
       }
     }
 
