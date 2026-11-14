@@ -49,7 +49,8 @@ export async function ingestDocument(
   let parsed: Awaited<ReturnType<typeof toBlocks>>;
   try {
     parsed = await toBlocks(format, input.bytes);
-  } catch {
+  } catch (err) {
+    console.warn(JSON.stringify({ msg: 'document parse failed', name: input.filename }), err);
     throw new DocumentError(422, 'no_text', 'Could not read this file. Is it damaged or password-protected?');
   }
   const { blocks, pages } = parsed;

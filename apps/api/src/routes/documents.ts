@@ -1,4 +1,4 @@
-import express, { type Express, type Request } from 'express';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
 import type { Pool } from 'pg';
 import { deleteDocument, listDocuments } from '../db/documents.js';
 import { DocumentError, MAX_BYTES, type DocumentIngest } from '../documents/ingest.js';
@@ -17,7 +17,17 @@ export function mountDocumentRoutes(
 
   // The file is the body, as sent: no multipart parser, and nothing written to disk.
   // One byte over the limit is let through so ingest, not the parser, says "too large".
-  const raw = express.raw({ type: () => true, limit: MAX_BYTES + 1 });
+  // Far over the limit the parser itself refuses; that refusal is JSON too, not an HTML page.
+  const parseRaw = express.raw({ type: () => true, limit: MAX_BYTES + 1 });
+  const raw = (req: Request, res: Response, next: NextFunction): void => {
+    parseRaw(req, res, (err?: unknown) => {
+      if (err !== undefined && err !== null && (err as { type?: unknown }).type === 'entity.too.large') {
+        res.status(413).json({ error: 'too_large', message: 'Files can be up to 10 MB.' });
+        return;
+      }
+      next(err);
+    });
+  };
 
   app.post('/api/documents', raw, (req, res) => {
     if (!d.ingest) {

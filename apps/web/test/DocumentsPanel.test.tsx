@@ -50,6 +50,16 @@ describe('DocumentsPanel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('No text found. Is it a scanned PDF?');
   });
 
+  it('refuses a file over 10 MB without sending it', async () => {
+    const fetchFn = mockFetch(() => new Response('[]', { status: 200 }));
+    render(<DocumentsPanel apiUrl="http://api" orgId={ORG} />);
+    const big = new File(['x'], 'huge.pdf');
+    Object.defineProperty(big, 'size', { value: 10 * 1024 * 1024 + 1 });
+    await userEvent.upload(screen.getByLabelText(/upload a document/i), big);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Files can be up to 10 MB.');
+    expect(fetchFn.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  });
+
   it('forgets a document when asked', async () => {
     let listed = [doc];
     mockFetch((_url, init) => {

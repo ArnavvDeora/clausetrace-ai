@@ -1,6 +1,9 @@
 import { useEffect, useState, type ChangeEvent, type JSX } from 'react';
 import { deleteDocument, fetchDocuments, uploadDocument, type DocumentItem } from '../api.js';
 
+/** The api's limit; a bigger file is refused here, before it is sent. */
+const MAX_BYTES = 10 * 1024 * 1024;
+
 const size = (bytes: number): string =>
   bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
@@ -31,6 +34,10 @@ export function DocumentsPanel({ apiUrl, orgId }: { apiUrl: string; orgId: strin
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (file.size > MAX_BYTES) {
+      setError('Files can be up to 10 MB.');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {

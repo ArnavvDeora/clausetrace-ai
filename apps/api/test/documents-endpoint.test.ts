@@ -6,7 +6,7 @@ import { createPool } from '../src/db/pool.js';
 import { runMigrations } from '../src/db/migrate.js';
 import { createOrg } from '../src/db/meetings.js';
 import { createServer } from '../src/server.js';
-import { ingestDocument } from '../src/documents/ingest.js';
+import { ingestDocument, MAX_BYTES } from '../src/documents/ingest.js';
 
 let pool: Pool;
 let orgId: string;
@@ -64,6 +64,16 @@ describe('/api/documents', () => {
       .send(Buffer.from('x'));
     expect(res.status).toBe(415);
     expect(res.body).toEqual({ error: 'unsupported_type', message: expect.stringContaining('PDF') });
+  });
+
+  it('refuses a file over 10 MB with JSON, not an HTML error page', async () => {
+    const res = await request(app())
+      .post(`/api/documents?name=big.md&orgId=${orgId}`)
+      .set('content-type', 'application/octet-stream')
+      .send(Buffer.alloc(MAX_BYTES + 1024, 0x61));
+    expect(res.status).toBe(413);
+    expect(res.headers['content-type']).toMatch(/json/);
+    expect(res.body).toMatchObject({ error: 'too_large' });
   });
 
   it('needs a file name and an org', async () => {
