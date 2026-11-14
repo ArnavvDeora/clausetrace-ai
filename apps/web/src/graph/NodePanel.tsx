@@ -39,6 +39,11 @@ export function NodePanel({
           Open the meeting →
         </a>
       )}
+      {node.documentId && (
+        <a href={`/#document-${node.documentId}`} className="text-[13px] text-signal-info hover:underline">
+          Show in your documents →
+        </a>
+      )}
       {node.evidence.length > 0 && (
         <section className="flex flex-col gap-2">
           {node.evidence.map((e, i) => (

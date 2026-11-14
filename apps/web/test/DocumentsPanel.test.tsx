@@ -20,6 +20,7 @@ describe('DocumentsPanel', () => {
     render(<DocumentsPanel apiUrl="http://api" orgId={ORG} />);
     expect(await screen.findByText('data-policy.md')).toBeInTheDocument();
     expect(screen.getByText(/3 passages/)).toBeInTheDocument();
+    expect(screen.getByText('data-policy.md').closest('div')).toHaveAttribute('id', 'document-d1');
   });
 
   it('uploads a chosen file as the request body and shows it', async () => {
