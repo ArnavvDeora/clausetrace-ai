@@ -66,7 +66,7 @@ describe('answerQuestion', () => {
     expect(s.requests[0]!.scope).toEqual({
       orgId: 'o',
       excludeMeetingId: 'm-now',
-      sources: ['MEETING', 'DECISION', 'MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED'],
+      sources: ['MEETING', 'DECISION', 'DOCUMENT', 'MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED'],
     });
   });
 

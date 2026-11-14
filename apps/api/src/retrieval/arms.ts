@@ -5,9 +5,9 @@ import type { QueryEntity, RankedDoc, SearchScope } from './types.js';
 /**
  * Symptoms and root cause are what a live war room produces; summaries and decisions
  * are what every other meeting leaves behind. Resolutions are the answer, not the
- * question, so they are never matched against.
+ * question, so they are never matched against. Passages are what a team's own documents say.
  */
-const MATCHED_KINDS = ['SYMPTOMS', 'ROOT_CAUSE', 'SUMMARY', 'DECISION'];
+const MATCHED_KINDS = ['SYMPTOMS', 'ROOT_CAUSE', 'SUMMARY', 'DECISION', 'PASSAGE'];
 
 /**
  * Appended to each arm's where clause. Null parameters mean "no restriction", so an

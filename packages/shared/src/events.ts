@@ -66,7 +66,7 @@ export const HistoricalMatchSchema = z.object({
   date: z.string(),
   /** Why this matched, e.g. `entity:ERR_5011`, `lexical`, `semantic`. */
   signals: z.array(z.string()),
-  source: z.enum(['MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED', 'MEETING', 'DECISION']),
+  source: z.enum(['MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED', 'MEETING', 'DECISION', 'DOCUMENT']),
   /** The meeting that wrote it, for a team's own memory. Optional: older events lack it. */
   meetingId: z.string().nullable().optional(),
 });

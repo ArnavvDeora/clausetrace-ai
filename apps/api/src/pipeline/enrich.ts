@@ -25,8 +25,7 @@ const SOURCES: Record<MemoryKind, DocSource[]> = {
   corpus: ['MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED'],
   meeting: ['MEETING'],
   decision: ['DECISION'],
-  // Document upload is Tier 3; until then nothing is stored under it.
-  document: [],
+  document: ['DOCUMENT'],
 };
 
 /** The playbook names what a meeting may remember; this names where that lives. */

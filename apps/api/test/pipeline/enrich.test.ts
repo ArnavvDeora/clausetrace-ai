@@ -285,7 +285,7 @@ describe('memory scope', () => {
     expect(requests[0]!.scope).toEqual({
       orgId,
       excludeMeetingId: meetingId,
-      sources: ['MEETING', 'DECISION'],
+      sources: ['MEETING', 'DECISION', 'DOCUMENT'],
     });
   });
 
@@ -298,6 +298,7 @@ describe('memory scope', () => {
       'AUTHORED',
       'MEETING',
       'DECISION',
+      'DOCUMENT',
     ]);
   });
 
