@@ -31,6 +31,7 @@ import { readNotes } from './db/notes.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { findMeetingByExternal, linkPlatform, meetingPlatform } from './db/platforms.js';
 import { mountDocumentRoutes } from './routes/documents.js';
+import { mountGraphRoutes } from './routes/graph.js';
 import type { DocumentIngest } from './documents/ingest.js';
 import { platformOfUrl, type RecallClient } from './integrations/recall.js';
 
@@ -655,6 +656,7 @@ export function createServer(deps: ServerDeps = {}): Express {
     });
 
     mountDocumentRoutes(app, { pool, ingest: deps.documents, orgOf });
+    mountGraphRoutes(app, { pool, orgOf });
 
     const ActionStatusSchema = z.object({
       status: z.enum(['open', 'done']),
