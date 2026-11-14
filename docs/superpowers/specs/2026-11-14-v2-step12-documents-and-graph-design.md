@@ -41,7 +41,7 @@ This step does three things:
   - A paragraph longer than 250 words is split at sentence ends.
   - Each passage carries `locator`, for example `p. 4` or `p. 4 · Retention`, or `Retention` for formats without pages.
 - **Storage:**
-  - one `knowledge_docs` row, with `source = 'DOCUMENT'`, `title` = the file name, and `source_url = document://<documentId>`;
+  - one `knowledge_docs` row per passage (changed during build; the draft said one row per document), each with `source = 'DOCUMENT'`, `title` = the file name, and `source_url = document://<documentId>`;
   - one `knowledge_chunks` row per passage, with `kind = 'PASSAGE'` and the new `locator` column;
   - `doc_entities` from the existing extractor, after which IDF is refreshed;
   - a `documents` row: id, org_id, doc_id, filename, mime, bytes, pages, passages, uploaded_at.
@@ -51,7 +51,7 @@ This step does three things:
 ## 2. Using documents
 
 - **Retrieval:**
-  - `DOCUMENT` joins the source lists of Q&A, the brief and live suggestions.
+  - `DOCUMENT` joins the source lists of Q&A and live suggestions. The brief is unchanged (changed during build): it reads decisions only, and adding documents would mislabel them, so documents reach it only through Q&A and suggestions.
   - A match carries `locator` from the chunk that matched.
   - A citation is shown as `Data policy.pdf, p. 4`.
 - **Live conflicts:**

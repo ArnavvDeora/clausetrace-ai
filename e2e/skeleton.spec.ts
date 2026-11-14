@@ -262,3 +262,32 @@ test.describe.serial('the loop', () => {
     await expect(ours.first()).toBeVisible({ timeout: 60_000 });
   });
 });
+
+test.describe('documents', () => {
+  test('an uploaded policy is cited when the team asks about it', async ({ page }) => {
+    const { readFileSync } = await import('node:fs');
+    const orgId = execFileSync(process.execPath, ['scripts/seed-demo-meeting.mjs', '--org-only'], { encoding: 'utf8', cwd: ROOT })
+      .trim()
+      .split('\n')
+      .pop()!
+      .trim();
+    const body = readFileSync(resolve(ROOT, 'fixtures/docs/data-policy.md'));
+    const up = await fetch(`${API_URL}/api/documents?name=data-policy.md&orgId=${orgId}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body,
+    });
+    expect([200, 201]).toContain(up.status);
+
+    const ask = await fetch(`${API_URL}/api/ask`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ orgId, question: 'How long do we keep application logs?' }),
+    });
+    const answer = (await ask.json()) as { citations: Array<{ title: string; source: string }> };
+    expect(answer.citations.some((c) => c.source === 'DOCUMENT' && c.title.startsWith('data-policy.md'))).toBe(true);
+
+    await page.goto(`/?graph=1&org=${orgId}`);
+    await expect(page.getByRole('img', { name: 'Knowledge graph' })).toBeVisible();
+  });
+});
