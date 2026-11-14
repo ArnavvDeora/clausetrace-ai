@@ -325,6 +325,7 @@ describe('match provenance', () => {
     await enricher([{ docId: 'd-1', source: 'DOCUMENT' }]).enrich([segment()]);
     const match = emitted.find((e) => e.type === 'match:historical');
     expect(match?.type === 'match:historical' && match.matches[0]?.resolution).toBe('checkout timed out');
+    expect(match?.type === 'match:historical' && match.matches[0]?.rootCause).toBe('');
   });
 
   it('says which meeting a match came from', async () => {

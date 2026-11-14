@@ -191,7 +191,9 @@ export function createEnricher(deps: EnricherDeps): Enricher {
             docId: m.docId,
             title: m.title,
             similarity: m.score,
-            rootCause: m.rootCause,
+            // A document's root_cause column holds its locator, which the card must not
+            // label "Root cause"; the citation already names the section.
+            rootCause: m.source === 'DOCUMENT' ? '' : m.rootCause,
             // A document has no resolution: what it says is the passage itself.
             resolution: m.source === 'DOCUMENT' ? m.context : m.resolution,
             // A day is the precision a person remembers a past meeting by.
