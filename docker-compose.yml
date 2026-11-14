@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:0.8.6-pg16
     environment:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: clausetrace_test
@@ -9,5 +9,5 @@ services:
     # container credentials. CI sets DATABASE_URL/REDIS_URL explicitly and is unaffected.
     ports: ['5433:5432']
   redis:
-    image: redis:7-alpine
+    image: redis:7.4-alpine
     ports: ['6380:6379']
