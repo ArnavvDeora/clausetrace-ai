@@ -100,6 +100,13 @@ async function writeIncidentClosure(
     situationText: segments.map((s) => s.text).join(' '),
     entities: entities.map((e) => ({ type: e.type, canonicalValue: e.canonicalValue })),
     limit: 5,
+    // Only this team's memory, never this meeting's own write-back. DOCUMENT is left out
+    // because a policy passage has no resolution to learn from.
+    scope: {
+      orgId: row.org_id as string,
+      excludeMeetingId: meetingId,
+      sources: ['MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED', 'MEETING', 'DECISION'],
+    },
   });
 
   const input = assembleInput(

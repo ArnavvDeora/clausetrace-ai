@@ -11,6 +11,7 @@ import { runClosure } from '../../src/pipeline/closure.js';
 import { search } from '../../src/retrieval/search.js';
 import { saveNotes } from '../../src/db/notes.js';
 import { readSummary } from '../../src/db/memory.js';
+import type { SearchRequest } from '../../src/retrieval/search.js';
 
 let pool: Pool;
 let orgId: string;
@@ -65,6 +66,17 @@ describe('runClosure', () => {
       meetingId,
     ]);
     expect(rows[0].generated_by).toBe('template_fallback');
+  }, 60000);
+
+  it("searches only this team's memory for similar incidents, never this meeting or documents", async () => {
+    const requests: SearchRequest[] = [];
+    await runClosure({ ...deps(), search: async (req: SearchRequest) => { requests.push(req); return []; } }, meetingId);
+    expect(requests).toHaveLength(1);
+    expect(requests[0].scope).toEqual({
+      orgId,
+      excludeMeetingId: meetingId,
+      sources: ['MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED', 'MEETING', 'DECISION'],
+    });
   }, 60000);
 
   it('announces that the post-mortem is ready', async () => {
