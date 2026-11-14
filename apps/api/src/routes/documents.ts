@@ -1,0 +1,72 @@
+import express, { type Express, type Request } from 'express';
+import type { Pool } from 'pg';
+import { deleteDocument, listDocuments } from '../db/documents.js';
+import { DocumentError, MAX_BYTES, type DocumentIngest } from '../documents/ingest.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function mountDocumentRoutes(
+  app: Express,
+  d: { pool: Pool; ingest: DocumentIngest | undefined; orgOf: (req: Request) => string | null },
+): void {
+  /** The token's org; in development, with no token, the query's. */
+  const orgFor = (req: Request): string | null => {
+    const org = d.orgOf(req) ?? (typeof req.query.orgId === 'string' ? req.query.orgId : '');
+    return UUID.test(org) ? org : null;
+  };
+
+  // The file is the body, as sent: no multipart parser, and nothing written to disk.
+  // One byte over the limit is let through so ingest, not the parser, says "too large".
+  const raw = express.raw({ type: () => true, limit: MAX_BYTES + 1 });
+
+  app.post('/api/documents', raw, (req, res) => {
+    if (!d.ingest) {
+      res.status(501).json({ error: 'documents_not_available' });
+      return;
+    }
+    const orgId = orgFor(req);
+    const name = typeof req.query.name === 'string' ? req.query.name.trim() : '';
+    if (orgId === null) {
+      res.status(400).json({ error: 'invalid_org' });
+      return;
+    }
+    if (name === '' || !Buffer.isBuffer(req.body)) {
+      res.status(400).json({ error: 'invalid_body' });
+      return;
+    }
+    const ingest = d.ingest;
+    void ingest
+      .ingest(orgId, name, new Uint8Array(req.body))
+      .then(({ document, created }) => res.status(created ? 201 : 200).json({ document }))
+      .catch((err: unknown) => {
+        if (err instanceof DocumentError) {
+          res.status(err.status).json({ error: err.code, message: err.message });
+          return;
+        }
+        console.error(JSON.stringify({ msg: 'document upload failed', name }), err);
+        res.status(500).json({ error: 'upload_failed' });
+      });
+  });
+
+  app.get('/api/documents', (req, res) => {
+    const orgId = orgFor(req);
+    if (orgId === null) {
+      res.status(400).json({ error: 'invalid_org' });
+      return;
+    }
+    void listDocuments(d.pool, orgId)
+      .then((docs) => res.json(docs))
+      .catch(() => res.status(500).json({ error: 'read_failed' }));
+  });
+
+  app.delete('/api/documents/:id', (req, res) => {
+    const orgId = orgFor(req);
+    if (orgId === null || !UUID.test(req.params.id)) {
+      res.status(400).json({ error: 'invalid_request' });
+      return;
+    }
+    void deleteDocument(d.pool, orgId, req.params.id)
+      .then((ok) => (ok ? res.status(204).end() : res.status(404).json({ error: 'not_found' })))
+      .catch(() => res.status(500).json({ error: 'delete_failed' }));
+  });
+}

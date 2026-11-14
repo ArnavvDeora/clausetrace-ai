@@ -1,6 +1,7 @@
 import { createServer as createHttpServer } from 'node:http';
 import { consumeAsrHealth, createRedis, publishClosure, publishControl } from '@clausetrace/bus';
 import { createServer } from './server.js';
+import { ingestDocument } from './documents/ingest.js';
 import { platformsFromEnv } from './integrations/config.js';
 import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
@@ -300,6 +301,7 @@ async function briefMeeting(meetingId: string): Promise<void> {
 const httpServer = createHttpServer(
   createServer({
     pool,
+    documents: { ingest: (orgId, filename, bytes) => ingestDocument({ pool, embedder }, { orgId, filename, bytes }) },
     onConsume: consume,
     search: (req) => search({ pool, embedder }, req),
     ask: (q) => answerQuestion({ llm, search: (req) => search({ pool, embedder }, req) }, q),

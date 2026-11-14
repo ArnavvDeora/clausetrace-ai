@@ -30,6 +30,8 @@ import type { TicketService } from './pipeline/ticket-service.js';
 import { readNotes } from './db/notes.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { findMeetingByExternal, linkPlatform, meetingPlatform } from './db/platforms.js';
+import { mountDocumentRoutes } from './routes/documents.js';
+import type { DocumentIngest } from './documents/ingest.js';
 import { platformOfUrl, type RecallClient } from './integrations/recall.js';
 
 /** Constant-time, so a forger cannot learn a signature one byte at a time. */
@@ -98,6 +100,8 @@ const NIL_UUID = '00000000-0000-0000-0000-000000000000';
 
 export interface ServerDeps {
   pool?: Pool;
+  /** Turns an uploaded file into team memory. Absent, uploads are 501. */
+  documents?: DocumentIngest;
   /**
    * HS256 secret for the org-scoped JWT. Absent means development: no token is
    * required and every request is served. Auth that cannot be turned off makes the
@@ -174,7 +178,7 @@ export function createServer(deps: ServerDeps = {}): Express {
     res.setHeader('access-control-allow-origin', corsOrigin);
     res.setHeader('vary', 'origin');
     if (req.method === 'OPTIONS') {
-      res.setHeader('access-control-allow-methods', 'GET,POST,PUT,PATCH,OPTIONS');
+      res.setHeader('access-control-allow-methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
       res.setHeader('access-control-allow-headers', 'content-type, authorization');
       res.setHeader('access-control-max-age', '86400');
       res.status(204).end();
@@ -649,6 +653,8 @@ export function createServer(deps: ServerDeps = {}): Express {
         .then((items) => res.json(items))
         .catch(() => res.status(500).json({ error: 'read_failed' }));
     });
+
+    mountDocumentRoutes(app, { pool, ingest: deps.documents, orgOf });
 
     const ActionStatusSchema = z.object({
       status: z.enum(['open', 'done']),
