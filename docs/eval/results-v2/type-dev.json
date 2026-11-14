@@ -1,0 +1,319 @@
+{
+  "meta": {
+    "suite": "type",
+    "split": "dev",
+    "model": "openai/gpt-oss-120b",
+    "ranAt": "2026-11-14T05:28:10.888Z",
+    "seconds": 12,
+    "calls": {
+      "total": 16,
+      "failed": 0,
+      "p50ms": 583,
+      "p95ms": 2442
+    }
+  },
+  "result": {
+    "model": {
+      "accuracy": 1,
+      "macroF1": 1,
+      "perClass": {
+        "incident": {
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "support": 4
+        },
+        "standup": {
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "support": 4
+        },
+        "planning": {
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "support": 4
+        },
+        "brainstorm": {
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "support": 4
+        }
+      },
+      "confusion": {
+        "incident": {
+          "incident": 4,
+          "standup": 0,
+          "planning": 0,
+          "brainstorm": 0
+        },
+        "standup": {
+          "incident": 0,
+          "standup": 4,
+          "planning": 0,
+          "brainstorm": 0
+        },
+        "planning": {
+          "incident": 0,
+          "standup": 0,
+          "planning": 4,
+          "brainstorm": 0
+        },
+        "brainstorm": {
+          "incident": 0,
+          "standup": 0,
+          "planning": 0,
+          "brainstorm": 4
+        }
+      },
+      "n": 16
+    },
+    "baseline": {
+      "accuracy": 0.75,
+      "macroF1": 0.7413419913419914,
+      "perClass": {
+        "incident": {
+          "precision": 0.6666666666666666,
+          "recall": 0.5,
+          "f1": 0.5714285714285715,
+          "support": 4
+        },
+        "standup": {
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "support": 4
+        },
+        "planning": {
+          "precision": 1,
+          "recall": 0.5,
+          "f1": 0.6666666666666666,
+          "support": 4
+        },
+        "brainstorm": {
+          "precision": 0.5714285714285714,
+          "recall": 1,
+          "f1": 0.7272727272727273,
+          "support": 4
+        }
+      },
+      "confusion": {
+        "incident": {
+          "incident": 2,
+          "standup": 0,
+          "planning": 0,
+          "brainstorm": 2
+        },
+        "standup": {
+          "incident": 0,
+          "standup": 4,
+          "planning": 0,
+          "brainstorm": 0
+        },
+        "planning": {
+          "incident": 1,
+          "standup": 0,
+          "planning": 2,
+          "brainstorm": 1
+        },
+        "brainstorm": {
+          "incident": 0,
+          "standup": 0,
+          "planning": 0,
+          "brainstorm": 4
+        }
+      },
+      "n": 16
+    },
+    "clearOnly": {
+      "accuracy": 1,
+      "macroF1": 1,
+      "perClass": {
+        "incident": {
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "support": 4
+        },
+        "standup": {
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "support": 4
+        },
+        "planning": {
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "support": 4
+        },
+        "brainstorm": {
+          "precision": 1,
+          "recall": 1,
+          "f1": 1,
+          "support": 3
+        }
+      },
+      "confusion": {
+        "incident": {
+          "incident": 4,
+          "standup": 0,
+          "planning": 0,
+          "brainstorm": 0
+        },
+        "standup": {
+          "incident": 0,
+          "standup": 4,
+          "planning": 0,
+          "brainstorm": 0
+        },
+        "planning": {
+          "incident": 0,
+          "standup": 0,
+          "planning": 4,
+          "brainstorm": 0
+        },
+        "brainstorm": {
+          "incident": 0,
+          "standup": 0,
+          "planning": 0,
+          "brainstorm": 3
+        }
+      },
+      "n": 15
+    },
+    "unclassified": 0,
+    "rows": [
+      {
+        "id": "a01",
+        "gold": "incident",
+        "predicted": "incident",
+        "confidence": 0.99,
+        "baseline": "incident",
+        "ambiguous": false
+      },
+      {
+        "id": "a02",
+        "gold": "incident",
+        "predicted": "incident",
+        "confidence": 0.98,
+        "baseline": "incident",
+        "ambiguous": false
+      },
+      {
+        "id": "a03",
+        "gold": "incident",
+        "predicted": "incident",
+        "confidence": 0.98,
+        "baseline": "brainstorm",
+        "ambiguous": false
+      },
+      {
+        "id": "a04",
+        "gold": "incident",
+        "predicted": "incident",
+        "confidence": 0.99,
+        "baseline": "brainstorm",
+        "ambiguous": false
+      },
+      {
+        "id": "a11",
+        "gold": "standup",
+        "predicted": "standup",
+        "confidence": 0.98,
+        "baseline": "standup",
+        "ambiguous": false
+      },
+      {
+        "id": "a12",
+        "gold": "standup",
+        "predicted": "standup",
+        "confidence": 0.99,
+        "baseline": "standup",
+        "ambiguous": false
+      },
+      {
+        "id": "a13",
+        "gold": "standup",
+        "predicted": "standup",
+        "confidence": 0.99,
+        "baseline": "standup",
+        "ambiguous": false
+      },
+      {
+        "id": "a14",
+        "gold": "standup",
+        "predicted": "standup",
+        "confidence": 0.97,
+        "baseline": "standup",
+        "ambiguous": false
+      },
+      {
+        "id": "b01",
+        "gold": "planning",
+        "predicted": "planning",
+        "confidence": 0.97,
+        "baseline": "planning",
+        "ambiguous": false
+      },
+      {
+        "id": "b03",
+        "gold": "planning",
+        "predicted": "planning",
+        "confidence": 0.96,
+        "baseline": "brainstorm",
+        "ambiguous": false
+      },
+      {
+        "id": "b05",
+        "gold": "planning",
+        "predicted": "planning",
+        "confidence": 0.97,
+        "baseline": "incident",
+        "ambiguous": false
+      },
+      {
+        "id": "b07",
+        "gold": "planning",
+        "predicted": "planning",
+        "confidence": 0.97,
+        "baseline": "planning",
+        "ambiguous": false
+      },
+      {
+        "id": "b11",
+        "gold": "brainstorm",
+        "predicted": "brainstorm",
+        "confidence": 0.98,
+        "baseline": "brainstorm",
+        "ambiguous": false
+      },
+      {
+        "id": "b13",
+        "gold": "brainstorm",
+        "predicted": "brainstorm",
+        "confidence": 0.99,
+        "baseline": "brainstorm",
+        "ambiguous": false
+      },
+      {
+        "id": "b15",
+        "gold": "brainstorm",
+        "predicted": "brainstorm",
+        "confidence": 0.97,
+        "baseline": "brainstorm",
+        "ambiguous": true
+      },
+      {
+        "id": "b17",
+        "gold": "brainstorm",
+        "predicted": "brainstorm",
+        "confidence": 0.97,
+        "baseline": "brainstorm",
+        "ambiguous": false
+      }
+    ]
+  }
+}
