@@ -289,5 +289,6 @@ test.describe('documents', () => {
 
     await page.goto(`/?graph=1&org=${orgId}`);
     await expect(page.getByRole('img', { name: 'Knowledge graph' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'document: data-policy.md' })).toBeVisible();
   });
 });

@@ -30,6 +30,16 @@ export function DocumentsPanel({ apiUrl, orgId }: { apiUrl: string; orgId: strin
     };
   }, [apiUrl, orgId]);
 
+  // A graph document node links to #document-<id>; once the list is drawn, bring that row into view.
+  const loaded = docs !== null;
+  useEffect(() => {
+    if (!loaded) return;
+    const hash = window.location.hash;
+    if (!/^#document-[\w-]+$/.test(hash)) return;
+    const row = document.getElementById(hash.slice(1));
+    if (row !== null && typeof row.scrollIntoView === 'function') row.scrollIntoView();
+  }, [loaded]);
+
   async function onChoose(e: ChangeEvent<HTMLInputElement>): Promise<void> {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -51,8 +61,13 @@ export function DocumentsPanel({ apiUrl, orgId }: { apiUrl: string; orgId: strin
   }
 
   async function onRemove(id: string): Promise<void> {
-    await deleteDocument(apiUrl, orgId, id);
-    setDocs((list) => (list ?? []).filter((d) => d.id !== id));
+    setError(null);
+    try {
+      await deleteDocument(apiUrl, orgId, id);
+      setDocs((list) => (list ?? []).filter((d) => d.id !== id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not remove the document.');
+    }
   }
 
   return (

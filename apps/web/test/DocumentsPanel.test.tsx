@@ -73,4 +73,31 @@ describe('DocumentsPanel', () => {
     await userEvent.click(await screen.findByRole('button', { name: /remove data-policy.md/i }));
     await waitFor(() => expect(screen.queryByText('data-policy.md')).not.toBeInTheDocument());
   });
+
+  it('says so when a document could not be removed, and keeps it listed', async () => {
+    mockFetch((_url, init) =>
+      init?.method === 'DELETE' ? new Response('nope', { status: 500 }) : new Response(JSON.stringify([doc]), { status: 200 }),
+    );
+    render(<DocumentsPanel apiUrl="http://api" orgId={ORG} />);
+    await userEvent.click(await screen.findByRole('button', { name: /remove data-policy.md/i }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByText('data-policy.md')).toBeInTheDocument();
+  });
+
+  it('scrolls to the document the address names', async () => {
+    const scrolled = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scrolled;
+    window.location.hash = '#document-d1';
+    try {
+      mockFetch(() => new Response(JSON.stringify([doc]), { status: 200 }));
+      render(<DocumentsPanel apiUrl="http://api" orgId={ORG} />);
+      await screen.findByText('data-policy.md');
+      await waitFor(() => expect(scrolled).toHaveBeenCalled());
+      expect(scrolled.mock.instances[0]).toHaveAttribute('id', 'document-d1');
+    } finally {
+      Element.prototype.scrollIntoView = original;
+      window.location.hash = '';
+    }
+  });
 });
