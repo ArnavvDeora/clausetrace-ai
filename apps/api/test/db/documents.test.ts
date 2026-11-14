@@ -10,6 +10,7 @@ import {
   deleteDocument,
   documentPassages,
   passageTitle,
+  nearestPassages,
 } from '../../src/db/documents.js';
 import { search } from '../../src/retrieval/search.js';
 
@@ -112,5 +113,33 @@ describe('documentPassages', () => {
     expect(passages).toEqual([
       { docId: expect.any(String), locator: 'Retention', text: expect.stringContaining('90 days') },
     ]);
+  });
+});
+
+describe('nearestPassages', () => {
+  it("returns only the team's passages, nearest first, with cosine scores", async () => {
+    const own = await createOrg(pool, `documents-nearest-${randomUUID()}`);
+    const stranger = await createOrg(pool, `documents-nearest-other-${randomUUID()}`);
+    try {
+      await storeDocument(pool, write(randomUUID(), own));
+      await storeDocument(pool, write(randomUUID(), stranger));
+      const out = await nearestPassages(pool, own, vec(0.5), 5);
+      expect(out.map((m) => m.title)).toEqual(['data-policy.md · Backups', 'data-policy.md · Retention']);
+      expect(out.every((m) => m.source === 'DOCUMENT')).toBe(true);
+      expect(out[0]!.score).toBeCloseTo(1, 5);
+      // cos(vec(0), vec(0.5)) = 1 / sqrt(1.25)
+      expect(out[1]!.score).toBeCloseTo(1 / Math.sqrt(1.25), 5);
+      expect(out[1]!.signals.semantic).toBe(out[1]!.score);
+      expect(out[1]!.context).toContain('90 days');
+      expect(await nearestPassages(pool, own, vec(0.5), 1)).toHaveLength(1);
+    } finally {
+      await pool.query('delete from documents where org_id = any($1::uuid[])', [[own, stranger]]);
+    }
+  });
+
+  it('returns nothing for a team with no documents', async () => {
+    const empty = await createOrg(pool, `documents-nearest-empty-${randomUUID()}`);
+    await storeDocument(pool, write(randomUUID(), orgId));
+    expect(await nearestPassages(pool, empty, vec(0), 5)).toEqual([]);
   });
 });

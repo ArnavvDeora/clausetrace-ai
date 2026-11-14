@@ -1,6 +1,7 @@
 import type { Pool } from 'pg';
 import type { EntityType } from '@clausetrace/extract';
 import { inTransaction, refreshIdf } from './memory.js';
+import type { Match } from '../retrieval/search.js';
 
 export interface PassageWrite {
   text: string;
@@ -134,4 +135,47 @@ export async function documentPassages(
     [documentId, limit],
   );
   return rows.map((r) => ({ docId: r.id as string, locator: r.root_cause as string, text: r.symptoms as string }));
+}
+
+/**
+ * The team's passages nearest to a text, with their real cosine as the score.
+ *
+ * Not the semantic arm: with the HNSW index, pgvector filters after taking about forty
+ * candidates from the whole table, and a team's few passages lose to the public corpus.
+ * "+ 0" keeps the planner off that index, so this is an exact scan, which is cheap
+ * because one team has few passages.
+ */
+export async function nearestPassages(
+  pool: Pool,
+  orgId: string,
+  embedding: Float32Array,
+  limit: number,
+): Promise<Match[]> {
+  const { rows } = await pool.query(
+    `select d.id, d.title, d.resolution, d.root_cause, d.symptoms, d.source_url, d.meeting_id, d.created_at,
+            (1 - min(c.embedding <=> $2::vector))::float8 as score
+       from knowledge_chunks c
+       join knowledge_docs d on d.id = c.doc_id
+      where d.org_id = $1 and d.source = 'DOCUMENT' and c.kind = 'PASSAGE'
+      group by d.id
+      order by min(c.embedding <=> $2::vector) + 0
+      limit $3`,
+    [orgId, vector(embedding), limit],
+  );
+  return rows.map((r) => {
+    const score = Number(r.score);
+    return {
+      docId: r.id as string,
+      title: r.title as string,
+      resolution: (r.resolution as string | null) ?? '',
+      rootCause: (r.root_cause as string | null) ?? '',
+      context: (r.symptoms as string | null) ?? '',
+      source: 'DOCUMENT' as const,
+      sourceUrl: (r.source_url as string | null) ?? null,
+      meetingId: (r.meeting_id as string | null) ?? null,
+      createdAt: new Date(r.created_at as string).toISOString(),
+      score,
+      signals: { entity: null, lexical: null, semantic: score },
+    };
+  });
 }

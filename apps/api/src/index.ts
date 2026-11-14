@@ -20,11 +20,11 @@ import { chooseLlm, llmProviderNames } from './llm.js';
 import { answerQuestion } from './qa.js';
 import { createNotesEngine, type NotesEngine } from './pipeline/notes.js';
 import { createClassifier, type Classifier } from './pipeline/classify.js';
-import { createContradictionChecker, type ContradictionChecker } from './pipeline/contradict.js';
+import { createContradictionChecker, DOCUMENT_CANDIDATES, type ContradictionChecker } from './pipeline/contradict.js';
+import { nearestPassages } from './db/documents.js';
 import { loadEmbedder } from '@clausetrace/embed';
 import { chooseGenerator, loadKeyterms, LlmPostmortemGenerator } from '@clausetrace/nlp';
 import { search, type Match } from './retrieval/search.js';
-import { semanticArm } from './retrieval/arms.js';
 import { recordConflict } from './db/conflicts.js';
 import { createEnricher } from './pipeline/enrich.js';
 import { startClosureConsumer } from './pipeline/closure.js';
@@ -224,41 +224,12 @@ function consume(meetingId: string): void {
             },
           );
         },
-        // search() fuses by rank, so its signals are not cosines; the semantic arm
-        // is called directly and each passage carries its real cosine as score.
+        // search() fuses by rank, so its signals are not cosines; nearestPassages scores
+        // each passage with its real cosine, by an exact scan of this team's passages.
         similarDocuments: async (text) => {
           const meeting = await getMeeting(pool, meetingId);
           if (meeting === null) return [];
-          const ranked = await semanticArm(pool, await embedder.embed(text), 2, {
-            orgId: meeting.orgId,
-            sources: ['DOCUMENT'],
-          });
-          if (ranked.length === 0) return [];
-          const { rows } = await pool.query(
-            `select id, title, resolution, root_cause, symptoms, source, source_url, meeting_id, created_at
-               from knowledge_docs where id = any($1::uuid[])`,
-            [ranked.map((r) => r.docId)],
-          );
-          const meta = new Map(rows.map((r) => [r.id as string, r]));
-          return ranked.flatMap((r): Match[] => {
-            const row = meta.get(r.docId);
-            if (row === undefined) return [];
-            return [
-              {
-                docId: r.docId,
-                title: row.title as string,
-                resolution: (row.resolution as string | null) ?? '',
-                rootCause: (row.root_cause as string | null) ?? '',
-                context: (row.symptoms as string | null) ?? '',
-                source: 'DOCUMENT',
-                sourceUrl: (row.source_url as string | null) ?? null,
-                meetingId: (row.meeting_id as string | null) ?? null,
-                createdAt: new Date(row.created_at as string).toISOString(),
-                score: r.score,
-                signals: { entity: null, lexical: null, semantic: r.score },
-              },
-            ];
-          });
+          return nearestPassages(pool, meeting.orgId, await embedder.embed(text), DOCUMENT_CANDIDATES);
         },
         emit: broadcast,
         onError: (err) =>
