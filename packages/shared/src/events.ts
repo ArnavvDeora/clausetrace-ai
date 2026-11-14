@@ -182,6 +182,12 @@ export const ContradictionEventSchema = z.object({
     title: z.string(),
     date: z.string(),
     meetingId: z.string().nullable(),
+    /** A past decision, or a passage of one of the team's documents. */
+    kind: z.enum(['decision', 'document']).default('decision'),
+    /** Where in the document: "p. 4 · Retention". Null for a decision. */
+    locator: z.string().nullable().default(null),
+    /** The passage's words, so the room reads what it is contradicting. */
+    excerpt: z.string().nullable().default(null),
   }),
 });
 export type ContradictionEvent = z.infer<typeof ContradictionEventSchema>;
