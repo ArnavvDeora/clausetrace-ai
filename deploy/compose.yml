@@ -5,7 +5,9 @@ name: clausetrace
 
 services:
   postgres:
-    image: pgvector/pgvector:pg16
+    # Pinned to what the tests ran against: a floating tag could move pgvector or
+    # Postgres under the live database at the next `docker compose pull`.
+    image: pgvector/pgvector:0.8.6-pg16
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env}
@@ -17,7 +19,7 @@ services:
       retries: 20
 
   redis:
-    image: redis:7-alpine
+    image: redis:7.4-alpine
     restart: unless-stopped
     # Streams carry the transcript between worker and api; appendonly keeps what has
     # not been consumed yet across a restart.

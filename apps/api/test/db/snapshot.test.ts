@@ -9,6 +9,9 @@ import { setIncidentState } from '../../src/db/state.js';
 import { meetingSnapshot } from '../../src/db/snapshot.js';
 import { saveNotes } from '../../src/db/notes.js';
 import { saveAgenda, saveBrief } from '../../src/db/briefs.js';
+import { writeDecisionDocs } from '../../src/db/memory.js';
+import { recordConflict } from '../../src/db/conflicts.js';
+import type { ContradictionEvent } from '@clausetrace/shared';
 
 let pool: Pool;
 let orgId: string;
@@ -171,5 +174,60 @@ describe('meetingSnapshot — agenda and brief', () => {
       items: [{ text: 'Session store', status: 'discussed', segmentIds: ['s1'] }],
     });
     expect(snap.brief).toMatchObject({ type: 'brief:ready', brief: { headline: 'Where we left off' } });
+  });
+});
+
+describe('meetingSnapshot — conflicts', () => {
+  async function storeConflict(): Promise<string> {
+    const earlier = await createMeeting(pool, { orgId, title: 'Earlier', severity: 'SEV-3', type: 'planning' });
+    await writeDecisionDocs(pool, {
+      meetingId: earlier,
+      orgId,
+      meetingTitle: 'Earlier',
+      decisions: [{ text: 'Keep logs for 90 days', embedding: new Float32Array(384).fill(0.01) }],
+    });
+    const { rows } = await pool.query(
+      "select id from knowledge_docs where meeting_id = $1 and source = 'DECISION'",
+      [earlier],
+    );
+    await recordConflict(pool, {
+      orgId,
+      meetingId,
+      decision: 'Delete logs after 7 days',
+      segmentIds: ['s1'],
+      relation: 'contradicts',
+      reason: 'Earlier it was 90 days.',
+      againstDocId: rows[0].id as string,
+    });
+    return rows[0].id as string;
+  }
+
+  it('replays the stored conflicts when this process has none, as after a restart', async () => {
+    const docId = await storeConflict();
+    const snap = await meetingSnapshot(pool, meetingId, null, []);
+    expect(snap.contradictions).toHaveLength(1);
+    expect(snap.contradictions[0]).toMatchObject({
+      type: 'memory:contradiction',
+      meetingId,
+      decision: 'Delete logs after 7 days',
+      previous: { docId, kind: 'decision' },
+    });
+    // Below every live stream id, so a resync after it still replays the transcript.
+    expect(snap.contradictions[0]!.seq.startsWith('0-')).toBe(true);
+  });
+
+  it("prefers the process's own list, which holds cards not yet stored", async () => {
+    await storeConflict();
+    const live: ContradictionEvent = {
+      type: 'memory:contradiction',
+      meetingId,
+      seq: '1763000000000-0',
+      decision: 'Ship on Friday',
+      segmentIds: ['s9'],
+      relation: 'updates',
+      reason: 'Moved from Monday.',
+      previous: { docId: 'd1', title: 'Ship Monday', date: '2026-11-01', meetingId: null, kind: 'decision', locator: null, excerpt: null },
+    };
+    expect((await meetingSnapshot(pool, meetingId, null, [live])).contradictions).toEqual([live]);
   });
 });

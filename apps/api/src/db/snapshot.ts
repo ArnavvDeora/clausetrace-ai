@@ -17,6 +17,7 @@ import { readNotes } from './notes.js';
 import { readAgenda, readBrief } from './briefs.js';
 import { meetingActionItems } from './actions.js';
 import { currentState } from './state.js';
+import { conflictsForMeeting } from './conflicts.js';
 
 /**
  * Replayed events need a `seq`, and entities have no stream id of their own. The
@@ -39,7 +40,7 @@ export async function meetingSnapshot(
   pool: Pool,
   meetingId: string,
   lastMatches: MatchHistoricalEvent | null,
-  /** Held by the process, like lastMatches: what a reconnecting room must not lose. */
+  /** What this process has broadcast. With none, the stored conflicts are replayed. */
   contradictions: ContradictionEvent[] = [],
 ): Promise<MeetingSnapshot> {
   const state = await currentState(pool, meetingId);
@@ -132,6 +133,17 @@ export async function meetingSnapshot(
       reason: null,
     }));
 
+  // The process's own list is the fresher one: a card is shown before it is stored.
+  // Empty means this process has not seen the meeting raise any (after a restart, say),
+  // so the stored ones are replayed, numbered below every live id like the rest.
+  const replayed: ContradictionEvent[] =
+    contradictions.length > 0
+      ? contradictions
+      : (await conflictsForMeeting(pool, meetingId)).map((c, i) => ({
+          ...c,
+          seq: SNAPSHOT_SEQ(entities.length + 5 + tickets.length + i),
+        }));
+
   return {
     tickets,
     state: stateEvent,
@@ -139,7 +151,7 @@ export async function meetingSnapshot(
     matches: lastMatches,
     notes,
     meetingType,
-    contradictions,
+    contradictions: replayed,
     agenda,
     brief,
   };

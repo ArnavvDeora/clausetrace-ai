@@ -80,7 +80,14 @@ Passages join team memory. When the team asks a question, an answer that draws o
 cites it as `file · locator`, for example `data-policy.md · Retention` or `Policy.pdf · p. 4`.
 During a live meeting, a decision that contradicts a document passage raises the same conflict
 warning as a contradicted earlier decision, naming the file and quoting the passage. The
-meeting brief is unchanged: it reads decisions only.
+meeting brief is unchanged: it reads decisions only. Conflicts are stored, so the warnings
+are still on screen for anyone who rejoins a meeting after the api restarts. Removing a
+document also removes the warnings raised against it.
+
+Anyone holding a team's dashboard link can upload and remove its documents. That is
+deliberate: the link is how someone joins the team, and the person uploading is a link holder
+too. To take back access, rotate `AUTH_JWT_SECRET` in `deploy/.env`. That invalidates every
+link, and the worker's service token as well, so mint a new one with `scripts/mint-token.mjs`.
 
 The knowledge graph (decisions, documents, people, conflicts, each edge with its evidence) is at
 `/?graph=1`, linked from the front page. A document node links back to the Documents list.
