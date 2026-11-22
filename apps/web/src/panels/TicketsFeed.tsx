@@ -10,8 +10,8 @@ export function TicketsFeed(): JSX.Element | null {
   if (tickets.length === 0) return null;
 
   return (
-    <section aria-label="Filed in GitHub" className="rounded border border-signal-ok/40 bg-ink-panel px-4 py-3">
-      <h2 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-badge text-fg-faint">
+    <section aria-label="Filed in GitHub" className="rounded-2xl border border-signal-ok/40 bg-ink-panel px-4 py-3">
+      <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-label text-fg-faint">
         Filed in GitHub · {tickets.length}
       </h2>
       <ul className="flex flex-col gap-1.5">

@@ -71,21 +71,13 @@ export function StatusPill({
       // Losing the connection is worth hearing without having to go looking for it.
       role="status"
       title={title}
-      className={`flex max-w-[16rem] flex-col gap-1 rounded border px-3 py-2 ${STYLES[label]}`}
+      className={`inline-flex max-w-[22rem] items-center gap-1.5 rounded-full border px-2.5 py-1 ${STYLES[label]}`}
     >
-      <span className="flex items-center gap-2">
-        <span aria-hidden="true" className={`size-2 flex-none rounded-full ${DOTS[label]}`} />
-        <span className="font-mono text-[11px] font-semibold uppercase tracking-label">
-          {label}
-        </span>
-      </span>
-
+      <span aria-hidden="true" className={`size-2 flex-none rounded-full ${DOTS[label]}`} />
+      <span className="text-xs font-medium">{label}</span>
       {detail !== null && (
-        <span className="hidden flex-col gap-0.5 xl:flex">
-          <span className="font-mono text-[9px] font-semibold uppercase tracking-label">
-            {detail.stage}
-          </span>
-          <span className="text-[10.5px] font-normal leading-snug text-fg-mid">{detail.text}</span>
+        <span className="hidden min-w-0 truncate text-[11px] font-normal text-fg-mid xl:inline">
+          · {detail.stage}: {detail.text}
         </span>
       )}
     </span>

@@ -9,14 +9,14 @@
  *
  * Served at /mockup.html by the dev server. Shot by scripts/shoot-ui.mjs.
  */
-import { StrictMode, type JSX } from 'react';
+import { StrictMode, useEffect, useState, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { EntityType, ServerEvent } from '@clausetrace/shared';
-import { MeetingHeader } from './components/MeetingHeader.js';
-import { TranscriptPanel } from './panels/TranscriptPanel.js';
-import { MatchesPanel } from './panels/MatchesPanel.js';
-import { EntitiesPanel } from './panels/EntitiesPanel.js';
 import { useMeetingStore } from './store/meetingStore.js';
+import { MeetingView } from './views/MeetingView.js';
+import { Sidebar } from './shell/Sidebar.js';
+import { fetchMeetings, type MeetingListItem } from './api.js';
+import { useTheme } from './theme.js';
 import './index.css';
 
 const MEETING_ID = '7f3a91c4-2d18-4b6e-9c05-1ea7d8b30f42';
@@ -26,55 +26,55 @@ const OPENED_AT = new Date(Date.now() - 22 * 60_000 - 41_000).toISOString();
 
 const SCRIPT: Array<{ speaker: string; text: string; interim?: boolean }> = [
   {
-    speaker: 'PRIYA',
+    speaker: 'Priya',
     text: 'Okay, we are live. Checkout is throwing on about a third of attempts since 14:02.',
   },
   {
-    speaker: 'MARCUS',
+    speaker: 'Marcus',
     text: 'Confirmed on my side — payment-svc is returning ERR_5011 on POST /api/v2/checkout/confirm.',
   },
   {
-    speaker: 'PRIYA',
+    speaker: 'Priya',
     text: 'How many of those are we seeing per minute?',
   },
   {
-    speaker: 'DEVIKA',
+    speaker: 'Devika',
     text: 'Roughly nine hundred a minute. The error rate on checkout-api climbed with it.',
   },
   {
-    speaker: 'MARCUS',
+    speaker: 'Marcus',
     text: 'The trace bottoms out in src/payments/gateway.ts, line 214 — a timeout waiting on the acquirer.',
   },
   {
-    speaker: 'DEVIKA',
+    speaker: 'Devika',
     text: 'That is at PaymentGateway.confirm (gateway.ts:214), same frame every time.',
   },
   {
-    speaker: 'PRIYA',
+    speaker: 'Priya',
     text: 'Did anything ship into payment-svc this afternoon?',
   },
   {
-    speaker: 'MARCUS',
+    speaker: 'Marcus',
     text: 'Release 4.8.1 went out at 13:54. Connection pool size changed in that one.',
   },
   {
-    speaker: 'DEVIKA',
+    speaker: 'Devika',
     text: 'Then the pool is starved and every ERR_5011 is a queued request giving up.',
   },
   {
-    speaker: 'PRIYA',
+    speaker: 'Priya',
     text: 'Any errors on the read path, or is this only /api/v2/checkout/confirm?',
   },
   {
-    speaker: 'MARCUS',
+    speaker: 'Marcus',
     text: 'Only the confirm call. Cart and catalogue are clean, checkout-api itself is healthy.',
   },
   {
-    speaker: 'DEVIKA',
+    speaker: 'Devika',
     text: 'I can raise the pool back by hand, but a config push takes eleven minutes to roll.',
   },
   {
-    speaker: 'PRIYA',
+    speaker: 'Priya',
     text: 'Let us roll payment-svc back to 4.8.0 and watch the error rate for five minutes.',
     interim: true,
   },
@@ -248,6 +248,67 @@ function buildEvents(): ServerEvent[] {
       status: 'OK',
       degradeLevel: 0,
     },
+    {
+      type: 'notes:update',
+      meetingId: MEETING_ID,
+      seq: nextSeq(),
+      version: 3,
+      notes: {
+        impact: [
+          { text: 'About one in three checkout confirmations fail with ERR_5011 since 14:02.', segmentIds: ['seg-000', 'seg-001'] },
+          { text: 'Read path (cart, catalogue) is unaffected.', segmentIds: ['seg-010'] },
+        ],
+        hypotheses: [
+          { text: 'Release 4.8.1 shrank the acquirer connection pool, starving confirm calls.', segmentIds: ['seg-004', 'seg-008'] },
+        ],
+        decisions: [
+          { text: 'Roll payment-svc back to 4.8.0 and watch the error rate for five minutes.', segmentIds: ['seg-012'] },
+          { text: 'Skip the config push and raise the pool by hand.', segmentIds: ['seg-011'] },
+        ],
+        action_items: [
+          { text: 'Roll back payment-svc to 4.8.0', owner: 'Devika', segmentIds: ['seg-012'] },
+          { text: 'Add a pool-saturation alert to payment-svc', owner: 'Marcus', segmentIds: ['seg-008'] },
+        ],
+      },
+    },
+    {
+      type: 'agenda:update',
+      meetingId: MEETING_ID,
+      seq: nextSeq(),
+      items: [
+        { text: 'Find the root cause of the checkout failures', status: 'decided', segmentIds: ['seg-004'] },
+        { text: 'Agree the mitigation', status: 'discussed', segmentIds: ['seg-012'] },
+        { text: 'Check the SLA impact', status: 'pending', segmentIds: [] },
+      ],
+    },
+    {
+      type: 'memory:contradiction',
+      meetingId: MEETING_ID,
+      seq: nextSeq(),
+      decision: 'Skip the config push and raise the pool by hand.',
+      segmentIds: ['seg-011'],
+      relation: 'contradicts',
+      reason: 'The runbook forbids hand edits to production pool sizes during an incident.',
+      previous: {
+        docId: 'doc-runbook-3',
+        title: 'payments-runbook.md · Change control',
+        date: '2026-11-02',
+        meetingId: null,
+        kind: 'document',
+        locator: 'Change control',
+        excerpt: 'Production pool sizes are changed only through a reviewed config push, never by hand, including during incidents.',
+      },
+    },
+    {
+      type: 'ticket:filed',
+      meetingId: MEETING_ID,
+      seq: nextSeq(),
+      text: 'Roll back payment-svc to 4.8.0',
+      action: 'created',
+      number: 412,
+      url: 'https://github.com/example/payments/issues/412',
+      reason: null,
+    },
     // Advice belongs to a live meeting; a closed one has nowhere left to be advised to.
     ...(CLOSED
       ? ([
@@ -270,27 +331,49 @@ function buildEvents(): ServerEvent[] {
   ];
 }
 
-/** The header's only network call, answered locally so the figure needs no api. */
+const ORG_ID = '11111111-2222-4333-8444-555555555555';
+const json = (body: unknown, status = 200): Response =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+/** Every call the shell makes, answered locally so the figure needs no api. */
 window.fetch = (async (input: RequestInfo | URL) => {
   const url = String(typeof input === 'string' || input instanceof URL ? input : input.url);
-  if (url.endsWith('/postmortem')) {
-    return CLOSED
-      ? new Response(JSON.stringify(POSTMORTEM), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        })
-      : new Response(null, { status: 404 });
+  if (url.endsWith('/postmortem')) return CLOSED ? json(POSTMORTEM) : new Response(null, { status: 404 });
+  if (url.includes('/api/integrations')) return json({ github: true });
+  if (url.includes('/api/action-items')) {
+    return json([
+      {
+        id: 'a-9',
+        text: 'Raise the Redis pool ceiling on auth-gateway',
+        owner: 'Marcus',
+        meetingId: 'm-2',
+        meetingTitle: 'Oct 14 checkout pool exhaustion',
+        createdAt: '2026-10-14T10:00:00.000Z',
+      },
+    ]);
   }
-  return new Response(
-    JSON.stringify({
-      id: MEETING_ID,
-      title: 'Checkout failures — payment-svc',
-      severity: 'SEV-1',
-      state: CLOSED ? 'RESOLVED' : 'INVESTIGATING',
-      createdAt: OPENED_AT,
-    }),
-    { status: 200, headers: { 'content-type': 'application/json' } },
-  );
+  if (url.includes('/api/documents')) {
+    return json([
+      { id: 'd1', filename: 'payments-runbook.md', mime: 'text/markdown', bytes: 31000, pages: null, passages: 19, uploadedAt: '2026-11-19T10:00:00.000Z' },
+      { id: 'd2', filename: 'SLA-guide.pdf', mime: 'application/pdf', bytes: 412000, pages: 6, passages: 24, uploadedAt: '2026-11-21T10:00:00.000Z' },
+    ]);
+  }
+  if (url.includes('/api/meetings?')) {
+    const day = 86_400_000;
+    return json([
+      { id: MEETING_ID, title: 'Checkout failures — payment-svc', type: 'incident', createdAt: OPENED_AT, closedAt: CLOSED ? OPENED_AT : null, summary: null },
+      { id: 'm-2', title: 'Q4 sprint planning', type: 'planning', createdAt: new Date(Date.now() - day).toISOString(), closedAt: new Date().toISOString(), summary: null },
+      { id: 'm-3', title: 'Backend daily standup', type: 'standup', createdAt: new Date(Date.now() - 3 * day).toISOString(), closedAt: new Date().toISOString(), summary: null },
+    ]);
+  }
+  return json({
+    id: MEETING_ID,
+    orgId: ORG_ID,
+    title: 'Checkout failures — payment-svc',
+    severity: 'SEV-1',
+    state: CLOSED ? 'RESOLVED' : 'INVESTIGATING',
+    createdAt: OPENED_AT,
+  });
 }) as typeof window.fetch;
 
 const store = useMeetingStore.getState();
@@ -302,21 +385,27 @@ store.setConnection('live');
 // the figures are meant to show. Off by default; ?focus=on for that figure.
 if (params.get('focus') === 'on') store.focusEntity('e-err-5011');
 
+/** The real shell around the real meeting view, as a team member would see it. */
 function Mockup(): JSX.Element {
+  const { theme, toggle } = useTheme();
+  const [meetings, setMeetings] = useState<MeetingListItem[] | null>(null);
+  useEffect(() => {
+    void fetchMeetings('http://localhost:8080', ORG_ID).then(setMeetings);
+  }, []);
   return (
-    <div className="flex h-screen flex-col bg-ink text-fg">
-      <MeetingHeader apiUrl="http://localhost:8080" meetingId={MEETING_ID} />
-      <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto px-5 pb-4 pt-3 xl:grid-cols-[1.45fr_1fr_18rem] xl:overflow-hidden">
-        <div className="min-h-[24rem] xl:min-h-0">
-          <MatchesPanel />
-        </div>
-        <div className="min-h-[24rem] xl:min-h-0">
-          <TranscriptPanel />
-        </div>
-        <div className="min-h-[20rem] xl:min-h-0">
-          <EntitiesPanel />
-        </div>
-      </main>
+    <div className="flex h-screen bg-ink text-fg">
+      <Sidebar
+        route={{ view: 'meeting', meetingId: MEETING_ID }}
+        open
+        onToggleOpen={() => undefined}
+        meetings={meetings}
+        documentCount={2}
+        theme={theme}
+        onToggleTheme={toggle}
+      />
+      <div className="min-w-0 flex-1">
+        <MeetingView apiUrl="http://localhost:8080" meetingId={MEETING_ID} theme={theme} onToggleTheme={toggle} />
+      </div>
     </div>
   );
 }

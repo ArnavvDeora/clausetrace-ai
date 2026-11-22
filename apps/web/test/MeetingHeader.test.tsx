@@ -63,20 +63,12 @@ describe('MeetingHeader', () => {
     expect(await screen.findByTestId('elapsed')).toHaveTextContent(/^0[01]:\d\d$/);
   });
 
-  it('shows the current state in the stepper', async () => {
-    stubFetch();
-    render(<MeetingHeader apiUrl="http://api.test" meetingId="i-1" />);
-    expect(await screen.findByRole('listitem', { current: 'step' })).toHaveTextContent(
-      'INVESTIGATING',
-    );
-  });
-
-  it('closes the meeting when Close is pressed', async () => {
+  it('ends the meeting when End is pressed', async () => {
     const spy = stubFetch();
     render(<MeetingHeader apiUrl="http://api.test" meetingId="i-1" />);
     await screen.findByText('SEV-1');
 
-    await userEvent.click(screen.getByRole('button', { name: /close meeting/i }));
+    await userEvent.click(screen.getByRole('button', { name: /end meeting/i }));
 
     await waitFor(() =>
       expect(spy).toHaveBeenCalledWith('http://api.test/api/meetings/i-1/close', {

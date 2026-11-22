@@ -42,7 +42,7 @@ describe('GraphView', () => {
   it('links a document node to the documents list', async () => {
     render(<GraphView apiUrl="http://api" orgId={ORG} />);
     await userEvent.click(await screen.findByRole('button', { name: /document: data-policy.md/i }));
-    expect(screen.getByRole('link', { name: /show in your documents/i })).toHaveAttribute('href', '/#document-doc1');
+    expect(screen.getByRole('link', { name: /show in your documents/i })).toHaveAttribute('href', '/?view=documents#document-doc1');
   });
 
   it('hides a type when its toggle is turned off', async () => {

@@ -73,6 +73,21 @@ describe('App columns', () => {
   });
 });
 
+describe('App tabs', () => {
+  it('keeps the incident lifecycle with the agenda', async () => {
+    const userEvent = (await import('@testing-library/user-event')).default;
+    render(<App />);
+    await screen.findByText('Checkout failures');
+    await userEvent.click(screen.getByRole('tab', { name: /agenda & state/i }));
+    expect(await screen.findByRole('listitem', { current: 'step' })).toHaveTextContent('DETECTED');
+  });
+
+  it('opens the copilot on memory, which is the product', () => {
+    render(<App />);
+    expect(screen.getByRole('tab', { name: /memory/i })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
 describe('an expired link', () => {
   it('says how to get a new one instead of showing an empty room', async () => {
     const { UNAUTHORISED } = await import('../src/auth.js');
@@ -115,7 +130,11 @@ describe('brief and agenda in the room', () => {
       });
       store.flush();
     });
+    // Each lives behind its tab: the brief with the live AI, the agenda with the notes.
+    const userEvent = (await import('@testing-library/user-event')).default;
+    await userEvent.click(screen.getByRole('tab', { name: /live ai/i }));
     expect(screen.getByText('Sessions are in Redis.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: /agenda/i }));
     expect(screen.getByRole('button', { name: 'Session store' })).toBeInTheDocument();
   });
 });

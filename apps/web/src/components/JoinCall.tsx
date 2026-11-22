@@ -1,4 +1,5 @@
 import { useState, type JSX } from 'react';
+import { Radio, Sparkles } from 'lucide-react';
 
 const PLATFORMS: Array<{ test: (host: string) => boolean; name: string }> = [
   { test: (h) => h === 'meet.google.com', name: 'Google Meet' },
@@ -23,36 +24,58 @@ const REASONS: Record<string, string> = {
   forbidden: 'Your link to this dashboard cannot start meetings.',
 };
 
+/** "a; b ; c" → ["a","b","c"], at most the twelve items the api accepts. */
+export function parseAgenda(text: string): string[] {
+  return text
+    .split(';')
+    .map((t) => t.trim())
+    .filter((t) => t !== '')
+    .slice(0, 12);
+}
+
 /**
  * Sends ClauseTrace into a call the team is already holding. The bot joins as
- * "ClauseTrace" and, like any guest, waits to be let in.
+ * "ClauseTrace" and, like any guest, waits to be let in. An agenda given here is
+ * tracked from the first line said.
  */
 export function JoinCall({
   start,
   onStarted,
 }: {
-  start: (input: { title: string; meetingUrl: string }) => Promise<string>;
+  start: (input: { title: string; meetingUrl: string; agenda?: string[] }) => Promise<string>;
   onStarted: (meetingId: string) => void;
 }): JSX.Element {
   const [link, setLink] = useState('');
   const [title, setTitle] = useState('');
+  const [agenda, setAgenda] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const platform = platformName(link.trim());
+  const field =
+    'w-full rounded-xl border border-edge bg-ink-sunken px-3 py-2 text-xs text-fg placeholder:text-fg-faint focus:border-signal-info focus:outline-none';
 
   return (
-    <section aria-label="Add ClauseTrace to a meeting" className="flex flex-col gap-3 rounded border border-signal-info/40 bg-ink-panel px-5 py-4">
-      <h2 className="font-mono text-[11px] font-semibold uppercase tracking-badge text-fg-faint">
+    <section
+      aria-label="Add ClauseTrace to a meeting"
+      className="flex flex-col gap-3 rounded-2xl border border-edge bg-ink-panel p-5 shadow-sm"
+    >
+      <h2 className="flex items-center gap-2 text-base font-semibold text-fg-bright">
+        <Sparkles className="size-4 text-signal-info" aria-hidden="true" />
         Add ClauseTrace to a meeting
       </h2>
       <form
-        className="flex flex-col gap-3"
+        className="flex flex-col gap-2.5"
         onSubmit={(e) => {
           e.preventDefault();
           if (platform === null || busy) return;
           setBusy(true);
           setError(null);
-          void start({ title: title.trim() || `${platform} meeting`, meetingUrl: link.trim() })
+          const items = parseAgenda(agenda);
+          void start({
+            title: title.trim() || `${platform} meeting`,
+            meetingUrl: link.trim(),
+            ...(items.length > 0 ? { agenda: items } : {}),
+          })
             .then(onStarted)
             .catch((err: unknown) => {
               const code = err instanceof Error ? err.message : String(err);
@@ -61,43 +84,59 @@ export function JoinCall({
             .finally(() => setBusy(false));
         }}
       >
-        <label className="flex flex-col gap-1 text-[12px] text-fg-label">
-          Meeting link
-          <input
-            value={link}
-            onChange={(e) => setLink(e.target.value)}
-            placeholder="https://meet.google.com/abc-defg-hij"
-            className="rounded border border-edge-soft bg-ink-sunken px-3 py-2 text-[14px] text-fg placeholder:text-fg-ghost focus:border-edge-strong focus:outline-none"
-          />
-        </label>
+        <div className="flex flex-col gap-2.5 sm:flex-row">
+          <label className="flex-1">
+            <span className="sr-only">Meeting link</span>
+            <input
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+              placeholder="Paste a Google Meet, Zoom or Microsoft Teams link…"
+              className="w-full rounded-xl border border-edge-strong bg-ink-sunken px-3.5 py-2.5 text-sm text-fg placeholder:text-fg-faint focus:outline-none focus:ring-2 focus:ring-signal-info/40"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={platform === null || busy}
+            className="flex items-center justify-center gap-2 rounded-xl bg-signal-info px-5 py-2.5 text-sm font-medium text-ink hover:bg-signal-info/90 disabled:opacity-40"
+          >
+            <Radio className="size-4" aria-hidden="true" />
+            {busy ? 'Sending…' : 'Send ClauseTrace'}
+          </button>
+        </div>
         {link.trim() !== '' && (
           <p className={`text-[12px] ${platform ? 'text-signal-ok' : 'text-signal-warn'}`}>
             {platform ? `${platform} meeting` : 'Paste a Zoom, Google Meet or Teams link.'}
           </p>
         )}
-        <label className="flex flex-col gap-1 text-[12px] text-fg-label">
-          What is it about?
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Login rework"
-            maxLength={200}
-            className="rounded border border-edge-soft bg-ink-sunken px-3 py-2 text-[14px] text-fg placeholder:text-fg-ghost focus:border-edge-strong focus:outline-none"
-          />
-        </label>
-        <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="submit"
-            disabled={platform === null || busy}
-            className="rounded bg-signal-info px-4 py-2 text-[13px] font-semibold text-ink disabled:opacity-40"
-          >
-            {busy ? 'Sending…' : 'Send ClauseTrace'}
-          </button>
-          <span className="text-[12px] text-fg-dim">
-            Then admit &ldquo;ClauseTrace&rdquo; from the lobby when it asks to join.
-          </span>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <label>
+            <span className="sr-only">What is it about?</span>
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="What is it about? (e.g. Checkout latency triage)"
+              maxLength={200}
+              className={field}
+            />
+          </label>
+          <label>
+            <span className="sr-only">Agenda (optional)</span>
+            <input
+              value={agenda}
+              onChange={(e) => setAgenda(e.target.value)}
+              placeholder="Optional agenda — separate items with ;"
+              className={field}
+            />
+          </label>
         </div>
-        {error !== null && <p className="text-[13px] text-signal-badText">{error}</p>}
+        <p className="text-[12px] text-fg-faint">
+          Then admit &ldquo;ClauseTrace&rdquo; from the lobby when it asks to join.
+        </p>
+        {error !== null && (
+          <p role="alert" className="text-[13px] text-signal-badText">
+            {error}
+          </p>
+        )}
       </form>
     </section>
   );

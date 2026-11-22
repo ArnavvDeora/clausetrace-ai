@@ -27,8 +27,8 @@ export function AgendaPanel({
   const texts = items.map((i) => i.text);
 
   return (
-    <section aria-label="Agenda" className="rounded border border-edge bg-ink-panel px-4 py-3">
-      <h2 className="mb-2 font-mono text-[10px] font-semibold uppercase tracking-badge text-fg-faint">
+    <section aria-label="Agenda">
+      <h2 className="mb-2.5 text-[11px] font-semibold uppercase tracking-label text-fg-faint">
         {items.length === 0 ? 'Agenda' : `Agenda · ${decided} of ${items.length} decided`}
       </h2>
       {items.length === 0 ? (
@@ -36,11 +36,11 @@ export function AgendaPanel({
           No agenda yet. Add items here, or use the brief&apos;s suggestion.
         </p>
       ) : (
-        <ul className="mb-2 flex flex-col gap-1">
+        <ul className="mb-2.5 flex flex-col gap-1.5">
           {items.map((item) => {
             const s = STATUS[item.status];
             return (
-              <li key={item.text} className="group flex items-center gap-2">
+              <li key={item.text} className="group flex items-center gap-2 rounded-xl bg-ink-chip px-3 py-2.5">
                 <span aria-hidden className={`w-3 flex-none text-center ${s.tone}`}>
                   {s.mark}
                 </span>
@@ -52,7 +52,7 @@ export function AgendaPanel({
                 >
                   {item.text}
                 </button>
-                <span className={`flex-none font-mono text-[10px] uppercase ${s.tone}`}>{s.label}</span>
+                <span className={`flex-none rounded-full bg-ink-panel px-2 py-0.5 text-[10px] font-semibold uppercase ${s.tone}`}>{s.label}</span>
                 <button
                   type="button"
                   aria-label={`Remove ${item.text}`}
@@ -80,7 +80,7 @@ export function AgendaPanel({
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Add an item…"
           maxLength={200}
-          className="w-full rounded border border-edge-soft bg-ink-sunken px-2 py-1 text-[12px] text-fg placeholder:text-fg-ghost focus:border-edge-strong focus:outline-none"
+          className="w-full rounded-xl border border-edge bg-ink-sunken px-3 py-2 text-[12px] text-fg placeholder:text-fg-ghost focus:border-signal-info focus:outline-none"
         />
       </form>
     </section>

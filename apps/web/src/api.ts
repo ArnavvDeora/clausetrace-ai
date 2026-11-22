@@ -126,7 +126,7 @@ export async function setAgenda(apiUrl: string, meetingId: string, items: string
  */
 export async function startMeeting(
   apiUrl: string,
-  input: { orgId: string; title: string; meetingUrl: string },
+  input: { orgId: string; title: string; meetingUrl: string; agenda?: string[] },
 ): Promise<string> {
   const res = await apiFetch(`${apiUrl}/api/meetings`, {
     method: 'POST',
@@ -177,6 +177,10 @@ export interface MeetingListItem {
   createdAt: string;
   closedAt: string | null;
   summary: string | null;
+  /** Absent from an api older than the counts. */
+  decisions?: number;
+  actionItems?: number;
+  conflicts?: number;
 }
 
 export async function fetchMeetings(apiUrl: string, orgId: string): Promise<MeetingListItem[]> {
@@ -219,6 +223,8 @@ export interface DocumentItem {
   pages: number | null;
   passages: number;
   uploadedAt: string;
+  /** The opening of the first passage. Present in the list, absent right after an upload. */
+  excerpt?: string | null;
 }
 
 export async function fetchDocuments(apiUrl: string, orgId: string): Promise<DocumentItem[]> {

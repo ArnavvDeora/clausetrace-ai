@@ -1,4 +1,5 @@
 import { useEffect, useState, type ChangeEvent, type JSX } from 'react';
+import { FileText, Trash2, Upload } from 'lucide-react';
 import { deleteDocument, fetchDocuments, uploadDocument, type DocumentItem } from '../api.js';
 
 /** The api's limit; a bigger file is refused here, before it is sent. */
@@ -11,8 +12,21 @@ const size = (bytes: number): string =>
  * What the team has written down, beside what it has said. Every passage becomes
  * memory: questions, suggestions and conflict warnings can cite it.
  */
-export function DocumentsPanel({ apiUrl, orgId }: { apiUrl: string; orgId: string }): JSX.Element {
+export function DocumentsPanel({
+  apiUrl,
+  orgId,
+  onCountChange,
+}: {
+  apiUrl: string;
+  orgId: string;
+  /** Told whenever the list changes, so the sidebar's count keeps up. */
+  onCountChange?: (count: number) => void;
+}): JSX.Element {
   const [docs, setDocs] = useState<DocumentItem[] | null>(null);
+  const count = docs?.length ?? null;
+  useEffect(() => {
+    if (count !== null) onCountChange?.(count);
+  }, [count, onCountChange]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -71,44 +85,85 @@ export function DocumentsPanel({ apiUrl, orgId }: { apiUrl: string; orgId: strin
   }
 
   return (
-    <section id="documents" aria-label="Documents" className="flex flex-col gap-3">
-      <h2 className="font-mono text-[11px] font-semibold uppercase tracking-badge text-fg-faint">
-        Documents{docs !== null ? ` · ${docs.length}` : ''}
-      </h2>
-      <label className="flex cursor-pointer flex-col gap-1 rounded border border-dashed border-edge-strong bg-ink-panel px-4 py-4 text-[14px] text-fg-body hover:border-signal-info">
-        <span>{busy ? 'Reading…' : 'Upload a document: PDF, Word, Markdown or text, up to 10 MB'}</span>
-        <span className="text-[12px] text-fg-faint">ClauseTrace will cite it in answers and warn when a meeting contradicts it.</span>
-        <input
-          type="file"
-          aria-label="Upload a document"
-          accept=".pdf,.docx,.md,.markdown,.txt"
-          className="sr-only"
-          disabled={busy}
-          onChange={(e) => void onChoose(e)}
-        />
-      </label>
+    <section id="documents" aria-label="Documents" className="flex flex-col gap-5">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-fg-bright">
+            Team documents{docs !== null ? ` · ${docs.length}` : ''}
+          </h1>
+          <p className="mt-0.5 max-w-xl text-xs text-fg-mid">
+            Split into passages and embedded on this server — no AI model reads them at upload. Questions cite them,
+            and live meetings are warned when a decision contradicts one.
+          </p>
+        </div>
+        <label
+          className={`inline-flex cursor-pointer items-center gap-2 rounded-full bg-signal-info px-4 py-2 text-xs font-medium text-ink hover:bg-signal-info/90 ${
+            busy ? 'pointer-events-none opacity-60' : ''
+          }`}
+        >
+          <Upload className="size-3.5" aria-hidden="true" />
+          {busy ? 'Reading…' : 'Upload document (.pdf / .docx / .md / .txt)'}
+          <input
+            type="file"
+            aria-label="Upload a document"
+            accept=".pdf,.docx,.md,.markdown,.txt"
+            className="sr-only"
+            disabled={busy}
+            onChange={(e) => void onChoose(e)}
+          />
+        </label>
+      </header>
       {error !== null && (
-        <p role="alert" className="text-[13px] text-signal-bad">
+        <p role="alert" className="rounded-xl border border-signal-bad/40 bg-signal-bad/10 px-3 py-2 text-[13px] text-signal-badText">
           {error}
         </p>
       )}
-      {docs?.map((d) => (
-        <div key={d.id} id={`document-${d.id}`} className="flex items-center gap-3 rounded border border-edge bg-ink-panel px-4 py-2.5">
-          <span className="text-[15px] text-fg-bright">{d.filename}</span>
-          <span className="font-mono text-[11px] text-fg-faint">
-            {d.passages} passages · {d.pages !== null ? `${d.pages} pages · ` : ''}
-            {size(d.bytes)}
-          </span>
-          <button
-            type="button"
-            aria-label={`Remove ${d.filename}`}
-            className="ml-auto text-[12px] text-fg-mid hover:text-signal-bad"
-            onClick={() => void onRemove(d.id)}
+      {docs !== null && docs.length === 0 && (
+        <p className="rounded-2xl border border-dashed border-edge-strong p-8 text-center text-sm text-fg-faint">
+          No documents yet. Upload a policy, runbook or spec, up to 10 MB, and ClauseTrace will hold meetings to it.
+        </p>
+      )}
+      <div className="flex flex-col gap-3">
+        {docs?.map((d) => (
+          <div
+            key={d.id}
+            id={`document-${d.id}`}
+            className="flex items-start justify-between gap-4 rounded-2xl border border-edge bg-ink-panel p-4 shadow-sm"
           >
-            Remove
-          </button>
-        </div>
-      ))}
+            <span className="flex min-w-0 flex-col gap-1.5">
+              <span className="flex flex-wrap items-center gap-2">
+                <FileText className="size-4 flex-none text-signal-info" aria-hidden="true" />
+                <span className="text-sm font-semibold text-fg-bright">{d.filename}</span>
+                <span className="rounded-full bg-ink-chip px-2 py-0.5 text-[11px] text-fg-mid">
+                  {kindOf(d)} · {size(d.bytes)} · {d.passages} passages
+                  {d.pages !== null ? ` · ${d.pages} pages` : ''}
+                </span>
+              </span>
+              {d.excerpt ? (
+                <span className="text-xs leading-relaxed text-fg-mid">{d.excerpt}</span>
+              ) : null}
+            </span>
+            <button
+              type="button"
+              aria-label={`Remove ${d.filename}`}
+              title="Remove the document and everything it taught ClauseTrace"
+              className="flex-none rounded-xl p-2 text-fg-mid hover:bg-ink-chip hover:text-signal-bad"
+              onClick={() => void onRemove(d.id)}
+            >
+              <Trash2 className="size-4" />
+            </button>
+          </div>
+        ))}
+      </div>
     </section>
   );
+}
+
+/** "PDF", "Word", "Markdown" or "Text": what a person calls the file, not its mime type. */
+export function kindOf(d: Pick<DocumentItem, 'mime' | 'filename'>): string {
+  const name = d.filename.toLowerCase();
+  if (d.mime === 'application/pdf' || name.endsWith('.pdf')) return 'PDF';
+  if (name.endsWith('.docx') || d.mime.includes('wordprocessingml')) return 'Word';
+  if (name.endsWith('.md') || name.endsWith('.markdown') || d.mime === 'text/markdown') return 'Markdown';
+  return 'Text';
 }

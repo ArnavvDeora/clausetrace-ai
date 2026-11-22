@@ -10,6 +10,11 @@ export interface PanelShellProps {
   subtitle?: string;
   /** Raises the panel's border and header above its neighbours (§8.1). */
   prominent?: boolean;
+  /**
+   * Drawn inside a card that already frames it (a tab): no border and no header,
+   * but the same loading, empty and error states. The flags move into the body.
+   */
+  bare?: boolean;
   emptyMessage: string;
   errorMessage?: string;
   /** Replaces the plain degraded banner when a panel knows what actually degraded. */
@@ -23,7 +28,7 @@ function Flag({ testId, children }: { testId: string; children: string }): JSX.E
   return (
     <span
       data-testid={testId}
-      className="rounded-sm border border-signal-warn/40 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-label text-signal-warn"
+      className="rounded-full border border-signal-warn/40 bg-signal-warn/10 px-2 py-0.5 text-[10.5px] font-medium text-signal-warn"
     >
       {children}
     </span>
@@ -41,6 +46,7 @@ export function PanelShell({
   count,
   subtitle,
   prominent = false,
+  bare = false,
   emptyMessage,
   errorMessage,
   degradedMessage,
@@ -49,31 +55,33 @@ export function PanelShell({
   return (
     <section
       aria-label={title}
-      className={`flex h-full min-h-0 flex-col overflow-hidden rounded-md bg-ink-panel ${
-        prominent ? 'border border-edge-strong' : 'border border-edge'
+      className={`flex h-full min-h-0 flex-col overflow-hidden ${
+        bare
+          ? ''
+          : `rounded-2xl bg-ink-panel shadow-sm ${prominent ? 'border border-edge-strong' : 'border border-edge'}`
       }`}
     >
-      <header
-        className={`flex flex-none items-baseline gap-2.5 border-b border-edge px-4 py-2.5 ${
-          prominent ? 'bg-ink-head' : ''
-        }`}
-      >
-        <h2
-          className={`font-mono font-semibold uppercase tracking-label ${
-            prominent ? 'text-[11px] text-fg-mid' : 'text-[10px] text-fg-label'
-          }`}
-        >
-          {count === undefined ? title : `${title} · ${count}`}
-        </h2>
-        {subtitle !== undefined && (
-          <span className="hidden text-[11px] text-fg-faint lg:inline">{subtitle}</span>
-        )}
+      {bare && (status === 'stale' || status === 'degraded') && (
+        <div className="flex flex-none justify-end px-4 pt-2">
+          {status === 'stale' && <Flag testId="panel-stale">Stale · may be out of date</Flag>}
+          {status === 'degraded' && <Flag testId="panel-degraded">{degradedMessage ?? 'Reduced quality'}</Flag>}
+        </div>
+      )}
+      {!bare && (
+        <header className="flex flex-none items-center gap-2.5 border-b border-edge px-4 py-2.5">
+          <h2 className="text-xs font-semibold text-fg-bright">
+            {count === undefined ? title : `${title} · ${count}`}
+          </h2>
+          {subtitle !== undefined && (
+            <span className="hidden text-[11px] text-fg-faint lg:inline">{subtitle}</span>
+          )}
 
-        <span className="flex-1" />
+          <span className="flex-1" />
 
-        {status === 'stale' && <Flag testId="panel-stale">Stale · may be out of date</Flag>}
-        {status === 'degraded' && <Flag testId="panel-degraded">{degradedMessage ?? 'Reduced quality'}</Flag>}
-      </header>
+          {status === 'stale' && <Flag testId="panel-stale">Stale · may be out of date</Flag>}
+          {status === 'degraded' && <Flag testId="panel-degraded">{degradedMessage ?? 'Reduced quality'}</Flag>}
+        </header>
+      )}
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {status === 'loading' && (

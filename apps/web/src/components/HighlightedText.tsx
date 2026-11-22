@@ -37,10 +37,13 @@ export function HighlightedText({
   text,
   mentions,
   focusedEntityId = null,
+  onSelect,
 }: {
   text: string;
   mentions: IndexedMention[];
   focusedEntityId?: string | null;
+  /** Follows the clicked entity. A pointer shortcut: the tag bar is the keyboard path. */
+  onSelect?: (entityId: string) => void;
 }): JSX.Element {
   return (
     <>
@@ -56,11 +59,14 @@ export function HighlightedText({
             data-testid="entity-mention"
             data-entity-type={part.mention.entityType}
             data-focused={String(focused)}
-            title={style.label}
+            title={onSelect ? `${style.label} — click to follow` : style.label}
+            onClick={onSelect ? () => onSelect(part.mention!.entityId) : undefined}
             // The focused treatment is a ring and a wash rather than padding: this
             // text is streaming, and anything that changes the metrics would reflow
             // the line an engineer is mid-way through reading.
             className={`bg-transparent font-mono font-medium underline underline-offset-[3px] ${
+              onSelect ? 'cursor-pointer' : ''
+            } ${
               style.color
             } ${style.underline} ${style.decoration} ${
               focused

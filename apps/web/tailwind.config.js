@@ -1,6 +1,90 @@
+import plugin from 'tailwindcss/plugin';
+
+/**
+ * One palette, named by role rather than by hue, so a panel never has to know which
+ * grey it is supposed to be — and, because every role has a light and a dark value,
+ * no component has to know which theme it is in either. Each pair becomes a CSS
+ * variable; the theme is a single attribute on <html>.
+ *
+ * [light, dark]
+ */
+const PALETTE = {
+  ink: {
+    DEFAULT: ['#F8FAFD', '#131314'], // the page
+    sunken: ['#F1F5FA', '#18191A'], // strips and wells below the surface
+    header: ['#FFFFFF', '#1E1F20'], // the meeting header
+    panel: ['#FFFFFF', '#1E1F20'], // a card body
+    head: ['#F8FAFD', '#232426'], // a card's own header
+    chip: ['#F1F5FA', '#282A2C'], // chips and inline tokens
+    raised: ['#E8F0FE', '#2D3A4F'], // selected things
+    suggest: ['#FEF7E0', '#2A2618'], // the advisory strip
+    side: ['#F0F4F9', '#1E1F20'], // the sidebar
+  },
+  edge: {
+    DEFAULT: ['#E3E8EF', '#2E3033'],
+    strong: ['#D2DAE6', '#3C4043'],
+    soft: ['#EEF2F7', '#26282A'],
+    chip: ['#DCE3EC', '#3C4043'],
+    btn: ['#C9D3E0', '#4A4D50'],
+  },
+  fg: {
+    DEFAULT: ['#1F1F1F', '#E3E3E3'],
+    bright: ['#0B0D10', '#FFFFFF'],
+    body: ['#2B2F33', '#D7DADC'],
+    mid: ['#5F6368', '#A8ADB2'],
+    muted: ['#5F6368', '#A8ADB2'],
+    dim: ['#6B7075', '#8E9499'],
+    faint: ['#80868B', '#7E848A'],
+    ghost: ['#A0A5AA', '#5F6368'],
+    label: ['#5F6368', '#9AA0A6'],
+  },
+  signal: {
+    ok: ['#188038', '#81C995'],
+    warn: ['#B06000', '#FDD663'],
+    bad: ['#D93025', '#F28B82'],
+    badText: ['#C5221F', '#F6AEA9'],
+    info: ['#1A73E8', '#8AB4F8'], // also the accent
+  },
+  sev: {
+    DEFAULT: ['#C5221F', '#B4232A'],
+    fg: ['#FFFFFF', '#FFE3E3'],
+  },
+  // Entity types. Paired with an underline style in entityTypes.ts so the encoding
+  // survives greyscale and colour blindness.
+  ent: {
+    err: ['#C5221F', '#F28B82'],
+    stack: ['#8430CE', '#D7AEFB'],
+    file: ['#00796B', '#7FD8C8'],
+    ep: ['#9A5200', '#FCC774'],
+    svc: ['#1967D2', '#A8C7FA'],
+  },
+};
+
+const channels = (hex) => {
+  const n = parseInt(hex.slice(1), 16);
+  return `${(n >> 16) & 255} ${(n >> 8) & 255} ${n & 255}`;
+};
+const varName = (group, key) => `--c-${group}${key === 'DEFAULT' ? '' : `-${key}`}`;
+
+const colors = {};
+const light = {};
+const dark = {};
+for (const [group, shades] of Object.entries(PALETTE)) {
+  colors[group] = {};
+  for (const [key, [l, d]] of Object.entries(shades)) {
+    const name = varName(group, key);
+    colors[group][key] = `rgb(var(${name}) / <alpha-value>)`;
+    light[name] = channels(l);
+    dark[name] = channels(d);
+  }
+}
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
+  // `dark:` follows the same attribute the variables do, for the few places that
+  // pick a Tailwind hue directly (speaker colours).
+  darkMode: ['selector', '[data-theme="dark"]'],
   theme: {
     extend: {
       // New memory should be seen arriving: a card that simply appears is easy to miss
@@ -12,66 +96,23 @@ export default {
         },
       },
       animation: { arrive: 'arrive 350ms ease-out both' },
-      // One palette, named by role rather than by hue, so a panel never has to know
-      // which slate it is supposed to be.
-      colors: {
-        ink: {
-          DEFAULT: '#0A0D12', // the page
-          sunken: '#0C1118', // footers and strips below the surface
-          header: '#0D1219', // the incident header
-          panel: '#0F141C', // a panel body
-          head: '#121926', // a panel's own header
-          chip: '#141C27', // chips and inline tokens
-          raised: '#101A24', // the followed-entity footer
-          suggest: '#101724', // the advisory strip
-        },
-        edge: {
-          DEFAULT: '#1E2733',
-          strong: '#23303F', // the matches panel, which outranks its neighbours
-          soft: '#171F2B', // dividers inside a panel
-          chip: '#202B3A',
-          btn: '#26313F',
-        },
-        fg: {
-          DEFAULT: '#E6ECF4',
-          bright: '#F2F6FB', // the incident title and the post-mortem headline
-          body: '#DCE4EE', // transcript prose
-          mid: '#93A2B5',
-          dim: '#7B8798',
-          faint: '#5A6779', // section labels
-          ghost: '#4E5B6D',
-          label: '#8494A8',
-        },
-        signal: {
-          ok: '#3DDC8B',
-          warn: '#F2A93B',
-          bad: '#FF6B6B',
-          badText: '#FF8B8B',
-          info: '#5AA9FF',
-        },
-        sev: {
-          DEFAULT: '#B4232A',
-          fg: '#FFE3E3',
-        },
-        // Entity types. Paired with an underline style in entityTypes.ts so the
-        // encoding survives greyscale and colour blindness.
-        ent: {
-          err: '#FF8B8B',
-          stack: '#C79BFF',
-          file: '#7FD8FF',
-          ep: '#FFC46B',
-          svc: '#5EE6A8',
-        },
-      },
+      colors,
       fontFamily: {
-        sans: ['"IBM Plex Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-        mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        sans: ['"Inter"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       letterSpacing: {
-        label: '0.14em',
-        badge: '0.18em',
+        label: '0.08em',
+        badge: '0.12em',
       },
     },
   },
-  plugins: [],
+  plugins: [
+    plugin(({ addBase }) => {
+      addBase({
+        ':root': { ...light, colorScheme: 'light' },
+        '[data-theme="dark"]': { ...dark, colorScheme: 'dark' },
+      });
+    }),
+  ],
 };

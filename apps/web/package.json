@@ -13,6 +13,7 @@
     "@clausetrace/playbooks": "workspace:*",
     "@clausetrace/shared": "workspace:*",
     "d3-force": "3.0.0",
+    "lucide-react": "0.460.0",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "socket.io-client": "4.7.5",
