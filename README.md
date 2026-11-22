@@ -104,6 +104,20 @@ model is called. `GET /api/analytics?days=30` returns the same figures as JSON, 
 Share of words is not talk time: transcript lines carry no duration, so time spoken and
 interruptions are not measured.
 
+## Hinglish
+
+Set `DEEPGRAM_LANGUAGE=multi` in `deploy/.env` and restart the worker
+(`docker compose up -d worker`). Deepgram's Nova-3 then transcribes speech that moves
+between Hindi and English mid-sentence, expecting those two languages unless
+`DEEPGRAM_LANGUAGE_HINTS` names others. Notes and summaries are still written in English,
+so a Hinglish meeting becomes searchable memory like any other; names, numbers and
+technical terms are kept as said. If Deepgram refuses the connection in this mode, set
+`DEEPGRAM_KEYTERMS=off`, which stops boosting the technical-term list. Leave
+`DEEPGRAM_LANGUAGE` empty for English, as before.
+
+Not yet measured: the word error rate on Hinglish speech needs recorded clips with typed
+reference transcripts (`pnpm eval:asr`).
+
 ## Memory and retrieval
 
 The corpus of public post-mortems is mined once and committed as structured JSON —

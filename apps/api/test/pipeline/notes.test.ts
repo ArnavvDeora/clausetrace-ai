@@ -58,6 +58,15 @@ describe('notes engine', () => {
     expect(llm.calls[0]!.messages.at(-1)!.content).toContain('[s1] Priya: line 0');
   });
 
+  it('asks for English notes, so a Hinglish meeting is still searchable memory', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', { sections: {} });
+    const { engine } = setup(llm);
+    for (let i = 0; i < 8; i++) engine.add(seg(`hum log ${i} din rakhenge`));
+    await engine.tick();
+    expect(llm.calls[0]!.messages[0]!.content).toMatch(/in English even when people .* mix languages/);
+  });
+
   it('ignores interim lines', async () => {
     n = 0;
     const llm = new FakeLlm();

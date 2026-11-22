@@ -136,6 +136,7 @@ function systemPrompt(playbook: Playbook): string {
     'A decision is what the group chose to do. An idea that was floated and turned down is not a decision, unless the group explicitly agreed to rule it out from now on.',
     'Every bullet cites the ids of the lines it comes from in segmentIds. Never write anything the lines do not say.',
     'owner is the person who will do an action item, or null. Write bullets as short plain sentences.',
+    'Write the notes in English even when people speak another language or mix languages (Hinglish, in Hindi or Roman script); keep names, numbers and technical terms exactly as said.',
     'Set "ticket": true on an action item only when someone explicitly asked to file it ("make a ticket for that", "open an issue").',
   ].join('\n');
 }
