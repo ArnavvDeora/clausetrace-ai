@@ -60,11 +60,11 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
       // The treatment arm's primary measure: which match the participant read, and
       // when. Outside a study session this logs nothing.
       onClick={() => logStudyEvent(API_URL, 'match_opened', match.docId)}
-      className="flex animate-arrive flex-col gap-2.5 border-b border-edge-soft px-4 py-4"
+      className="mx-3 mt-3 flex animate-arrive flex-col gap-2 rounded-xl bg-ink-chip p-3"
     >
       <div className="flex flex-wrap items-center gap-2">
         <span
-          className={`rounded-sm px-1.5 py-1 font-mono text-[9.5px] font-semibold uppercase tracking-label ${
+          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-label ${
             band === 'Strong'
               ? 'bg-signal-ok text-ink'
               : 'border border-edge-chip bg-ink-chip text-fg-mid'
@@ -74,7 +74,7 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
         </span>
         <span
           data-testid="match-provenance"
-          className={`rounded-sm px-1.5 py-1 font-mono text-[9.5px] font-semibold uppercase tracking-label ${
+          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-label ${
             ours
               ? 'border border-signal-info/45 text-signal-info'
               : 'border border-dashed border-edge-btn text-fg-dim'
@@ -86,7 +86,7 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
         <span className="ml-auto font-mono text-[11px] text-fg-faint">{match.date}</span>
       </div>
 
-      <h3 className="text-[17px] font-semibold leading-snug text-fg">{match.title}</h3>
+      <h3 className="text-[13.5px] font-semibold leading-snug text-fg-bright">{match.title}</h3>
 
       {/* Empty fields are dropped, not rendered as a heading over nothing: not every
           mined post-mortem states a root cause, and a blank section under a label
@@ -99,7 +99,7 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
             <span className="font-mono text-[9.5px] font-semibold uppercase tracking-badge text-signal-ok">
               {match.source === 'DOCUMENT' ? 'Says' : match.source === 'DECISION' ? 'Decided' : 'Resolution'}
             </span>
-            <p className="text-[15px] leading-normal text-fg-bright">{match.resolution}</p>
+            <p className="text-[12.5px] leading-normal text-fg-body">{match.resolution}</p>
           </div>
         </div>
       )}
@@ -112,7 +112,7 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
             <span className="font-mono text-[9.5px] font-semibold uppercase tracking-badge text-fg-faint">
               Root cause
             </span>
-            <p className="text-[13px] leading-normal text-fg-mid">{match.rootCause}</p>
+            <p className="text-[12px] leading-normal text-fg-mid">{match.rootCause}</p>
           </div>
         </div>
       )}
@@ -127,7 +127,7 @@ function MatchCard({ match }: { match: HistoricalMatch }): JSX.Element {
           {match.signals.map((signal) => (
             <span
               key={signal}
-              className="rounded-sm border border-edge-chip bg-ink-chip px-1.5 py-1 font-mono text-[11px] text-fg-mid"
+              className="rounded-full border border-edge-chip bg-ink-panel px-2 py-0.5 text-[10.5px] text-fg-mid"
             >
               {whyLabel(signal)}
             </span>
@@ -145,7 +145,7 @@ function MatchRow({ match }: { match: HistoricalMatch }): JSX.Element {
     <div
       data-testid="match-row"
       onClick={() => logStudyEvent(API_URL, 'match_opened', match.docId)}
-      className="flex items-center gap-3 border-b border-edge-soft/60 px-4 py-2.5"
+      className="flex items-center gap-3 border-b border-edge-soft px-4 py-2.5"
     >
       <span
         aria-hidden="true"
@@ -160,7 +160,7 @@ function MatchRow({ match }: { match: HistoricalMatch }): JSX.Element {
   );
 }
 
-export function MatchesPanel(): JSX.Element {
+export function MatchesPanel({ bare = false }: { bare?: boolean } = {}): JSX.Element {
   const matches = dedupe(useMeetingStore((s) => s.matches));
   const connection = useMeetingStore((s) => s.connection);
   const health = useMeetingStore((s) => s.health);
@@ -181,6 +181,7 @@ export function MatchesPanel(): JSX.Element {
       title="Seen before"
       subtitle="retrieved from team memory"
       prominent
+      bare={bare}
       status={status}
       count={matches.length === 0 ? undefined : matches.length}
       degradedMessage="Keyword fallback"
@@ -191,7 +192,7 @@ export function MatchesPanel(): JSX.Element {
       ))}
 
       {matches.length > DETAILED && (
-        <div className="bg-ink-sunken">
+        <div className="mt-3 border-t border-edge-soft">
           {matches.slice(DETAILED).map((match) => (
             <MatchRow key={match.docId} match={match} />
           ))}

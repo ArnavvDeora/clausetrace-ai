@@ -141,6 +141,19 @@ describe('listMeetings', () => {
     expect(list.map((m) => m.id)).toEqual([newer, older]);
     expect(list[1]).toMatchObject({ title: 'Auth planning', type: 'planning', summary: 'Sessions live in Redis.' });
     expect(list[0]!.summary).toBeNull();
+    expect(list[0]).toMatchObject({ decisions: 0, actionItems: 0, conflicts: 0 });
     await pool.query('delete from knowledge_docs where org_id = $1', [org]);
+  });
+
+  it('counts what each meeting decided and left to do', async () => {
+    const org = await createOrg(pool, 'list-counts-org');
+    const id = await createMeeting(pool, { orgId: org, title: 'Retention', severity: 'SEV-3', type: 'planning' });
+    await pool.query(
+      `insert into decisions (org_id, meeting_id, text) values ($1, $2, 'Keep logs 7 days'), ($1, $2, 'Cap retries at 3')`,
+      [org, id],
+    );
+    await pool.query(`insert into action_items (org_id, meeting_id, text) values ($1, $2, 'Patch retry.ts')`, [org, id]);
+    const [item] = await listMeetings(pool, org);
+    expect(item).toMatchObject({ decisions: 2, actionItems: 1, conflicts: 0 });
   });
 });

@@ -28,6 +28,8 @@ export interface DocumentRow {
   pages: number | null;
   passages: number;
   uploadedAt: string;
+  /** The opening of the first passage, so a list can show what the file is about. List only. */
+  excerpt?: string | null;
 }
 
 const vector = (e: Float32Array): string => `[${Array.from(e).join(',')}]`;
@@ -110,10 +112,15 @@ export async function storeDocument(
 
 export async function listDocuments(pool: Pool, orgId: string): Promise<DocumentRow[]> {
   const { rows } = await pool.query(
-    `select ${COLUMNS} from documents where org_id = $1 order by uploaded_at desc`,
+    `select ${COLUMNS},
+            (select left(k.symptoms, 240) from knowledge_docs k
+              where k.document_id = documents.id
+              order by split_part(k.source_url, '/', 4)::int
+              limit 1) as excerpt
+       from documents where org_id = $1 order by uploaded_at desc`,
     [orgId],
   );
-  return rows.map(toRow);
+  return rows.map((r) => ({ ...toRow(r), excerpt: (r.excerpt as string | null) ?? null }));
 }
 
 /** Another team's id is "not there", the same as a wrong id. */

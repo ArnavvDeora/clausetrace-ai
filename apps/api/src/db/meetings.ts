@@ -141,6 +141,10 @@ export interface MeetingListItem {
   closedAt: string | null;
   /** The first sentence of its summary or post-mortem; null until one is written. */
   summary: string | null;
+  /** What the meeting amounted to, as a card can say it at a glance. */
+  decisions: number;
+  actionItems: number;
+  conflicts: number;
 }
 
 /** The first sentence is what a list can carry; the rest is one click away. */
@@ -156,7 +160,10 @@ export async function listMeetings(
 ): Promise<MeetingListItem[]> {
   const { rows } = await pool.query(
     `select m.id, m.title, m.type, m.created_at, m.closed_at,
-            coalesce(s.summary, p.summary) as summary
+            coalesce(s.summary, p.summary) as summary,
+            (select count(*) from decisions d where d.meeting_id = m.id) as decisions,
+            (select count(*) from action_items a where a.meeting_id = m.id) as action_items,
+            (select count(*) from memory_conflicts c where c.meeting_id = m.id) as conflicts
        from meetings m
        left join meeting_summaries s on s.meeting_id = m.id
        left join postmortems p on p.meeting_id = m.id
@@ -172,5 +179,8 @@ export async function listMeetings(
     createdAt: new Date(r.created_at).toISOString(),
     closedAt: r.closed_at === null ? null : new Date(r.closed_at).toISOString(),
     summary: firstSentence(r.summary as string | null),
+    decisions: Number(r.decisions),
+    actionItems: Number(r.action_items),
+    conflicts: Number(r.conflicts),
   }));
 }

@@ -25,3 +25,5 @@ export { assembleInput } from './postmortem/assemble.js';
 export type { ClosedMeeting } from './postmortem/assemble.js';
 export { suggestStateFromTranscript } from './state-suggest.js';
 export type { StateSuggestion } from './state-suggest.js';
+export { tagText, posOfSpan, tagMentions, warmTagger } from './pos.js';
+export type { TokenSpan } from './pos.js';

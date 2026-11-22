@@ -4,15 +4,21 @@
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@clausetrace/shared": "workspace:*",
     "@clausetrace/extract": "workspace:*",
     "@clausetrace/llm": "workspace:*",
+    "@clausetrace/shared": "workspace:*",
+    "wink-pos-tagger": "2.2.2",
     "zod": "3.23.8"
   }
 }

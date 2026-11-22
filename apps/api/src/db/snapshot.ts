@@ -12,6 +12,7 @@ import type {
 } from '@clausetrace/shared';
 import type { PlaybookId } from '@clausetrace/playbooks';
 import type { MeetingSnapshot } from '../socket/gateway.js';
+import { tagMentions } from '@clausetrace/nlp';
 import { activeEntities } from './entities.js';
 import { readNotes } from './notes.js';
 import { readAgenda, readBrief } from './briefs.js';
@@ -65,6 +66,17 @@ export async function meetingSnapshot(
   };
 
   const live = await activeEntities(pool, meetingId);
+  // The lines the entities were named on, so each mention carries its part of speech
+  // on a reconnect exactly as it did live.
+  const mentioned = [...new Set(live.flatMap((e) => e.mentions.map((m) => m.segmentId)))];
+  const lineText = new Map<string, string>();
+  if (mentioned.length > 0) {
+    const { rows: lineRows } = await pool.query<{ external_id: string; text: string }>(
+      `select external_id, text from transcript_segments where meeting_id = $1 and external_id = any($2)`,
+      [meetingId, mentioned],
+    );
+    for (const r of lineRows) lineText.set(r.external_id, r.text);
+  }
   const entities: EntityExtractedEvent[] = live.map((entity, index) => ({
     type: 'entity:extracted',
     meetingId,
@@ -73,7 +85,7 @@ export async function meetingSnapshot(
     entityType: entity.type,
     value: entity.canonicalValue,
     confidence: entity.confidence,
-    mentions: entity.mentions,
+    mentions: tagMentions(entity.mentions, (id) => lineText.get(id)),
   }));
 
   const stored = await readNotes(pool, meetingId);

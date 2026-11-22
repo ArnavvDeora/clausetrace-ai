@@ -12,6 +12,7 @@ import {
   shouldQuery,
   situationText,
   suggestStateFromTranscript,
+  tagMentions,
   type EntityExtractor,
   type LiveEntity,
   type Redaction,
@@ -72,6 +73,14 @@ export interface Enricher {
 
 export function createEnricher(deps: EnricherDeps): Enricher {
   const recent: Array<{ text: string; tsMs: number }> = [];
+  /**
+   * The words of recent lines by id, so a mention can be tagged with its part of
+   * speech in the sentence it was said in — including a line from minutes ago that an
+   * entity is mentioned on again. Bounded: an older line's mention goes untagged here
+   * and is tagged by the snapshot instead.
+   */
+  const lines = new Map<string, string>();
+  const LINES_KEPT = 2000;
   let counter = 0;
   let lastQueryAt: number | null = null;
   let lastTriggerAt: number | null = null;
@@ -120,6 +129,8 @@ export function createEnricher(deps: EnricherDeps): Enricher {
         const suggests = scope === undefined || scope.meetingType === 'incident';
 
         for (const segment of final) {
+          lines.set(segment.segmentId, segment.text);
+          if (lines.size > LINES_KEPT) lines.delete(lines.keys().next().value!);
           recent.push({ text: segment.text, tsMs: Date.parse(segment.ts) });
 
           // Advisory only (§5.3, Appendix A). The commander sets the state; this says
@@ -159,7 +170,7 @@ export function createEnricher(deps: EnricherDeps): Enricher {
             entityType: entity.type,
             value: entity.canonicalValue,
             confidence: entity.confidence,
-            mentions: entity.mentions,
+            mentions: tagMentions(entity.mentions, (id) => lines.get(id)),
           });
         }
 

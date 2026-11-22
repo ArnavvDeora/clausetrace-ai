@@ -1,4 +1,5 @@
-import { useEffect, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type JSX } from 'react';
+import { Moon, Sun } from 'lucide-react';
 import { useMeetingStore } from '../store/meetingStore.js';
 import {
   closeMeeting,
@@ -13,51 +14,55 @@ import {
 import { SummaryDialog } from './SummaryDialog.js';
 import { StatusPill } from './StatusPill.js';
 import { TypeChip } from './TypeChip.js';
-import { StateStepper } from './StateStepper.js';
 import { SuggestionBar } from './SuggestionBar.js';
 import { requestIncidentState } from '../socket/client.js';
 import { PostmortemDialog } from './PostmortemDialog.js';
+import { initials, speakerAvatar, speakerOrder } from '../speakers.js';
+import type { Theme } from '../theme.js';
 
-/** A labelled block in the header rail, so each number says what it is. */
-function Field({ label, children }: { label: string; children: ReactNode }): JSX.Element {
-  return (
-    <div className="flex flex-col gap-1.5 border-l border-edge pl-5">
-      <span className="font-mono text-[9px] font-semibold uppercase tracking-badge text-fg-faint">
-        {label}
-      </span>
-      {children}
-    </div>
-  );
-}
-
+/**
+ * One line: what the meeting is, who is in it, and what can be done to it. The
+ * incident lifecycle lives with the agenda, where the room tracks progress.
+ */
 export function MeetingHeader({
   apiUrl,
   meetingId,
+  theme,
+  onToggleTheme,
 }: {
   apiUrl: string;
   meetingId: string;
+  theme?: Theme;
+  onToggleTheme?: () => void;
 }): JSX.Element {
   const meeting = useMeetingStore((s) => s.meeting);
   const connection = useMeetingStore((s) => s.connection);
   const health = useMeetingStore((s) => s.health);
-  const pendingState = useMeetingStore((s) => s.pendingState);
   const suggestion = useMeetingStore((s) => s.suggestion);
   const postmortemId = useMeetingStore((s) => s.postmortemId);
   const setMeeting = useMeetingStore((s) => s.setMeeting);
   const dismissSuggestion = useMeetingStore((s) => s.dismissSuggestion);
   const meetingType = useMeetingStore((s) => s.meetingType);
-  // Severity and the lifecycle stepper are the incident playbook's. Until the type is
-  // known they stay, so an incident never loses them while the snapshot is in flight.
+  const segments = useMeetingStore((s) => s.segments);
+  const speakerFilter = useMeetingStore((s) => s.speakerFilter);
+  const filterSpeaker = useMeetingStore((s) => s.filterSpeaker);
+  // Severity is the incident playbook's. Until the type is known it stays, so an
+  // incident never loses it while the snapshot is in flight.
   const isIncident = meetingType === null || meetingType.type === 'incident';
   const summaryReady = useMeetingStore((s) => s.summaryReady);
 
   const [failed, setFailed] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [closing, setClosing] = useState(false);
+  const [closed, setClosed] = useState(false);
   const [postmortem, setPostmortem] = useState<StoredPostmortem | null>(null);
   const [viewing, setViewing] = useState(false);
   const [summary, setSummary] = useState<StoredSummary | null>(null);
   const [readingSummary, setReadingSummary] = useState(false);
+
+  // The people in the call are the people who have spoken, in the order they first did.
+  const people = useMemo(() => speakerOrder(segments), [segments]);
+  const lastSpeaker = segments.at(-1)?.speaker ?? null;
 
   useEffect(() => {
     let cancelled = false;
@@ -119,71 +124,102 @@ export function MeetingHeader({
     );
   }
 
+  const ended = closed || postmortem !== null || summary !== null;
+
   return (
     <>
-      <header className="flex flex-none flex-wrap items-stretch gap-x-6 gap-y-4 border-b border-edge bg-ink-header px-5 py-3">
-        <div className="flex min-w-0 flex-1 items-center gap-4">
+      <header className="flex flex-none flex-wrap items-center justify-between gap-3 border-b border-edge bg-ink-header px-4 py-2.5 md:px-5">
+        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
           {isIncident && (
-            <span className="flex-none whitespace-nowrap rounded bg-sev px-3 py-2.5 font-mono text-[15px] font-bold tracking-wider text-sev-fg">
+            <span className="flex-none rounded-full bg-sev px-2.5 py-1 font-mono text-[11px] font-bold tracking-wider text-sev-fg">
               {meeting?.severity ?? '—'}
             </span>
           )}
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-col">
             {/* The id stays one hover away for whoever needs it; a room reads the time. */}
-            <h1
-              title={meetingId}
-              className="truncate text-[19px] font-semibold leading-tight text-fg-bright"
-            >
+            <h1 title={meetingId} className="truncate text-[15px] font-semibold text-fg-bright md:text-base">
               {meeting?.title ?? 'Loading…'}
             </h1>
             {meeting !== null && (
-              <span className="truncate text-[12px] text-fg-faint">
-                Started{' '}
-                {new Date(meeting.createdAt).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
+              <span className="flex gap-1.5 truncate text-[11px] text-fg-faint">
+                <span>
+                  Started{' '}
+                  {new Date(meeting.createdAt).toLocaleTimeString([], {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span data-testid="elapsed" title="Elapsed" className="font-mono tabular-nums">
+                  {elapsedLabel(meeting.createdAt, now)}
+                </span>
               </span>
             )}
           </div>
-        </div>
 
-        <Field label="Elapsed">
-          <span
-            data-testid="elapsed"
-            className="font-mono text-[32px] font-medium leading-none tabular-nums text-fg-bright"
-          >
-            {meeting === null ? '00:00' : elapsedLabel(meeting.createdAt, now)}
-          </span>
-        </Field>
-
-        {meetingType !== null && (
-          <Field label="Type">
+          {meetingType !== null && (
             <TypeChip
               value={meetingType}
               onChange={(t) => void setMeetingType(apiUrl, meetingId, t).catch(() => undefined)}
             />
-          </Field>
-        )}
-
-        {meeting !== null && isIncident && (
-          <Field label="Lifecycle">
-            <StateStepper
-              current={meeting.state}
-              pending={pendingState}
-              onSelect={(state) => requestIncidentState(state)}
-            />
-          </Field>
-        )}
-
-        <div className="ml-auto flex items-center gap-3">
+          )}
           <StatusPill connection={connection} health={health} />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {people.length > 0 && (
+            <div aria-label="Speakers — choose one to show only their lines" className="hidden items-center gap-1 lg:flex">
+              {people.map((name) => {
+                const filtered = speakerFilter === name;
+                const speaking = name === lastSpeaker && connection === 'live' && !ended;
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={filtered}
+                    onClick={() => filterSpeaker(name)}
+                    title={filtered ? 'Show everyone' : `Show only ${name}'s lines`}
+                    className={`inline-flex items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2.5 text-xs ${
+                      filtered
+                        ? 'border-signal-info bg-ink-raised text-signal-info'
+                        : 'border-edge bg-ink-sunken text-fg hover:border-signal-info/50'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`flex size-5 items-center justify-center rounded-full text-[9px] font-semibold text-white ${speakerAvatar(name, people)} ${
+                        speaking ? 'ring-2 ring-emerald-400' : ''
+                      }`}
+                    >
+                      {initials(name)}
+                    </span>
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {onToggleTheme !== undefined && (
+            <button
+              type="button"
+              onClick={onToggleTheme}
+              aria-label="Toggle light or dark theme"
+              className="rounded-full border border-edge bg-ink-panel p-1.5 hover:bg-ink-chip"
+            >
+              {theme === 'dark' ? (
+                <Sun className="size-4 text-amber-300" />
+              ) : (
+                <Moon className="size-4 text-indigo-600" />
+              )}
+            </button>
+          )}
 
           {postmortem !== null && (
             <button
               type="button"
               onClick={() => setViewing(true)}
-              className="rounded bg-signal-ok px-3.5 py-2.5 text-xs font-semibold text-ink hover:bg-signal-ok/85"
+              className="rounded-full bg-signal-info px-3 py-1.5 text-xs font-medium text-ink hover:bg-signal-info/90"
             >
               Open post-mortem
             </button>
@@ -196,7 +232,7 @@ export function MeetingHeader({
             <button
               type="button"
               onClick={() => setReadingSummary(true)}
-              className="rounded bg-signal-ok px-3.5 py-2.5 text-xs font-semibold text-ink hover:bg-signal-ok/85"
+              className="rounded-full bg-signal-info px-3 py-1.5 text-xs font-medium text-ink hover:bg-signal-info/90"
             >
               Open summary
             </button>
@@ -205,17 +241,27 @@ export function MeetingHeader({
             <SummaryDialog summary={summary} onClose={() => setReadingSummary(false)} />
           )}
 
-          <button
-            type="button"
-            disabled={closing || meeting === null}
-            onClick={() => {
-              setClosing(true);
-              void closeMeeting(apiUrl, meetingId).finally(() => setClosing(false));
-            }}
-            className="rounded border border-signal-bad/45 px-3.5 py-2.5 text-xs font-semibold text-signal-badText hover:bg-signal-bad/10 disabled:opacity-50"
-          >
-            Close meeting
-          </button>
+          {!ended ? (
+            <button
+              type="button"
+              disabled={closing || meeting === null}
+              onClick={() => {
+                setClosing(true);
+                void closeMeeting(apiUrl, meetingId)
+                  .then(() => setClosed(true))
+                  .catch(() => undefined)
+                  .finally(() => setClosing(false));
+              }}
+              className="rounded-full bg-rose-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+            >
+              {closing ? 'Ending…' : 'End meeting'}
+            </button>
+          ) : (
+            postmortem === null &&
+            summary === null && (
+              <span className="text-[11px] text-fg-faint">Ended — writing it up…</span>
+            )
+          )}
         </div>
       </header>
 

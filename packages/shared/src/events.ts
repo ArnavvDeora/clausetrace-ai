@@ -37,6 +37,8 @@ export const EntityMentionSchema = z.object({
   segmentId: z.string().min(1),
   charStart: z.number().int().min(0),
   charEnd: z.number().int().min(0),
+  /** Penn Treebank part of speech in the line it was said in (NNP, NN, CD…). Absent when untagged. */
+  pos: z.string().min(1).max(8).optional(),
 });
 export type EntityMention = z.infer<typeof EntityMentionSchema>;
 

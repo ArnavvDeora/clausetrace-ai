@@ -19,9 +19,9 @@ export function BriefCard({
   const byN = new Map(brief.sources.map((s) => [s.n, s]));
 
   return (
-    <section aria-label="Brief" className="rounded border border-signal-info/40 bg-ink-panel px-4 py-3">
+    <section aria-label="Brief" className="rounded-2xl border border-signal-info/40 bg-ink-panel px-4 py-3">
       <div className="mb-1.5 flex items-center justify-between gap-3">
-        <h2 className="font-mono text-[10px] font-semibold uppercase tracking-badge text-fg-faint">
+        <h2 className="text-[11px] font-semibold uppercase tracking-label text-fg-faint">
           Before this meeting
         </h2>
         {brief.generatedBy !== 'empty' && (
@@ -64,7 +64,7 @@ export function BriefCard({
                 <button
                   type="button"
                   onClick={() => void onUseAgenda(brief.suggestedAgenda)}
-                  className="mt-2 rounded border border-edge-btn px-2 py-1 text-[11px] text-fg-mid hover:bg-ink-chip"
+                  className="mt-2 rounded-full border border-edge-btn bg-ink-panel px-2.5 py-1 text-[11px] text-fg-mid hover:bg-ink-chip"
                 >
                   Use as agenda
                 </button>

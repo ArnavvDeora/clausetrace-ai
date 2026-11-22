@@ -1,35 +1,24 @@
-import { useEffect, useState, type JSX } from 'react';
-import { connectMeetingSocket } from './socket/client.js';
-import { MeetingHeader } from './components/MeetingHeader.js';
-import { AskBox } from './components/AskBox.js';
-import { TranscriptPanel } from './panels/TranscriptPanel.js';
-import { MatchesPanel } from './panels/MatchesPanel.js';
-import { EntitiesPanel } from './panels/EntitiesPanel.js';
-import { NotesPanel } from './panels/NotesPanel.js';
+import { useCallback, useEffect, useState, type JSX } from 'react';
+import { FileText, Home, Moon, Network, Sparkles, Sun } from 'lucide-react';
 import { Landing } from './Landing.js';
-import { OpenItems } from './panels/OpenItems.js';
-import { Contradictions } from './panels/Contradictions.js';
 import { useMeetingStore } from './store/meetingStore.js';
 import { orgFromToken, UNAUTHORISED } from './auth.js';
-import {
-  askMemory,
-  fetchIntegrations,
-  fetchOpenItems,
-  fileAllTickets,
-  fileTicket,
-  markItemDone,
-  setAgenda,
-  type OpenActionItem,
-} from './api.js';
-import { TicketsFeed } from './panels/TicketsFeed.js';
-import { BriefCard } from './panels/BriefCard.js';
-import { AgendaPanel } from './panels/AgendaPanel.js';
+import { fetchDocuments, fetchMeetings, type MeetingListItem } from './api.js';
 import { GraphView } from './graph/GraphView.js';
+import { DocumentsPanel } from './components/DocumentsPanel.js';
+import { MeetingView } from './views/MeetingView.js';
+import { Sidebar } from './shell/Sidebar.js';
+import { linkProps, useRoute, type Route } from './nav.js';
+import { useTheme, type Theme } from './theme.js';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
+/** How often the sidebar re-reads the meeting list, so a live dot goes out when a call ends. */
+const REFRESH_MS = 30_000;
+
 /**
- * Read at render, not at module load, so the same bundle serves the front door and a
- * meeting's room — and tests can choose which.
+ * One shell for every view: the sidebar on the left, the view on the right. Which view
+ * is read from the address, so the same bundle serves the front door, a meeting's room,
+ * the graph and the documents — and tests can choose which.
  */
 export function App(): JSX.Element {
   const [expired, setExpired] = useState(false);
@@ -39,17 +28,183 @@ export function App(): JSX.Element {
     return () => window.removeEventListener(UNAUTHORISED, onRefused);
   }, []);
   if (expired) return <Expired />;
+  return <Shell />;
+}
 
-  const params = new URLSearchParams(window.location.search);
-  const meetingId = params.get('meeting') ?? '';
-  if (meetingId === '') {
-    const orgId = params.get('org') ?? orgFromToken() ?? import.meta.env.VITE_ORG_ID ?? null;
-    if (params.get('graph') === '1' && orgId !== null) {
-      return <GraphView apiUrl={API_URL} orgId={orgId} />;
+function useSidebarOpen(): [boolean, () => void] {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem('clausetrace_sidebar') !== 'closed';
+    } catch {
+      return true;
     }
-    return <Landing apiUrl={API_URL} orgId={orgId} />;
-  }
-  return <Dashboard meetingId={meetingId} />;
+  });
+  const toggle = useCallback(() => {
+    setOpen((o) => {
+      try {
+        localStorage.setItem('clausetrace_sidebar', o ? 'closed' : 'open');
+      } catch {
+        // remembered or not, it still toggles
+      }
+      return !o;
+    });
+  }, []);
+  return [open, toggle];
+}
+
+function Shell(): JSX.Element {
+  const route = useRoute();
+  const { theme, toggle: toggleTheme } = useTheme();
+  const [sidebarOpen, toggleSidebar] = useSidebarOpen();
+
+  // The team: from the address, the viewer's token or the build — or, failing those,
+  // from the meeting being viewed, once it has loaded.
+  const params = new URLSearchParams(window.location.search);
+  // Remembered across meetings: the store resets on every switch, and the sidebar
+  // should not blink empty while the next meeting loads.
+  const meetingOrg = useMeetingStore((s) => s.meeting?.orgId ?? null);
+  const [lastMeetingOrg, setLastMeetingOrg] = useState<string | null>(null);
+  useEffect(() => {
+    if (meetingOrg !== null) setLastMeetingOrg(meetingOrg);
+  }, [meetingOrg]);
+  const orgId =
+    params.get('org') ?? orgFromToken() ?? import.meta.env.VITE_ORG_ID ?? meetingOrg ?? lastMeetingOrg ?? null;
+
+  const [meetings, setMeetings] = useState<MeetingListItem[] | null>(null);
+  const [documentCount, setDocumentCount] = useState<number | null>(null);
+  const [refresh, setRefresh] = useState(0);
+
+  // Re-read on every navigation as well as on a timer: a meeting just started from
+  // Home should be in the history by the time its room opens.
+  const routeKey = route.view === 'meeting' ? `meeting:${route.meetingId}` : route.view;
+  useEffect(() => {
+    if (orgId === null) return;
+    let cancelled = false;
+    const load = (): void => {
+      void fetchMeetings(API_URL, orgId)
+        .then((list) => !cancelled && setMeetings(list))
+        .catch(() => undefined);
+    };
+    load();
+    const id = setInterval(load, REFRESH_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [orgId, routeKey, refresh]);
+
+  useEffect(() => {
+    if (orgId === null) return;
+    let cancelled = false;
+    void fetchDocuments(API_URL, orgId)
+      .then((list) => !cancelled && setDocumentCount(list.length))
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [orgId]);
+
+  return (
+    <div className="flex h-screen bg-ink text-fg">
+      <Sidebar
+        route={route}
+        open={sidebarOpen}
+        onToggleOpen={toggleSidebar}
+        meetings={orgId === null ? null : meetings}
+        documentCount={orgId === null ? null : documentCount}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <MobileBar route={route} theme={theme} onToggleTheme={toggleTheme} />
+        <div className={`min-h-0 flex-1 ${route.view === 'meeting' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+          {route.view === 'meeting' ? (
+            <MeetingView
+              key={route.meetingId}
+              apiUrl={API_URL}
+              meetingId={route.meetingId}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+            />
+          ) : route.view === 'graph' ? (
+            orgId === null ? (
+              <NeedsTeam what="the graph" />
+            ) : (
+              <GraphView apiUrl={API_URL} orgId={orgId} />
+            )
+          ) : route.view === 'documents' ? (
+            orgId === null ? (
+              <NeedsTeam what="your documents" />
+            ) : (
+              <div className="mx-auto max-w-4xl p-6">
+                <DocumentsPanel apiUrl={API_URL} orgId={orgId} onCountChange={setDocumentCount} />
+              </div>
+            )
+          ) : (
+            <Landing
+              apiUrl={API_URL}
+              orgId={orgId}
+              meetings={meetings}
+              onMeetingStarted={() => setRefresh((n) => n + 1)}
+            />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The sidebar's essentials on a phone, where there is no room for the sidebar. */
+function MobileBar({
+  route,
+  theme,
+  onToggleTheme,
+}: {
+  route: Route;
+  theme: Theme;
+  onToggleTheme: () => void;
+}): JSX.Element {
+  const items: Array<{ route: Route; label: string; icon: typeof Home }> = [
+    { route: { view: 'home' }, label: 'Home', icon: Home },
+    { route: { view: 'graph' }, label: 'Knowledge graph', icon: Network },
+    { route: { view: 'documents' }, label: 'Team documents', icon: FileText },
+  ];
+  return (
+    <nav
+      aria-label="Navigation"
+      className="flex flex-none items-center gap-1 border-b border-edge bg-ink-side px-4 py-2 md:hidden"
+    >
+      <span className="mr-auto flex items-center gap-2 text-[15px] font-semibold text-fg-bright">
+        <span className="flex size-6 items-center justify-center rounded-lg bg-gradient-to-br from-[#1A73E8] to-[#8B5CF6] text-white">
+          <Sparkles className="size-3.5" aria-hidden="true" />
+        </span>
+        ClauseTrace
+      </span>
+      {items.map(({ route: target, label, icon: Icon }) => (
+        <a
+          key={label}
+          {...linkProps(target)}
+          aria-label={label}
+          aria-current={route.view === target.view ? 'page' : undefined}
+          className={`rounded-lg p-2 ${route.view === target.view ? 'bg-ink-raised text-signal-info' : 'text-fg-mid'}`}
+        >
+          <Icon className="size-4" />
+        </a>
+      ))}
+      <button type="button" onClick={onToggleTheme} aria-label="Toggle light or dark theme" className="rounded-lg p-2 text-fg-mid">
+        {theme === 'dark' ? <Sun className="size-4 text-amber-300" /> : <Moon className="size-4 text-indigo-600" />}
+      </button>
+    </nav>
+  );
+}
+
+function NeedsTeam({ what }: { what: string }): JSX.Element {
+  return (
+    <p className="p-8 text-sm text-fg-mid">
+      Open the dashboard link the bot gives your team to see {what}. In Discord, type{' '}
+      <code className="rounded bg-ink-chip px-1.5 py-0.5 font-mono">/clausetrace dashboard</code>.
+    </p>
+  );
 }
 
 /** The only login there is: a fresh link from the bot. */
@@ -64,104 +219,6 @@ function Expired(): JSX.Element {
           new one.
         </p>
       </div>
-    </div>
-  );
-}
-
-function Dashboard({ meetingId }: { meetingId: string }): JSX.Element {
-  useEffect(() => connectMeetingSocket(meetingId, API_URL), [meetingId]);
-
-  // Memory belongs to the team, so it waits for the meeting to say which team that is.
-  const orgId = useMeetingStore((s) => s.meeting?.orgId);
-  // Error codes, paths and services are what an incident is made of; in any other
-  // meeting the panel would sit empty, so the notes get the room instead. Shown until
-  // the type is known, so an incident never loses it while the snapshot is in flight.
-  const meetingType = useMeetingStore((s) => s.meetingType);
-  const showEntities = meetingType === null || meetingType.type === 'incident';
-  const brief = useMeetingStore((s) => s.brief);
-  const agenda = useMeetingStore((s) => s.agenda);
-  const highlightSegments = useMeetingStore((s) => s.highlightSegments);
-  const [openItems, setOpenItems] = useState<OpenActionItem[]>([]);
-  const [github, setGithub] = useState(false);
-  useEffect(() => {
-    void fetchIntegrations(API_URL).then((i) => setGithub(i.github));
-  }, []);
-  useEffect(() => {
-    if (orgId === undefined) return;
-    let cancelled = false;
-    void fetchOpenItems(API_URL, orgId)
-      .then((items) => {
-        if (!cancelled) setOpenItems(items);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [orgId]);
-
-  return (
-    <div className="flex h-screen flex-col bg-ink text-fg">
-      <MeetingHeader apiUrl={API_URL} meetingId={meetingId} />
-
-      {/*
-        Memory, then what is being said, then what it amounts to: "Seen before" stays
-        widest because it is the product, the transcript is the evidence, and the live
-        notes are the meeting distilled, with entities beneath them.
-      */}
-      <main className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-y-auto px-5 pb-4 pt-3 xl:grid-cols-[1.25fr_1fr_1fr] xl:overflow-hidden">
-        <div className="flex min-h-[24rem] flex-col gap-3 xl:min-h-0 xl:overflow-y-auto">
-          <Contradictions />
-          <TicketsFeed />
-          {brief !== null && (
-            <BriefCard
-              brief={brief}
-              hasAgenda={agenda.length > 0}
-              onUseAgenda={(items) => setAgenda(API_URL, meetingId, items)}
-            />
-          )}
-          {orgId !== undefined && (
-            <>
-              <AskBox
-                ask={(question) =>
-                  askMemory(API_URL, { orgId, question, meetingId: meetingId })
-                }
-              />
-              <OpenItems
-                items={openItems}
-                onDone={(id) => markItemDone(API_URL, id, meetingId)}
-              />
-            </>
-          )}
-          <div className="min-h-[18rem] flex-1">
-            <MatchesPanel />
-          </div>
-        </div>
-        <div className="min-h-[24rem] xl:min-h-0">
-          <TranscriptPanel />
-        </div>
-        <div className="flex min-h-[28rem] flex-col gap-3 xl:min-h-0">
-          <AgendaPanel
-            items={agenda}
-            onChange={(items) => setAgenda(API_URL, meetingId, items)}
-            onHighlight={highlightSegments}
-          />
-          <div className="min-h-0 flex-1">
-            <NotesPanel
-              {...(github
-                ? {
-                    fileTicket: (b) => fileTicket(API_URL, meetingId, b),
-                    fileAll: () => fileAllTickets(API_URL, meetingId),
-                  }
-                : {})}
-            />
-          </div>
-          {showEntities && (
-            <div className="h-56 flex-none">
-              <EntitiesPanel />
-            </div>
-          )}
-        </div>
-      </main>
     </div>
   );
 }

@@ -125,6 +125,14 @@ describe('enrich', () => {
     expect(first?.type === 'entity:extracted' && first.mentions[0]?.segmentId).toBe('seg-1');
   });
 
+  it('tags each mention with its part of speech in the line it was said in', async () => {
+    await persistSegment();
+    await enricher().enrich([segment()]);
+
+    const err = emitted.find((e) => e.type === 'entity:extracted' && e.value === 'ERR_5011');
+    expect(err?.type === 'entity:extracted' && err.mentions[0]?.pos).toBe('NNP');
+  });
+
   it('ignores an interim segment, which is display-only', async () => {
     await enricher().enrich([segment({ isFinal: false })]);
     expect(emitted).toEqual([]);

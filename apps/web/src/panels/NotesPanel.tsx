@@ -12,9 +12,11 @@ import { NotesSections } from './NotesSections.js';
 export function NotesPanel({
   fileTicket,
   fileAll,
+  bare = false,
 }: {
   fileTicket?: (bullet: NoteBullet) => Promise<void>;
   fileAll?: () => Promise<void>;
+  bare?: boolean;
 } = {}): JSX.Element {
   const notes = useMeetingStore((s) => s.notes);
   const tickets = useMeetingStore((s) => s.tickets);
@@ -28,6 +30,7 @@ export function NotesPanel({
       title="Live notes"
       subtitle={`${playbook.label} · every line is cited`}
       status={notes === null ? 'empty' : 'ready'}
+      bare={bare}
       emptyMessage="Notes appear here as the meeting talks — decisions, action items and the rest, each tied to what was said."
     >
       <NotesSections playbook={playbook} sections={notes?.sections ?? {}} {...(fileTicket ? { fileTicket } : {})} />
@@ -40,7 +43,7 @@ export function NotesPanel({
               setFilingAll(true);
               void fileAll().finally(() => setFilingAll(false));
             }}
-            className="rounded border border-edge-btn px-2 py-1 text-[11px] text-fg-mid hover:bg-ink-chip disabled:opacity-50"
+            className="rounded-full border border-edge-btn bg-ink-panel px-3 py-1 text-[11px] font-medium text-signal-info hover:border-signal-info disabled:opacity-50"
           >
             {filingAll ? 'Filing…' : `File all ${unfiled.length} action items in GitHub`}
           </button>

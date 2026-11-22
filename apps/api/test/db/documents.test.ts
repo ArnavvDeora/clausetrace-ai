@@ -90,6 +90,8 @@ describe('storeDocument', () => {
     const mine = await listDocuments(pool, orgId);
     const theirs = await listDocuments(pool, otherOrg);
     expect(theirs).toHaveLength(1);
+    // The list says what each file is about, from its first passage.
+    expect(typeof theirs[0]!.excerpt).toBe('string');
     expect(mine.every((d) => !theirs.some((t) => t.id === d.id))).toBe(true);
   });
 });

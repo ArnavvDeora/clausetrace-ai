@@ -1,0 +1,59 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { hrefFor, navigate, parseRoute } from '../src/nav.js';
+import { parseAgenda } from '../src/components/JoinCall.js';
+import { whenLabel } from '../src/shell/Sidebar.js';
+
+beforeEach(() => {
+  window.history.pushState({}, '', '/');
+});
+
+describe('parseRoute', () => {
+  it('reads each view from the address', () => {
+    expect(parseRoute('')).toEqual({ view: 'home' });
+    expect(parseRoute('?meeting=m-1')).toEqual({ view: 'meeting', meetingId: 'm-1' });
+    expect(parseRoute('?graph=1&org=o')).toEqual({ view: 'graph' });
+    expect(parseRoute('?view=documents')).toEqual({ view: 'documents' });
+  });
+
+  it('lets a meeting win over anything else in the address', () => {
+    expect(parseRoute('?graph=1&meeting=m-1')).toEqual({ view: 'meeting', meetingId: 'm-1' });
+  });
+});
+
+describe('hrefFor', () => {
+  it('keeps the team, and nothing else, from the current address', () => {
+    window.history.pushState({}, '', '/?org=o-1&meeting=old');
+    expect(hrefFor({ view: 'graph' })).toBe('/?org=o-1&graph=1');
+    expect(hrefFor({ view: 'home' })).toBe('/?org=o-1');
+  });
+
+  it('is the bare root at home with no team', () => {
+    expect(hrefFor({ view: 'home' })).toBe('/');
+  });
+});
+
+describe('navigate', () => {
+  it('changes the address without a reload', () => {
+    navigate({ view: 'documents' });
+    expect(window.location.search).toBe('?view=documents');
+  });
+});
+
+describe('parseAgenda', () => {
+  it('splits on semicolons and drops blanks', () => {
+    expect(parseAgenda(' root cause ; ;rollback plan;')).toEqual(['root cause', 'rollback plan']);
+  });
+
+  it('keeps no more than the api accepts', () => {
+    expect(parseAgenda(Array.from({ length: 20 }, (_, i) => `item ${i}`).join(';'))).toHaveLength(12);
+  });
+});
+
+describe('whenLabel', () => {
+  const now = new Date(2026, 10, 22, 12, 0);
+  it('says today and yesterday in words', () => {
+    expect(whenLabel(new Date(2026, 10, 22, 8, 12).toISOString(), now)).toMatch(/^Today, /);
+    expect(whenLabel(new Date(2026, 10, 21, 14, 0).toISOString(), now)).toMatch(/^Yesterday, /);
+    expect(whenLabel(new Date(2026, 10, 19, 10, 0).toISOString(), now)).not.toMatch(/Today|Yesterday/);
+  });
+});

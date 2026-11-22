@@ -23,7 +23,7 @@ import { createClassifier, type Classifier } from './pipeline/classify.js';
 import { createContradictionChecker, DOCUMENT_CANDIDATES, type ContradictionChecker } from './pipeline/contradict.js';
 import { nearestPassages } from './db/documents.js';
 import { loadEmbedder } from '@clausetrace/embed';
-import { chooseGenerator, loadKeyterms, LlmPostmortemGenerator } from '@clausetrace/nlp';
+import { chooseGenerator, loadKeyterms, LlmPostmortemGenerator, warmTagger } from '@clausetrace/nlp';
 import { search, type Match } from './retrieval/search.js';
 import { recordConflict } from './db/conflicts.js';
 import { createEnricher } from './pipeline/enrich.js';
@@ -456,4 +456,6 @@ void (async () => {
 
 httpServer.listen(port, () => {
   console.log(JSON.stringify({ msg: 'api listening', port }));
+  // After listening, so a health check is never kept waiting on the lexicon.
+  setImmediate(warmTagger);
 });

@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import { Fragment, type JSX } from 'react';
 import { styleFor } from '../entityTypes.js';
 import type { IndexedMention } from '../store/meetingStore.js';
 
@@ -37,10 +37,16 @@ export function HighlightedText({
   text,
   mentions,
   focusedEntityId = null,
+  onSelect,
+  showPos = false,
 }: {
   text: string;
   mentions: IndexedMention[];
   focusedEntityId?: string | null;
+  /** Adds each mention's part of speech beside it, when the server tagged one. */
+  showPos?: boolean;
+  /** Follows the clicked entity. A pointer shortcut: the tag bar is the keyboard path. */
+  onSelect?: (entityId: string) => void;
 }): JSX.Element {
   return (
     <>
@@ -51,16 +57,19 @@ export function HighlightedText({
         const focused = part.mention.entityId === focusedEntityId;
 
         return (
+          <Fragment key={i}>
           <mark
-            key={i}
             data-testid="entity-mention"
             data-entity-type={part.mention.entityType}
             data-focused={String(focused)}
-            title={style.label}
+            title={onSelect ? `${style.label} — click to follow` : style.label}
+            onClick={onSelect ? () => onSelect(part.mention!.entityId) : undefined}
             // The focused treatment is a ring and a wash rather than padding: this
             // text is streaming, and anything that changes the metrics would reflow
             // the line an engineer is mid-way through reading.
             className={`bg-transparent font-mono font-medium underline underline-offset-[3px] ${
+              onSelect ? 'cursor-pointer' : ''
+            } ${
               style.color
             } ${style.underline} ${style.decoration} ${
               focused
@@ -70,6 +79,17 @@ export function HighlightedText({
           >
             {part.text}
           </mark>
+          {/* Beside the mark, not inside it: an underline runs through its children. */}
+          {showPos && part.mention.pos !== undefined && (
+            <sup
+              data-testid="entity-pos"
+              title={`Part of speech: ${part.mention.pos}`}
+              className={`ml-0.5 font-mono text-[9px] opacity-75 ${style.color}`}
+            >
+              {part.mention.pos}
+            </sup>
+          )}
+          </Fragment>
         );
       })}
     </>

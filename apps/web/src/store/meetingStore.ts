@@ -67,6 +67,10 @@ export interface IncidentState {
   focusedEntityId: string | null;
   /** The transcript lines a pressed note cites; empty when no note is pressed. */
   highlightedSegmentIds: string[];
+  /** Show only this speaker's lines, or everyone's when null. Set from the header. */
+  speakerFilter: string | null;
+  /** Show each entity's part of speech beside it in the transcript. */
+  showPos: boolean;
   /** The latest whole notes. Replace semantics, newest version wins. */
   notes: { version: number; sections: MeetingNotes } | null;
   meetingType: {
@@ -103,6 +107,8 @@ export function emptyState(): IncidentState {
     suggestion: null,
     focusedEntityId: null,
     highlightedSegmentIds: [],
+    speakerFilter: null,
+    showPos: true,
     notes: null,
     meetingType: null,
     summaryReady: false,
@@ -237,6 +243,8 @@ interface MeetingStore extends IncidentState {
   dismissSuggestion(): void;
   focusEntity(entityId: string | null): void;
   highlightSegments(ids: string[]): void;
+  filterSpeaker(name: string | null): void;
+  togglePos(): void;
   reset(): void;
 }
 
@@ -293,9 +301,19 @@ export const useMeetingStore = create<MeetingStore>((set) => ({
     }));
   },
 
+  filterSpeaker(name) {
+    // Pressing the filtered person again shows everyone, like the other toggles here.
+    set((state) => ({ speakerFilter: name === null || state.speakerFilter === name ? null : name }));
+  },
+
+  togglePos() {
+    set((state) => ({ showPos: !state.showPos }));
+  },
+
   reset() {
     buffer.length = 0;
-    set(emptyState());
+    // A reader's display choice is theirs, not the meeting's: it survives a switch.
+    set((state) => ({ ...emptyState(), showPos: state.showPos }));
   },
 }));
 
