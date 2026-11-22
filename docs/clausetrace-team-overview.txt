@@ -3,8 +3,8 @@ CLAUSETRACE AI v2: COMPLETE OVERVIEW FOR THE TEAM
 =====================================================================
 
 Written: 22 November 2026 (replaces the 19 November version)
-Code state: branch corpus-177, commit 494b962 (includes the copilot
-  recommendations, the small fixes and Team insights)
+Code state: branch corpus-177, commit ee64fca (includes the copilot
+  recommendations, the small fixes, Team insights and Hinglish)
 Repository: https://github.com/ArnavvDeora/clausetrace-ai
 Evaluation (live demo): 5 December 2026. Feature freeze: 4 December.
 
@@ -1044,6 +1044,8 @@ Never commit keys, never paste them in chat.
                           (filled by setup.sh)
   DATABASE_URL, REDIS_URL, PORT, CORS_ORIGIN, PUBLIC_URL, WEB_URL,
   API_URL                 wiring (compose sets these)
+  DEEPGRAM_LANGUAGE (empty = English; multi = Hinglish),
+  DEEPGRAM_LANGUAGE_HINTS (default hi,en), DEEPGRAM_KEYTERMS (off)
   AUDIO_SOURCE (discord/wav), ASR_PROVIDER (deepgram/faster-whisper),
   WHISPER_BASE_URL, WHISPER_MODEL, REPLAY_WAV   local/dev options
   RETRIEVAL_MAX_QUERY_TERMS (45), CORPUS_MAX_CHARS (6000)
@@ -1053,7 +1055,7 @@ Never commit keys, never paste them in chat.
 20. TESTING
 ---------------------------------------------------------------------
 
-  - Unit/integration: Vitest, 164 test files and 1,444 tests, all
+  - Unit/integration: Vitest, 164 test files and 1,449 tests, all
     passing on 22 November after the latest merges. Database tests run against a real Postgres+pgvector in
     Docker (port 5433). No test needs a network key: every provider
     has a fake (FakeLLM, fake Deepgram, fake Zoom/Recall servers,
@@ -1200,17 +1202,17 @@ DONE (merged into corpus-177)
   fixes (documents read in a worker thread; lexicon loaded before the
   server listens), and Team insights.
 
-NEXT, NO KEYS NEEDED
-  Hinglish preparation: Deepgram multilingual mode (language=multi with
-  Hindi and English hints) behind a setting, and a notes-prompt rule to
-  write notes in English when speech mixes languages.
+  Hinglish: DEEPGRAM_LANGUAGE=multi turns on Deepgram's code-switching
+  mode (Hindi and English hints, 100 ms endpointing); notes and
+  summaries are written in English. Built and tested against the fake
+  Deepgram; not yet tried with a real key.
 
 NEXT, ONCE KEYS ARRIVE
   - Server + setup.sh, Deepgram key, Recall key, GitHub token + test
     repo, Groq payment method. Zoom app optional.
   - First real calls on every platform (Meet, Teams, Zoom via Recall,
     Discord), fixes, rehearsals.
-  - Hinglish: switch Deepgram to its multilingual mode and measure
+  - Hinglish: try DEEPGRAM_LANGUAGE=multi in a real call, and measure
     word error rate on ~20 recorded Hinglish clips.
 
 BLOCKED ON TEAMMATES (anyone can do these, no keys needed)
@@ -1297,6 +1299,7 @@ Likely questions:
   +   Small fixes: document reading off the main thread, lexicon
       loaded before listening (22 Nov).
   14  Team insights / analytics (22 Nov).
+  15  Hinglish behind DEEPGRAM_LANGUAGE=multi; English notes (22 Nov).
 
 
 ---------------------------------------------------------------------
