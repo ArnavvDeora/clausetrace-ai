@@ -1,6 +1,49 @@
-import { extractText, getDocumentProxy } from 'unpdf';
-import mammoth from 'mammoth';
+import { Worker } from 'node:worker_threads';
 import type { Block } from './split.js';
+
+/**
+ * pdf.js and mammoth are synchronous, CPU-heavy JavaScript. On the api's own thread a
+ * large file froze every live meeting's transcript and socket for as long as it took,
+ * so they run in a worker thread. The file lives outside src/ and is plain JavaScript:
+ * two levels up from both src/documents and dist/documents, so one path serves Vitest
+ * and production alike.
+ */
+const EXTRACT_WORKER = new URL('../../workers/extract-text.mjs', import.meta.url);
+
+/** A file that takes longer than this to read is refused, rather than holding a thread. */
+export const EXTRACT_TIMEOUT_MS = 30_000;
+
+type Extracted = { ok: true; pages: string[]; totalPages: number } | { ok: true; html: string };
+
+/** Runs the extraction in a fresh worker. Exported for tests (the timeout). */
+export function extractInWorker(
+  format: 'pdf' | 'docx',
+  bytes: Uint8Array,
+  timeoutMs = EXTRACT_TIMEOUT_MS,
+): Promise<Extracted> {
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(EXTRACT_WORKER, { workerData: { format, bytes } });
+    let settled = false;
+    const finish = (fn: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      void worker.terminate();
+      fn();
+    };
+    const timer = setTimeout(
+      () => finish(() => reject(new Error(`reading the file took longer than ${timeoutMs} ms`))),
+      timeoutMs,
+    );
+    worker.once('message', (msg: Extracted | { ok: false; message: string }) =>
+      finish(() => (msg.ok ? resolve(msg) : reject(new Error(msg.message)))),
+    );
+    worker.once('error', (err) => finish(() => reject(err)));
+    worker.once('exit', (code) =>
+      finish(() => reject(new Error(`the reader stopped unexpectedly (exit ${code})`))),
+    );
+  });
+}
 
 export type DocFormat = 'pdf' | 'docx' | 'markdown' | 'text';
 
@@ -57,7 +100,8 @@ const ENTITIES: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>
 const decode = (s: string): string => s.replace(/&(amp|lt|gt|quot|#39);/g, (m) => ENTITIES[m] ?? m);
 
 async function fromDocx(bytes: Uint8Array): Promise<Block[]> {
-  const { value: html } = await mammoth.convertToHtml({ buffer: Buffer.from(bytes) });
+  const extracted = await extractInWorker('docx', bytes);
+  const html = 'html' in extracted ? extracted.html : '';
   const blocks: Block[] = [];
   for (const m of html.matchAll(/<(h[1-6]|p|li)[^>]*>([\s\S]*?)<\/\1>/g)) {
     const text = squash(decode(m[2]!.replace(/<[^>]+>/g, ' ')));
@@ -68,8 +112,8 @@ async function fromDocx(bytes: Uint8Array): Promise<Block[]> {
 }
 
 async function fromPdf(bytes: Uint8Array): Promise<{ blocks: Block[]; pages: number }> {
-  const pdf = await getDocumentProxy(new Uint8Array(bytes));
-  const { totalPages, text } = await extractText(pdf, { mergePages: false });
+  const extracted = await extractInWorker('pdf', bytes);
+  const { totalPages, pages: text } = 'pages' in extracted ? extracted : { totalPages: 0, pages: [] };
   const blocks: Block[] = [];
   text.forEach((pageText, i) => {
     for (const paragraph of pageText.split(/\n\s*\n/)) {

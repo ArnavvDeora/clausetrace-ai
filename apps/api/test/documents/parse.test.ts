@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatOf, toBlocks } from '../../src/documents/parse.js';
+import { extractInWorker, formatOf, toBlocks } from '../../src/documents/parse.js';
 import { minimalPdf, minimalDocx } from './pdf-fixture.js';
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -59,5 +59,21 @@ describe('toBlocks', () => {
       { kind: 'heading', text: 'Retention' },
       { kind: 'paragraph', text: 'Logs are kept for 90 days & then deleted.' },
     ]);
+  });
+});
+
+describe('extractInWorker', () => {
+  it('reads a PDF in a worker thread', async () => {
+    const result = await extractInWorker('pdf', minimalPdf([['Retention', 'Logs are kept for 90 days.']]));
+    expect(result).toMatchObject({ ok: true, totalPages: 1 });
+  });
+
+  it('gives up on a file that takes too long, rather than holding a thread', async () => {
+    // Starting a worker alone takes longer than a millisecond, so this always times out.
+    await expect(extractInWorker('pdf', minimalPdf([['slow']]), 1)).rejects.toThrow(/longer than 1 ms/);
+  });
+
+  it('reports a damaged file as an error', async () => {
+    await expect(extractInWorker('pdf', new TextEncoder().encode('not a pdf'))).rejects.toThrow();
   });
 });

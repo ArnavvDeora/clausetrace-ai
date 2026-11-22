@@ -468,8 +468,10 @@ void (async () => {
   console.error(JSON.stringify({ msg: 'asr health consumer failed' }), err),
 );
 
+// Before listening. Loading the tagger's lexicon blocks the thread for 2-5 s; done after
+// listen, every room reconnecting after a restart sat frozen through it. Before, they
+// simply retry until the api is up, which is what they do during any restart anyway.
+warmTagger();
 httpServer.listen(port, () => {
   console.log(JSON.stringify({ msg: 'api listening', port }));
-  // After listening, so a health check is never kept waiting on the lexicon.
-  setImmediate(warmTagger);
 });
