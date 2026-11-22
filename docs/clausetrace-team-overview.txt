@@ -1,0 +1,1361 @@
+=====================================================================
+CLAUSETRACE AI v2: COMPLETE OVERVIEW FOR THE TEAM
+=====================================================================
+
+Written: 22 November 2026 (replaces the 19 November version)
+Code state: branch corpus-177, commit 494b962 (includes the copilot
+  recommendations, the small fixes and Team insights)
+Repository: https://github.com/ArnavvDeora/clausetrace-ai
+Evaluation (live demo): 5 December 2026. Feature freeze: 4 December.
+
+This file explains everything that has been built: what the product
+does, how each part of the backend works, which technologies and
+services we use and why, the database, the API, the tests, the
+evaluation numbers, deployment, and what is still left to do. It is
+long on purpose. Use the section list below to jump around.
+
+  1.  What ClauseTrace is, in one page
+  2.  Why v2 exists (what changed after the last evaluation)
+  3.  The big picture: architecture
+  4.  Technology stack, and why each piece was chosen
+  5.  External services (paid and free) and what each one does
+  6.  Repository layout: every app and package
+  7.  The life of one spoken sentence (end-to-end data flow)
+  8.  Ingest worker in detail (audio in, text out)
+  9.  The API server in detail (the brain)
+  10. Memory and retrieval (the core contribution)
+  11. AI features, one by one
+  12. Documents and the knowledge graph
+  13. The dashboard (frontend)
+  14. Database: every table and migration
+  15. HTTP API reference
+  16. Real-time socket events reference
+  17. Security, privacy, auth and multi-tenancy
+  18. Failure handling and graceful degradation
+  19. Configuration: environment variables
+  20. Testing
+  21. Evaluation: what we measured and the numbers
+  22. Deployment
+  23. Running it on your own laptop
+  24. What it costs
+  25. What is done, what is blocked, what is left
+  26. Known limitations (be ready for these questions)
+  27. Delivery history
+  28. Glossary
+  29. Where to find things
+
+
+---------------------------------------------------------------------
+1. WHAT CLAUSETRACE IS, IN ONE PAGE
+---------------------------------------------------------------------
+
+ClauseTrace is a "team memory copilot" for live meetings.
+
+It joins a team's meeting (Zoom, Google Meet, Microsoft Teams or a
+Discord voice channel), listens, and transcribes each person
+separately. While the team is still talking it:
+
+  - writes live notes: decisions, action items with owners, open
+    questions, and sections that depend on the type of meeting;
+  - works out what kind of meeting it is (incident, standup, planning
+    or brainstorm) and shows how confident it is;
+  - brings back the team's OWN history without anyone asking:
+    earlier decisions, earlier meetings, related public incident
+    post-mortems and the team's own uploaded documents;
+  - warns when a new decision contradicts an earlier decision or a
+    team document ("you decided 7 days, but data-policy.md says 90");
+  - tracks the meeting's agenda and ticks items off as they are
+    discussed and decided;
+  - files action items as GitHub issues, avoiding duplicates;
+  - answers typed questions about past meetings, with citations.
+
+When the meeting ends it writes a summary and stores the meeting and
+every decision back into memory, so the next meeting is better
+informed. Before a meeting it can produce a short brief of what is
+relevant (open action items, recent related decisions).
+
+The one-line claim for the report:
+  "Query-free, in-meeting retrieval over a team's own history, with
+   a closed write-back loop."
+
+What makes it different from Otter, Fireflies or Zoom AI Companion:
+those summarise each meeting on its own. ClauseTrace connects meetings
+to each other while they are happening, and catches contradictions.
+
+
+---------------------------------------------------------------------
+2. WHY V2 EXISTS
+---------------------------------------------------------------------
+
+v1 was framed as an "incident war-room assistant". The last evaluation
+raised three problems:
+  1. The demo was a 12-second replay with 5 transcript lines, not a
+     live call. It did not convince.
+  2. The problem was framed too narrowly (only incidents).
+  3. There was not enough AI: nothing reasoned about the conversation
+     while it was happening.
+
+v2 (design dated 15 October 2026) fixes all three:
+  - it is a real product you can try in a real call (no fake demos;
+    replays are kept only as developer tools);
+  - incidents are now one meeting type among four;
+  - many AI features run live (notes, classification, contradiction
+    checks, agenda tracking, ticket agent, Q&A, brief).
+
+On 12 November we decided to support Zoom, Google Meet and Teams, not
+only Discord, because that is where real teams meet.
+
+
+---------------------------------------------------------------------
+3. THE BIG PICTURE: ARCHITECTURE
+---------------------------------------------------------------------
+
+There are three programs we wrote, plus Postgres and Redis:
+
+  Zoom (RTMS) ----+
+  Meet/Teams -----+ (Recall.ai bot)
+  Discord voice --+
+                  |  separate audio per speaker (16 kHz PCM)
+                  v
+          +----------------+        +-------------------+
+          | ingest-worker  |------->|  Redis Stream     |
+          | (Node/TS)      | text   |  (durable queue)  |
+          | Deepgram ASR   | lines  +-------------------+
+          | Discord bot    |                  |
+          +----------------+                  v
+                                    +-------------------+
+                                    |  api  (Node/TS)   |
+                                    |  Express + Socket |
+                                    |  .io; all the AI  |
+                                    +-------------------+
+                                      |            |
+                         Postgres + pgvector    Socket.io (live)
+                         (all data + vectors)        |
+                                                     v
+                                            +----------------+
+                                            | web dashboard  |
+                                            | React + Vite   |
+                                            +----------------+
+
+  - ingest-worker: STATEFUL. Holds the live audio connections (Discord
+    voice, Zoom's stream, Recall's stream), sends audio to Deepgram,
+    and gets text back. Also runs the Discord bot (slash commands).
+    It has no database connection; it only writes transcript lines
+    into Redis and calls the api over HTTP.
+
+  - Redis Stream: a durable, replayable queue between the worker and
+    the api. If the api restarts, no lines are lost. If a browser
+    reconnects, it can be sent exactly the lines it missed ("seq"
+    based replay).
+
+  - api: STATELESS (it can be restarted or scaled). Reads lines from
+    Redis, cleans them, stores them in Postgres, runs every AI feature,
+    and pushes events to browsers over Socket.io. Also serves the
+    REST API and receives Zoom/Recall webhooks.
+
+  - web: the dashboard, a single-page React app. Served as static
+    files by Caddy in production.
+
+  - Postgres with the pgvector extension stores everything: meetings,
+    transcript, notes, decisions, action items, summaries, the
+    knowledge base, embeddings (vectors), documents, conflicts.
+
+  - The language model (Groq) is called by the api through an "LLM
+    router" that handles timeouts, retries and fallbacks.
+
+Design rule: every external provider sits behind an interface with a
+local implementation (WAV replay instead of a real call, local
+faster-whisper instead of Deepgram, Ollama instead of Groq). So the
+whole system can run with nothing leaving the machine, and every test
+runs against fakes with no network keys.
+
+Design rule: every behaviour that depends on the meeting type lives in
+"playbooks" (packages/playbooks). No other code checks a type name.
+
+
+---------------------------------------------------------------------
+4. TECHNOLOGY STACK, AND WHY
+---------------------------------------------------------------------
+
+Language and tooling
+  - TypeScript everywhere (backend and frontend), Node.js 20.
+  - pnpm workspaces (a "monorepo": several apps and packages in one
+    repo that import each other as @clausetrace/<name>).
+  - zod for schemas: every event and every model answer is validated
+    at runtime, so a malformed model response is caught, not stored.
+  - Vitest for unit tests, Playwright for end-to-end browser tests.
+
+Backend
+  - Express 4.19 (HTTP API).
+  - Socket.io 4.7 (real-time push to browsers, with rooms per meeting).
+  - ioredis 5.4 (Redis Streams client), in packages/bus.
+  - pg 8.12 (Postgres client). Plain SQL, no ORM.
+  - discord.js 14 + @discordjs/voice + @discordjs/opus (Discord bot
+    and voice receive; opus is compiled from source in Docker).
+  - ws 8 (raw WebSockets: Zoom RTMS, Recall audio, Deepgram).
+  - @huggingface/transformers 4.2 running the all-MiniLM-L6-v2
+    embedding model locally with ONNX (384-dimensional vectors). The
+    model file is baked into the Docker image, never downloaded at
+    runtime (a download would wreck search latency).
+  - unpdf 0.12.1 (PDF text) and mammoth 1.8.0 (Word .docx text) for
+    document upload, run in a worker thread (node:worker_threads).
+  - wink-pos-tagger 2.2.2: part-of-speech tags (noun, verb, proper
+    noun...) on every entity mention, locally, no model call.
+
+Data
+  - Postgres 16 + pgvector 0.8.6 (image pgvector/pgvector:0.8.6-pg16).
+    Vectors and relational data in one database, so one SQL query can
+    join "similar by meaning" with "belongs to this team".
+  - Redis 7.4 (image redis:7.4-alpine), append-only mode on.
+
+Frontend
+  - React 18.3, Vite, Tailwind CSS (colour tokens as CSS variables,
+    so light and dark themes share one set of class names), Zustand
+    4.5 (state store), socket.io-client, lucide-react (icons),
+    d3-force 3.0 (knowledge graph layout, drawn as SVG).
+
+AI
+  - Speech to text: Deepgram (streaming Nova model). Local fallback:
+    faster-whisper via an OpenAI-compatible server.
+  - Language model: Groq, model openai/gpt-oss-120b (an open-weights
+    reasoning model). Judge model for evaluation: openai/gpt-oss-20b.
+    Any OpenAI-compatible provider works as fallback (e.g.
+    OpenRouter), and Ollama (llama3.1:8b) as the last, local resort.
+  - Embeddings: local MiniLM (no API, no cost, no data leaves).
+  - Entity extraction: regex extractor by default (fast, free); an LLM
+    extractor is optional.
+
+Hosting
+  - One Linux server (Ubuntu 24.04, 2 vCPU, 4 GB RAM) running Docker
+    Compose: postgres, redis, api, worker, web (Caddy).
+  - Caddy 2.8 as web server and reverse proxy, with automatic HTTPS
+    (Let's Encrypt). Without a domain we use <server-ip>.sslip.io.
+
+Why these choices, briefly
+  - TypeScript end to end: one language, shared event types between
+    server and browser (packages/shared), so a renamed field breaks
+    the build instead of the demo.
+  - Redis Streams instead of direct calls: durability and replay.
+  - pgvector instead of a separate vector database: one system to run,
+    and tenant filtering in the same query.
+  - Groq: very fast inference (live notes need answers in seconds) and
+    cheap; gpt-oss-120b is strong at structured JSON output.
+  - Deepgram: low-latency streaming with interim results (~300 ms)
+    and "keyterm" boosting for technical words.
+  - Local embeddings and tagging: zero cost, zero latency to a third
+    party, private.
+
+
+---------------------------------------------------------------------
+5. EXTERNAL SERVICES
+---------------------------------------------------------------------
+
+  Service      Used for                         Cost / status
+  -----------  -------------------------------  ---------------------
+  Deepgram     Live speech to text              $200 free credit,
+                                                 no card. Key needed.
+  Groq         The language model                Free tier too small
+                                                 (~200K tokens/day).
+                                                 Paid tier needed:
+                                                 ~$0.15/M in,
+                                                 $0.60/M out.
+  Recall.ai    Bot that joins Meet/Teams (and    5 free hours, then
+               Zoom as fallback) and streams     ~$0.50/hour.
+               each person's audio to us
+  Zoom RTMS    Zoom's own live audio stream      ~$0.01/min Developer
+               (direct, no bot)                  Pack credits; no
+                                                 trial. Optional: we
+                                                 use Recall for Zoom
+                                                 instead.
+  GitHub API   Creating issues from action       Free (fine-grained
+               items                             token).
+  Discord      Bot + voice                       Free.
+  Server       Hosting everything                ~EUR 5.50/month
+                                                 (Hetzner) or $24/
+                                                 month (DigitalOcean).
+
+Why Recall.ai for Meet and Teams: Google closed its Meet Media API to
+new developers (it shuts down on 15 January 2027), and Teams media
+bots must be written in C#/.NET on Windows Server in Azure. Every
+commercial notetaker uses a bot that joins as a participant, so we
+do the same.
+
+
+---------------------------------------------------------------------
+6. REPOSITORY LAYOUT
+---------------------------------------------------------------------
+
+apps/
+  api/            The server. Express routes, Socket.io gateway, Redis
+                  consumer, all AI pipelines, database access.
+    src/index.ts        Wires everything together at startup.
+    src/server.ts       HTTP routes and auth middleware.
+    src/qa.ts           Question answering.
+    src/llm.ts          Builds the LLM router from env vars.
+    src/auth/jwt.ts     HS256 token sign/verify (roles: service,
+                        viewer).
+    src/socket/gateway.ts  Socket.io: rooms, snapshot on join, replay.
+    src/db/             One file per table group (SQL lives here).
+    src/pipeline/       consumer, enrich, queue, notes, classify,
+                        contradict, closure, summary, brief, tickets,
+                        ticket-service, asr-health.
+    src/retrieval/      Hybrid search: arms.ts, rrf.ts, search.ts.
+    src/documents/      parse.ts, split.ts, ingest.ts (uploads).
+    workers/extract-text.mjs  PDF/Word reading, in a worker thread.
+    src/graph/build.ts  Knowledge graph assembly.
+    src/integrations/   recall.ts, github.ts, config.ts (the Zoom
+                        webhook is handled in server.ts).
+    src/routes/         documents.ts, graph.ts.
+
+  ingest-worker/  The audio side.
+    src/sources/        discord-voice.ts, zoom-rtms.ts, recall.ts,
+                        wav-replay.ts (one "source" per platform).
+    src/transcribers/   deepgram.ts (+ connection, protocol),
+                        faster-whisper.ts, stub.ts, keyterms.ts.
+    src/audio/vad.ts    Silence gate (do not pay to transcribe
+                        silence).
+    src/bot/            Discord slash commands and their handlers.
+    src/discord/        Discord client and the voice watchdog (rejoin).
+    src/pipeline.ts     Source -> transcriber -> Redis.
+    src/consent.ts      Reports the "this call is being recorded"
+                        notice to the api.
+
+  web/            The dashboard (React).
+    src/App.tsx         The shell: sidebar + the current view.
+    src/nav.ts          Routes in the query string (no router).
+    src/theme.ts        Light/dark theme.
+    src/shell/Sidebar.tsx   Navigation and meeting history.
+    src/Landing.tsx     Home page.
+    src/views/MeetingView.tsx  The meeting room.
+    src/panels/         Transcript, Notes, Agenda, Brief, Matches
+                        (memory), Contradictions, EntityTagBar,
+                        OpenItems, TicketsFeed.
+    src/components/     AskBox, DocumentsPanel, JoinCall, headers,
+                        dialogs.
+    src/graph/          GraphView, NodePanel, layout.
+    src/store/meetingStore.ts  Zustand store: one reducer applies
+                        every socket event.
+
+packages/
+  shared/      Event schemas (zod) shared by server and browser; PCM
+               audio helpers; degradation levels.
+  bus/         Redis Streams wrapper (transcript stream, control
+               stream, health, post-mortem trigger).
+  llm/         The LLM router and the OpenAI-compatible client
+               (Groq, OpenRouter, Ollama all speak this API), JSON
+               parsing, a FakeLLM for tests.
+  embed/       Local MiniLM embedder (loads from models/ only).
+  extract/     Regex entity extractor (error codes, stack traces,
+               file paths, API endpoints, service names).
+  nlp/         Text processing: secret redactor, ASR repair, entity
+               normaliser, part-of-speech tagger (pos.ts), situation
+               builder (what to search for), incident state
+               suggestions, post-mortem generators, optional LLM
+               extractors.
+  playbooks/   The four meeting types and their sections.
+  corpus/      Mining public post-mortems into structured JSON.
+  eval/        Evaluation harnesses (entities, retrieval, ASR,
+               judge, meetings, agreement statistics, study).
+
+db/migrations/   001 to 016, plain SQL, run in order at api startup.
+deploy/          compose.yml, Caddyfile, setup.sh, .env.example.
+docker-compose.yml   Local Postgres (port 5433) + Redis (port 6380).
+Dockerfile       One build, three images: api, worker, web.
+scripts/         CLI tools (seeding, minting tokens, eval, demo).
+fixtures/        Corpus JSON, benchmark data, eval-v2 datasets,
+                 sample documents, test audio.
+e2e/             Playwright end-to-end tests.
+models/          The ONNX embedding model (downloaded by pnpm models).
+docs/            Specs, plans, results, deploy and platform guides.
+
+
+---------------------------------------------------------------------
+7. THE LIFE OF ONE SPOKEN SENTENCE
+---------------------------------------------------------------------
+
+Say Priya, in a Google Meet call, says: "Let's delete the logs after
+seven days."
+
+ 1. Recall.ai's bot is in the call. It streams Priya's audio (her own
+    separate stream, base64 16-bit PCM at 16 kHz) over a WebSocket to
+    wss://DOMAIN/recall/<meeting>, which Caddy forwards to the worker
+    on port 8090. The connection carries a per-meeting token issued
+    by the api.
+ 2. The worker's silence gate (VAD) drops silent chunks. Speech goes
+    to Deepgram over a streaming WebSocket (one per speaker), with
+    keyterms boosted (service names, technical terms) and a KeepAlive
+    every few seconds.
+ 3. Deepgram returns interim text (grey, may change) and then a final
+    line. The worker writes each one to the Redis Stream as a
+    "transcript:segment" with speaker, text, timestamp, isFinal.
+ 4. The api's consumer reads the stream. Before anything is stored or
+    shown, it:
+      - redacts secrets (passwords, tokens, connection strings, card
+        numbers) and logs only the kind and count, never the value;
+      - repairs ASR mistakes against the keyterm dictionary (e.g.
+        "payment svc" -> "payment-svc"), conservatively.
+ 5. The line is stored in transcript_segments (idempotent: a repeated
+    line with the same id is not stored twice) and broadcast to every
+    browser in the meeting's Socket.io room.
+ 6. In parallel (never blocking the transcript), enrichment:
+      - entity extraction (error codes, file paths, endpoints...),
+        each mention tagged with its part of speech;
+      - the situation builder decides whether the conversation has
+        moved enough to search memory again (last 60 seconds of talk,
+        debounced 2 s, at least every 15 s when active);
+      - hybrid retrieval returns matches -> "match:historical" event
+        -> the Memory tab on the dashboard.
+ 7. The notes engine has been collecting final lines. After 8 new
+    lines or 30 seconds, it sends the previous notes plus the new
+    lines to the language model, which returns updated notes as JSON:
+    now including the decision "Delete logs after 7 days", citing the
+    line's id. Bullets without valid citations are dropped. The same
+    call updates agenda status and detects "make a ticket for that".
+ 8. The new decision goes to the contradiction checker. It finds the
+    3 nearest earlier decisions and up to 2 passages of the team's
+    documents (cosine >= 0.55). The model labels each pair:
+    contradicts / updates / consistent, with a reason. The policy
+    passage "logs are retained for 90 days" -> "contradicts" ->
+    "memory:contradiction" event -> a red warning card quoting the
+    document, stored in memory_conflicts.
+ 9. When the meeting ends, closure runs: a summary is written
+    (model, or a template if the model is unavailable), the summary
+    and every decision are embedded and stored as knowledge documents.
+    "Delete logs after 7 days" is now memory for the next meeting.
+
+
+---------------------------------------------------------------------
+8. INGEST WORKER IN DETAIL
+---------------------------------------------------------------------
+
+Purpose: turn live audio from any platform into transcript lines in
+Redis. One worker can run several meetings at once.
+
+Audio sources (apps/ingest-worker/src/sources)
+  - discord-voice.ts: the bot joins a voice channel and receives each
+    user's Opus audio separately, decoded to PCM.
+  - zoom-rtms.ts: Zoom Realtime Media Streams spoken directly (no SDK;
+    Zoom's SDK only ships for linux-x64 and macOS ARM). When a Zoom
+    meeting starts, Zoom calls our webhook (meeting.rtms_started); the
+    api tells the worker; the worker opens two sockets to Zoom
+    (signalling + media), signs the handshake with HMAC-SHA256 of
+    "clientId,meetingUuid,streamId", and asks for one audio stream per
+    participant (raw L16, 16 kHz mono). No resampling needed.
+  - recall.ts: a WebSocket SERVER (Recall connects to us). Accepts only
+    connections with the meeting's token, which stops working when the
+    meeting ends.
+  - wav-replay.ts: replays a WAV file as if it were a call (tests and
+    developer replays).
+
+Transcribers (src/transcribers)
+  - deepgram.ts: streaming WebSocket per speaker. Interim results,
+    final results, KeepAlive, reconnect with backoff. Keyterm boosting
+    (capped at 100, Deepgram's limit). Each utterance gets a fresh
+    external id so lines are idempotent.
+  - faster-whisper.ts: local alternative. Buffers 4-second windows, so
+    no interim results and higher delay. Fallback only.
+  - stub.ts: for tests.
+
+Silence gate (audio/vad.ts): root-mean-square loudness threshold with
+a short "hangover" so word endings are not clipped. Silence is not
+sent to Deepgram, which saves money.
+
+Discord bot (src/bot, src/discord)
+  Slash commands:
+    /clausetrace join [title] [agenda:"a; b; c"]
+        bot joins your voice channel, opens a meeting, posts a
+        recording notice and the live dashboard link.
+    /clausetrace end        close the meeting, post the summary.
+    /clausetrace brief [topic]   pre-meeting brief.
+    /clausetrace dashboard  private link to the team dashboard.
+    /ask <question>         cited answer from team memory.
+  The voice watchdog rejoins automatically if Discord drops the bot
+  (Discord moves bots between voice servers; it waits a moment first).
+  Replies are deferred because Discord requires an answer within 3 s.
+
+Consent: the worker posts the recording notice and reports its
+message id back to the api (the worker has no database). A failure
+here is logged loudly, because an unrecorded notice is a compliance
+gap.
+
+Health: if transcription stops, the worker reports it, and the api
+shows "transcript stopped" (degradation level 4) instead of letting
+the room think everyone went quiet.
+
+
+---------------------------------------------------------------------
+9. THE API SERVER IN DETAIL
+---------------------------------------------------------------------
+
+Startup (src/index.ts): runs database migrations, loads the embedding
+model, builds the LLM router from env vars and logs what it is using
+(auth mode, LLM provider, where transcript text goes, which platforms
+are configured, GitHub repo). Loads the part-of-speech lexicon (2-5 s,
+done before the server starts listening so no request waits on it).
+Then starts consumers and the HTTP + Socket.io server on port 8080.
+
+The consumer (pipeline/consumer.ts): reads the Redis Stream per
+meeting (started on demand when a browser subscribes, or via
+POST /api/meetings/:id/consume). Redacts, repairs, stores,
+broadcasts, then hands the line to enrichment WITHOUT waiting, so a
+slow AI call never delays the transcript.
+
+The enrichment queue (pipeline/queue.ts): per-meeting queue with
+backpressure. Queue depth decides the degradation level (section 18).
+
+Per-meeting engines (kept in memory, one per live meeting):
+  - notes engine (every 30 s or 8 new final lines; stretches to 60 s
+    when needed; a final update at close so the last words count);
+  - type classifier;
+  - contradiction checker;
+  - "last matches" and "contradictions" lists so a reconnecting
+    browser gets its screen back.
+A single 5-second timer drives all notes engines.
+
+The Socket.io gateway (socket/gateway.ts): a browser joins a room per
+meeting, after the same token check as HTTP. On join it receives a
+SNAPSHOT: current state, entities (with part-of-speech tags), notes,
+meeting type, agenda, brief, filed tickets, last memory matches,
+conflict warnings (rebuilt from the database after a restart), and
+then any transcript lines after the last "seq" it saw. Snapshot events
+use ids starting "0-" so they always sort below real Redis ids and
+never break the replay.
+
+Closure (pipeline/closure.ts), when a meeting ends:
+  - incident meetings: a structured post-mortem (LLM or template),
+    using the meeting transcript, entities and similar past incidents
+    from the team's own memory;
+  - other meetings: a summary in the playbook's shape;
+  - both: the summary and each decision are embedded and written as
+    knowledge documents (sources MEETING / SUMMARY and DECISION).
+  The post-mortem/summary always exists, even when the model is down
+  (template fallback, clearly marked as such).
+
+
+---------------------------------------------------------------------
+10. MEMORY AND RETRIEVAL (THE CORE CONTRIBUTION)
+---------------------------------------------------------------------
+
+Everything the team can "remember" lives in ONE index:
+knowledge_docs (one row per memory item) + knowledge_chunks (the text
+pieces that are searched, each with a 384-number embedding) +
+doc_entities (identifiers found in it).
+
+Sources of memory (knowledge_docs.source):
+  MINED_PUBLIC  public post-mortems mined from the internet (177 docs)
+  SYNTHETIC / AUTHORED   hand-made corpus items for tests and eval
+  MEETING       a closed meeting's summary / post-mortem
+  DECISION      one decision from a closed meeting
+  DOCUMENT      one passage of an uploaded team document
+
+Each playbook says which kinds it may search:
+  incident:   corpus, meeting, decision, document
+  standup:    meeting, decision
+  planning:   meeting, decision, document
+  brainstorm: meeting, decision, document
+
+Hybrid search: three "arms", fused
+  1. Entity arm: identifiers in common (e.g. ERR_5011, payment-svc),
+     weighted by IDF (rare identifiers count more).
+  2. Lexical arm: Postgres full-text search (ts_rank_cd). The query is
+     capped at 45 terms (RETRIEVAL_MAX_QUERY_TERMS) because ranking
+     cost grows with query length.
+  3. Semantic arm: pgvector cosine similarity between the query's
+     embedding and every chunk's embedding.
+  Each arm returns up to 50 candidates. The three ranked lists are
+  merged with Reciprocal Rank Fusion: score = sum of 1/(60 + rank).
+  RRF uses ranks, not raw scores, because the three scores are on
+  incomparable scales. Each match carries its per-arm contributions,
+  so the dashboard can say why it was found.
+
+What is searched (the "situation"): not single words, but the last
+60 seconds of talk plus the entities in play. A query fires only when
+the situation has really changed (debounced 2 s, ceiling 15 s, and a
+single generic entity is not enough on its own).
+
+Scoping: live searches are always restricted to the team's org and
+exclude the current meeting's own write-back.
+
+Team documents use a separate exact search (nearestPassages) for
+contradiction checks, because the HNSW vector index filters AFTER
+taking ~40 nearest candidates from the whole table, and a team's few
+passages would lose to the 177-document public corpus.
+
+The public corpus: built from danluu/post-mortems. Each article is
+mined by the language model into structured JSON (summary, symptoms,
+root cause, resolution, identifiers, source link; never verbatim
+article text), committed to fixtures/corpus/, then seeded into
+Postgres with pnpm seed:corpus. Mining is incremental and resumes
+after rate limits.
+
+
+---------------------------------------------------------------------
+11. AI FEATURES, ONE BY ONE
+---------------------------------------------------------------------
+
+All model calls go through the LLM ROUTER (packages/llm):
+  - one interface: complete({messages, schema})
+  - 8-second timeout per call
+  - on HTTP 429 (rate limit) waits if retry-after is short (<= 2 s),
+    otherwise moves on
+  - ordered fallback: Groq -> LLM_FALLBACK_* provider -> Ollama
+  - extra token headroom for reasoning models (gpt-oss spends hidden
+    "reasoning" tokens from the same budget; without headroom the JSON
+    is cut off)
+  - egress check: if the operator chose local-only, a Groq key in the
+    environment is ignored
+  - every answer is validated with zod; invalid JSON is rejected.
+
+11.1 Meeting type classifier (pipeline/classify.ts)
+  Reads the first ~60 seconds (and at least ~40 words) plus each
+  playbook's description, returns {type, confidence, reason}. If
+  confidence < 0.7 it re-checks once at 3 minutes. Never overrides a
+  type a person chose. Driven by transcript arrival, not a timer.
+
+11.2 Live notes (pipeline/notes.ts)
+  Rolling notes in the playbook's sections (e.g. standup: Updates,
+  Blockers; incident: Impact, Timeline, Hypotheses; planning: Open
+  questions, Discussion; brainstorm: Topics, Ideas) plus decisions,
+  action items (with owners) and open questions. Every bullet must
+  cite transcript line ids; uncited bullets are dropped. Hovering a
+  bullet highlights its lines. Decisions and action items are stored
+  in their own tables. The same call tracks the agenda and flags
+  explicit "make a ticket for that" requests, so these cost no extra
+  model calls.
+
+11.3 Agenda tracking
+  Set at join (agenda:"a; b") or edited on the dashboard. Status only
+  moves forward: pending -> discussed -> decided, and each change
+  cites the lines that moved it.
+
+11.4 Memory ("seen before")
+  The hybrid search results shown live, labelled by source ("Ours"
+  for the team's own meetings, "Doc" for documents, public incidents).
+
+11.5 Contradiction checker (pipeline/contradict.ts)
+  For each new decision: 3 nearest stored decisions + up to 2 team
+  document passages (cosine >= 0.55). The model labels each pair
+  contradicts / updates / consistent with a one-line reason.
+  Contradicts and updates become warning cards (with a quoted excerpt
+  for documents), are persisted in memory_conflicts, and replay after
+  an api restart. A decision is checked once; a failed check is
+  retried on the next update.
+
+11.6 Question answering (src/qa.ts)
+  Typed in the dashboard's Ask box or via /ask in Discord. Retrieves
+  from team memory, then the model answers ONLY from those sources and
+  must cite them by number (checked). If nothing relevant is found:
+  "I couldn't find anything in your team's memory about that." With
+  no model, it returns the memories themselves.
+
+11.7 Pre-meeting brief (pipeline/brief.ts)
+  On meeting open (or /clausetrace brief [topic]): open action items,
+  the team's earlier decisions nearest the topic, open questions and
+  agenda, turned into a short brief with numbered, checkable
+  citations. Stored in meeting_briefs. With no model, the brief is
+  the sources themselves.
+
+11.8 Ticket agent (pipeline/tickets.ts, ticket-service.ts)
+  A small tool-using agent with tools: search issues, create issue,
+  comment on issue, skip. Triggers: "Create issue" button, "File all
+  action items", or saying "make a ticket for that". Rules enforced
+  in CODE, whatever the model says:
+    - cannot create before searching;
+    - can only comment on issues the search returned;
+    - can only use labels the repository already has;
+    - at most four steps.
+  If an open issue already covers it -> comments there ("Added to
+  existing"). If it is not real work -> skips. Issues end with the
+  meeting name/date, the quoted transcript lines and a link. Owners
+  can be mapped to GitHub logins (GITHUB_ASSIGNEES). Without a model,
+  a no-model fallback does a title search then creates.
+
+11.9 Summaries and post-mortems (pipeline/summary.ts, nlp/postmortem)
+  At close. Uses the notes plus the tail of the transcript (the end is
+  where conclusions are). Template fallback is deterministic, so every
+  closed meeting has a summary.
+
+11.10 Entity extraction, part-of-speech tags and incident state
+  Regex extractor for ERROR_CODE, STACK_TRACE, FILE_PATH,
+  API_ENDPOINT, SERVICE_NAME (carefully tuned to avoid English words).
+  Entities accumulate mentions across the call. Each mention carries
+  a Penn Treebank part-of-speech tag (NNP, NN, CD, VB...) from the
+  sentence it was said in, shown in the entity tag bar. For incident
+  meetings, phrases like "the fix is out" suggest a lifecycle move
+  (DETECTED -> INVESTIGATING -> MITIGATING -> MONITORING ->
+  RESOLVED); a person confirms it.
+
+11.11 Copilot recommendations (merged 22 Nov)
+  Worked out in the same model call as the live notes, so no extra
+  calls. Up to three per update, each citing the transcript lines it
+  rests on (bullets without citations are dropped, as for notes).
+  Three kinds, each wired to a real action: advice (read and set
+  aside), agenda (adds the item to the agenda), state (moves the
+  incident lifecycle; incidents only). The model is shown the
+  conflicts flagged so far and told to address them first. Event
+  recommendations:update (replace semantics), replayed to a
+  reconnecting dashboard. Shown as cards in the Live AI tab with
+  "Why? n lines", action buttons that report failure, per-reader
+  dismissal, and a rule-based "File N issues" card.
+
+11.12 Team insights (analytics, merged 22 Nov)
+  No model call. Meetings per week and by type, hours met, decisions,
+  action items done and overdue, conflicts caught, each speaker's
+  share of the words spoken, and the identifiers the team keeps
+  naming, over 7 / 30 / 90 days. Share of words, not talk time:
+  transcript lines carry no duration. SQL in db/analytics.ts, pure
+  calculations in analytics/compute.ts, routes in routes/analytics.ts,
+  page in web views/InsightsView.tsx (plain SVG/CSS bars, one colour,
+  each chart with an accessible table). Weeks are Monday-start and
+  bucketed by Postgres in the same timezone as the date window, so the
+  weekly bars always add up to the total.
+
+
+---------------------------------------------------------------------
+12. DOCUMENTS AND THE KNOWLEDGE GRAPH
+---------------------------------------------------------------------
+
+Document upload
+  - Formats: PDF (unpdf), Word .docx (mammoth), Markdown, plain text.
+  - Endpoint: POST /api/documents?name=<file>&orgId=<org>, raw file as
+    the request body (no multipart, nothing written to disk).
+  - Limits: 10 MB, 400 passages (~80,000 words), at least 20 words.
+    Damaged or password-protected files get a clear 422 message; too
+    large gets a JSON 413; wrong type gets 415.
+  - PDF and Word reading runs in a worker thread with a 30-second
+    limit, so a large upload never freezes live meetings (a 300-page
+    PDF takes ~7 s; the server's main thread never stalls > ~0.1 s).
+  - Uploading the same file twice returns the existing one (unique on
+    team + content hash).
+  - NO model calls at upload (costs nothing): parse -> split into
+    passages of 150-250 words at headings and page breaks (sentences
+    are never rewritten) -> embed locally -> store.
+  - Each passage is one knowledge_docs row (source DOCUMENT) with
+    title "file · locator" (e.g. "data-policy.md · Retention",
+    "Policy.pdf · p. 4"), and one PASSAGE chunk.
+  - Passages are cited by Q&A and the memory panel, and checked by the
+    contradiction checker. Removing a document removes its passages
+    and its warnings (cascade).
+
+Knowledge graph
+  - GET /api/graph builds nodes and edges from existing tables with SQL
+    plus a pure function (graph/build.ts). No extra AI.
+  - Nodes: person, meeting, decision, action item, document, topic.
+  - Edges: spoke_in, decided_in, owns, action_of, mentions,
+    contradicts (red), updates. Every edge carries its evidence.
+  - Limits: at most 300 nodes; a topic needs at least 2 links; default
+    window 90 days (documents are always included); "focus" shows two
+    hops around one node.
+  - Web page: ?graph=1, force-directed layout (d3-force), click a node
+    to see the quote behind it; document nodes link back to the
+    Documents page.
+
+
+---------------------------------------------------------------------
+13. THE DASHBOARD (FRONTEND)
+---------------------------------------------------------------------
+
+Redesigned (merged 22 November): a Gemini-style shell with a sidebar,
+light and dark themes, and a tabbed meeting room.
+
+Shell
+  - Sidebar (collapsible; remembered per browser): Home, Knowledge
+    Graph, Team Insights, Team Documents (with a count), and the
+    meeting history with a live dot on meetings in
+    progress. Theme toggle (light/dark).
+  - On phones the sidebar becomes a top bar with icon links.
+  - If a link's token has expired, the whole app shows "This link has
+    expired".
+
+Routes (query string; every view is a link you can send someone):
+  /                    Home
+  ?meeting=<id>        a meeting's room
+  ?graph=1             the knowledge graph
+  ?view=documents      the team's documents
+  ?view=insights       team insights
+  ?mode=search         search-only mode (user-study control)
+  ?org=<id>            the team; carried on every link
+  #t=<token>           the login token from a bot link (kept in the
+                       fragment so it never reaches server logs)
+
+Home: what ClauseTrace is, "Add ClauseTrace to a meeting" (paste a
+Meet/Teams/Zoom link -> Recall bot), the team's meetings with counts
+of decisions, action items and conflicts, open action items.
+
+Meeting room (three columns):
+  - left: the live transcript (per-speaker colours, interim lines
+    marked, entities highlighted, windowed for long calls, lines
+    highlighted when a note citing them is hovered, screen-reader
+    friendly as a polite live log), with an entity tag bar showing
+    each identifier and its part of speech;
+  - middle: tabs "Notes" (playbook sections, decisions, action items
+    with "Create issue" buttons and "File all action items"; the
+    incident lifecycle stepper for incidents) and "Agenda";
+  - right: "AI Copilot" with tabs "Memory" (seen-before matches with
+    reasons, count badge) and "Live AI" (conflict warnings, brief,
+    tickets feed), plus the Ask box;
+  - header: title, meeting-type chip (AI or user, confidence, change
+    control), status pill (health/degradation), close button;
+  - summary / post-mortem dialogs at the end, in the new design.
+  - The mockup's "Simulate Live" button was left out on purpose (it
+    would show fake data).
+
+Documents page: upload, list with an excerpt per document, remove.
+
+State: one Zustand store, one reducer that applies every socket event.
+Reconnects resume from the last seq.
+
+Home also shows who spoke in each meeting. The Live AI tab carries the
+copilot recommendation cards (section 11.11).
+
+Team insights page: window selector (7/30/90 days), six stat tiles
+(meetings, hours met, decisions, action items done, overdue, conflicts
+caught), meetings per week, meetings by type, share of words by
+speaker, the identifiers the team keeps naming, and a meetings table
+linking to each meeting.
+
+
+---------------------------------------------------------------------
+14. DATABASE: TABLES AND MIGRATIONS
+---------------------------------------------------------------------
+
+Migrations run automatically at api startup, in order:
+
+  001_init            orgs, incidents (later meetings),
+                      transcript_segments, incident_state enum
+  002_ingestion       meetings.channel_id
+  003_knowledge       knowledge_docs, knowledge_chunks, doc_entities,
+                      enums doc_source, chunk_kind, entity_type
+  004_entity_vocab    entity type list fixed to the shared schema
+  005_live_entities   entities, entity_mentions, redaction_log
+  006_postmortems     postmortems
+  007_state_trans.    incident_state_transitions
+  008/009_study       study_sessions, study_events, study_relevance
+                      (the user study)
+  010_meetings        incidents renamed to meetings; type,
+                      type_source, type_confidence, title, agenda...
+  011_notes           meeting_notes (versioned JSON), decisions,
+                      action_items (status open/done, owner, due,
+                      citations)
+  012_memory          SUMMARY and DECISION kinds, meeting_summaries
+  013_brief_agenda    meeting_briefs
+  014_platforms       meetings.platform, meetings.external_id
+                      (unique per platform: a Zoom meeting is opened
+                      once)
+  015_tickets         action_items.issue_number, issue_url
+  016_documents       documents, knowledge_docs.document_id,
+                      memory_conflicts, DOCUMENT/PASSAGE kinds
+
+Key tables
+  orgs                 a team (one Discord server or dashboard team)
+  meetings             one per call: type, title, state, platform,
+                       agenda, created/closed times
+  transcript_segments  every line: speaker, text, isFinal, ts, seq
+                       (no duration: hence "share of words")
+  entities, entity_mentions   identifiers found live, with evidence
+  meeting_notes        latest notes JSON per meeting (versioned)
+  decisions            one row per decision, with cited line ids
+  action_items         text, owner, due, open/done, GitHub issue link
+  meeting_summaries / postmortems   end-of-meeting documents
+  meeting_briefs       the brief and agenda state
+  knowledge_docs       one memory item (any source)
+  knowledge_chunks     searchable text + vector(384)
+  doc_entities         identifiers per memory item (entity arm)
+  documents            uploaded files (name, type, size, hash, pages)
+  memory_conflicts     every contradiction warning raised
+  redaction_log        that a secret was removed (kind and count only)
+
+Every org-scoped table has org_id and a row-level-security policy
+(see section 17 for the honest status of RLS).
+
+
+---------------------------------------------------------------------
+15. HTTP API REFERENCE
+---------------------------------------------------------------------
+
+Health and setup
+  GET   /api/health
+  GET   /api/integrations            which platforms are configured
+  POST  /api/links                   mint a dashboard link (bot)
+
+Meetings
+  GET   /api/meetings                list (with decision, action-item
+                                     and conflict counts)
+  POST  /api/meetings                open a meeting; with meetingUrl,
+                                     also sends the Recall bot
+  GET   /api/meetings/:id
+  PATCH /api/meetings/:id/type       a person overrides the type
+  PUT   /api/meetings/:id/agenda     edit the agenda
+  POST  /api/meetings/:id/consume    start reading its stream
+  POST  /api/meetings/:id/consent    record the consent notice
+  POST  /api/meetings/:id/close      end it -> summary + write-back
+  GET   /api/meetings/:id/summary
+  GET   /api/meetings/:id/postmortem
+  GET   /api/meetings/:id/brief
+
+Memory and AI
+  POST  /api/search                  hybrid search (situation +
+                                     entities -> ranked matches with
+                                     per-arm signals)
+  POST  /api/ask                     cited Q&A
+  POST  /api/brief                   brief for a topic
+  GET   /api/graph                   knowledge graph
+
+Analytics
+  GET   /api/analytics?days=30       team insights (1..365, default 30)
+  GET   /api/meetings/:id/analytics  one meeting's figures
+
+Action items and tickets
+  GET   /api/action-items
+  PATCH /api/action-items/:id        e.g. mark done
+  POST  /api/meetings/:id/tickets    file one action item
+  POST  /api/meetings/:id/tickets/all  file all
+
+Documents
+  POST   /api/documents?name=&orgId=  upload (raw body)
+  GET    /api/documents               (each with an excerpt)
+  DELETE /api/documents/:id
+
+Webhooks (open routes, each verified by its own signature/token)
+  POST  /integrations/zoom/webhook   Zoom RTMS start/stop (+ URL
+                                     validation challenge)
+  POST  /integrations/recall/webhook Recall bot status (?token=)
+
+User study
+  POST  /api/study/sessions, /api/study/sessions/:id/events,
+        /api/study/sessions/:id/finish
+
+
+---------------------------------------------------------------------
+16. REAL-TIME SOCKET EVENTS
+---------------------------------------------------------------------
+
+All defined with zod in packages/shared/src/events.ts:
+
+  transcript:segment     a transcript line (interim or final)
+  entity:extracted       an identifier found (mentions carry pos)
+  match:historical       memory results with per-arm signals
+  notes:update           new notes version
+  meeting:type           type, source (ai/user), confidence, reason
+  meeting:state          incident lifecycle state
+  state:suggested        a suggested lifecycle move
+  agenda:update          agenda items and status
+  brief:ready            the pre-meeting brief
+  memory:contradiction   a conflict warning (decision or document)
+  recommendations:update the copilot's current recommendation cards
+  ticket:filed           created / commented / skipped, with link
+  summary:ready          summary written
+  postmortem:ready       post-mortem written
+  pipeline:health        degradation level changes
+
+Every event has a meetingId and a seq (Redis stream id or "0-n" for
+snapshot replays).
+
+
+---------------------------------------------------------------------
+17. SECURITY, PRIVACY, AUTH, MULTI-TENANCY
+---------------------------------------------------------------------
+
+Auth
+  - Set AUTH_JWT_SECRET and every request needs an HS256 token with an
+    "org" claim. Unset = open development mode (the api announces
+    which mode it is in at startup).
+  - Two roles: "service" (the bot/worker: opens meetings, mints links)
+    and "viewer" (a person who opened a link).
+  - Dashboard links carry a 30-day viewer token in the URL fragment
+    (#t=...), which browsers never send to servers.
+  - The verifier checks the algorithm FIRST (rejects "alg: none"
+    attacks) and compares signatures in constant time.
+  - Revoking access: rotate AUTH_JWT_SECRET (invalidates every link
+    and the worker's token; mint a new one with
+    scripts/mint-token.mjs).
+  - By design, anyone with a team link can upload and remove documents
+    (the link IS team membership).
+
+Tenancy
+  - Another team's meeting answers 404, not 403 (403 would confirm it
+    exists). The socket checks the same claim as HTTP.
+  - Row-level-security policies exist on every org-scoped table, and
+    a test proves they isolate rows. They are NOT yet the enforcing
+    barrier: the api connects as the table owner, which bypasses RLS.
+    Isolation is enforced in the application queries. Making RLS the
+    barrier is one "force row level security" per table plus a
+    restricted role.
+
+Privacy
+  - Secret redaction runs before text reaches Postgres, the model or
+    any browser.
+  - Recording is visible: Discord posts a notice; Zoom shows an app is
+    accessing the meeting; on Meet/Teams the bot is a visible
+    participant someone must admit.
+  - Local mode (Ollama + faster-whisper + local embeddings) sends
+    nothing outside the machine.
+  - Caddy adds HSTS, nosniff and no-referrer headers; logs record paths
+    only.
+
+
+---------------------------------------------------------------------
+18. FAILURE HANDLING AND GRACEFUL DEGRADATION
+---------------------------------------------------------------------
+
+Degradation levels (shown on the status pill):
+  0  normal
+  1  busy: queue depth > 10, waiting lines are processed in batches
+  2  overloaded: depth > 30, memory searches pause, entities continue
+  3  the AI extractor failed, regex extractor took over (stays for the
+     rest of the meeting)
+  4  speech-to-text stopped: transcript paused, everything on screen
+     stays
+
+Other protections
+  - Each AI feature fails independently; none blocks the transcript.
+  - Deepgram: KeepAlive, reconnect with backoff; Redis keeps lines.
+  - Discord: automatic rejoin; deferred replies; rate-limited posting.
+  - LLM: timeout, retry, fallback chain; notes interval stretches.
+  - Summaries/post-mortems: template fallback, always produced
+    (195/195 valid in v1 measurement, many written by the template
+    while the free tier was exhausted).
+  - Writes are idempotent (keyed by segment id / unique constraints).
+  - Conflict warnings and filed tickets survive an api restart.
+  - Document reading is off the main thread with a time limit.
+
+
+---------------------------------------------------------------------
+19. CONFIGURATION: ENVIRONMENT VARIABLES
+---------------------------------------------------------------------
+
+Production values live ONLY in deploy/.env on the server (root-only).
+Never commit keys, never paste them in chat.
+
+  DOMAIN                  dashboard address (or <ip>.sslip.io)
+  POSTGRES_PASSWORD       generated by setup.sh
+  AUTH_JWT_SECRET         generated by setup.sh
+  DEEPGRAM_API_KEY        speech to text
+  GROQ_API_KEY, GROQ_MODEL (default openai/gpt-oss-120b)
+  LLM_FALLBACK_NAME / _BASE_URL / _MODEL / _API_KEY   second provider
+  OLLAMA_BASE_URL, OLLAMA_MODEL   local model (last resort)
+  LLM_PROVIDER, NER_PROVIDER      provider selection (e.g. ollama)
+  ZOOM_CLIENT_ID, ZOOM_CLIENT_SECRET, ZOOM_WEBHOOK_SECRET
+  RECALL_API_KEY, RECALL_BASE_URL (region), RECALL_WEBHOOK_TOKEN
+  RECALL_WS_PORT          worker port for Recall audio (8090)
+  GITHUB_TOKEN, GITHUB_REPO (owner/name), GITHUB_ASSIGNEES
+  DISCORD_BOT_TOKEN, DISCORD_GUILD_ID
+  ORG_ID, API_TOKEN       the team and the worker's service token
+                          (filled by setup.sh)
+  DATABASE_URL, REDIS_URL, PORT, CORS_ORIGIN, PUBLIC_URL, WEB_URL,
+  API_URL                 wiring (compose sets these)
+  AUDIO_SOURCE (discord/wav), ASR_PROVIDER (deepgram/faster-whisper),
+  WHISPER_BASE_URL, WHISPER_MODEL, REPLAY_WAV   local/dev options
+  RETRIEVAL_MAX_QUERY_TERMS (45), CORPUS_MAX_CHARS (6000)
+
+
+---------------------------------------------------------------------
+20. TESTING
+---------------------------------------------------------------------
+
+  - Unit/integration: Vitest, 164 test files and 1,444 tests, all
+    passing on 22 November after the latest merges. Database tests run against a real Postgres+pgvector in
+    Docker (port 5433). No test needs a network key: every provider
+    has a fake (FakeLLM, fake Deepgram, fake Zoom/Recall servers,
+    in-memory GitHub).
+  - End-to-end: Playwright, 8 tests: real api + web + worker replaying
+    audio, reconnect replay, notes, documents (upload -> Q&A cites the
+    document -> graph shows it), and more.
+  - CI: GitHub Actions with the same pinned Postgres and Redis images.
+  - The api Docker image is built and checked: PDF, Word, Markdown
+    parsing and part-of-speech tagging work inside it.
+  - Every feature was built test-first, reviewed task by task, and
+    then reviewed as a whole branch before merging.
+
+Windows quirk: run web tests from an uppercase drive letter (E:\...,
+e.g. in PowerShell). From a lowercase e: path React loads twice and
+the web tests fail with a null useState error. If the web typecheck
+says "no exported member", rebuild the packages (pnpm build).
+
+
+---------------------------------------------------------------------
+21. EVALUATION: WHAT WE MEASURED
+---------------------------------------------------------------------
+
+v2 meeting-intelligence benchmark (docs/eval/results-v2.md)
+Test split (never used while tuning prompts). Model gpt-oss-120b on
+Groq; judge gpt-oss-20b (a different model). 24 meetings, 36 decision
+pairs, 18 ticket scenarios. Run 1 of 3 so far.
+
+  Feature          Measure                     Ours    Baseline
+  ---------------  --------------------------  ------  ----------------
+  Meeting type     accuracy                    83.3%   62.5% (keywords)
+  Meeting type     macro-F1                    83.1%   56.3%
+  Contradictions   3-class accuracy            77.8%   50.0% (embedding
+                                                        similarity)
+  Contradictions   precision on "contradicts"  70.6%   25.0%
+  Contradictions   recall on "contradicts"     100%    25.0%
+  Ticket agent     right action                88.9%   38.9% (no model)
+  Ticket agent     duplicates avoided          100%    0%
+
+  Notes (decision/action precision & recall, citation support) and
+  agenda tracking: NOT YET MEASURED. The notes run hit Groq's free
+  daily limit (110 of 134 calls failed) and was set aside as invalid.
+
+v1 measurements (docs/results.md), still valid for the shared parts:
+  - Retrieval ablation, 23 queries, 177 docs: hybrid MRR 1.000 vs
+    vector 0.971 and lexical 0.978. Honest caveat: the difference is
+    one query out of 23 and is not stable across corpus sizes. Under
+    degradation (query capped at 30 terms) lexical lost 15 points of
+    MRR but the hybrid lost only 2: the arms are complementary.
+  - Latency on one laptop: extraction p95 1 ms, retrieval p95 239 ms
+    (over its 50 ms target, still far inside the 2 s end-to-end goal).
+  - Post-mortems: 195/195 schema-valid, including template fallbacks.
+  - Corpus: 177 documents mined of 182 identified, 428+ chunks.
+
+Limitations of the benchmark: data written with AI help and checked by
+people; text, not audio; small sets. Label agreement (Cohen's kappa)
+needs teammates (see section 25).
+
+
+---------------------------------------------------------------------
+22. DEPLOYMENT
+---------------------------------------------------------------------
+
+Target: one server, Docker Compose (deploy/compose.yml):
+  postgres  pgvector/pgvector:0.8.6-pg16, data volume, healthcheck
+  redis     redis:7.4-alpine, append-only
+  api       built from the Dockerfile (target api), port 8080
+  worker    target worker; port 8090 for Recall audio
+  web       Caddy serving the built dashboard + reverse proxy + HTTPS
+
+Caddy routes:
+  /api/*, /socket.io/*, /integrations/*  -> api:8080
+  /recall/*                               -> worker:8090
+  everything else                         -> dashboard files
+
+Setup (docs/deploy.md), about 20 minutes:
+  git clone https://github.com/ArnavvDeora/clausetrace-ai.git \
+      /opt/clausetrace
+  cd /opt/clausetrace && sudo bash deploy/setup.sh
+setup.sh asks for the domain and keys, generates secrets, builds and
+starts everything, seeds the public corpus, creates the team, mints
+the bot's token and schedules a nightly database backup.
+
+The api image has been built and verified. It has NOT yet run on a
+real server.
+
+Platform setup (Zoom app, Recall webhook, GitHub token):
+docs/platforms.md. Discord bot setup: docs/discord-live.md.
+
+
+---------------------------------------------------------------------
+23. RUNNING IT ON YOUR OWN LAPTOP
+---------------------------------------------------------------------
+
+Needs Node 20+, pnpm 9, Docker.
+
+  pnpm install
+  pnpm db:up            Postgres (5433) + Redis (6380) in Docker
+  pnpm models           download the embedding model into models/
+  pnpm build
+  pnpm test             all unit tests
+  pnpm fixtures && pnpm e2e    end-to-end tests
+
+Run the pieces (in separate terminals):
+  node apps/api/dist/index.js              (needs DATABASE_URL etc.;
+                                            see .env.example)
+  pnpm --filter @clausetrace/web dev       dashboard on :5173
+  node apps/ingest-worker/dist/index.js    worker (AUDIO_SOURCE=...)
+
+Developer replays (not the demo): pnpm demo, pnpm demo:story.
+Create a team: node scripts/create-org.mjs. Mint a token:
+node scripts/mint-token.mjs.
+
+Note: on the main laptop port 8090 is taken by Windows; locally use
+RECALL_WS_PORT=8095.
+
+
+---------------------------------------------------------------------
+24. WHAT IT COSTS
+---------------------------------------------------------------------
+
+Approved budget: up to about $20 in total until the demo.
+
+  Server (Hetzner CX23, hourly)   ~EUR 6 for a month
+  Groq paid tier                  ~$2-5 (eval reruns, rehearsals, demo)
+  Recall.ai                       first 5 hours free, then $0.50/hour
+  Deepgram                        free ($200 credit)
+  GitHub, Discord, domain         free (sslip.io)
+  Zoom RTMS                       skipped (Recall covers Zoom)
+  Expected total                  ~$12-16
+
+An hour-long meeting costs roughly 10 cents of model time on Groq's
+paid tier. The keys are being bought around 23-24 November.
+
+
+---------------------------------------------------------------------
+25. WHAT IS DONE, BLOCKED, LEFT
+---------------------------------------------------------------------
+
+DONE (merged into corpus-177)
+  steps 1-12 (section 27), deploy readiness (pinned images, verified
+  Docker build, conflict warnings survive restarts), the frontend
+  redesign and part-of-speech tags, copilot recommendations, the small
+  fixes (documents read in a worker thread; lexicon loaded before the
+  server listens), and Team insights.
+
+NEXT, NO KEYS NEEDED
+  Hinglish preparation: Deepgram multilingual mode (language=multi with
+  Hindi and English hints) behind a setting, and a notes-prompt rule to
+  write notes in English when speech mixes languages.
+
+NEXT, ONCE KEYS ARRIVE
+  - Server + setup.sh, Deepgram key, Recall key, GitHub token + test
+    repo, Groq payment method. Zoom app optional.
+  - First real calls on every platform (Meet, Teams, Zoom via Recall,
+    Discord), fixes, rehearsals.
+  - Hinglish: switch Deepgram to its multilingual mode and measure
+    word error rate on ~20 recorded Hinglish clips.
+
+BLOCKED ON TEAMMATES (anyone can do these, no keys needed)
+  - Label agreement for the report:
+      node scripts/eval-review.mjs meetings <your-name>
+      node scripts/eval-review.mjs contradictions <your-name>
+      node scripts/eval-review.mjs tickets <your-name>
+    (computes Cohen's kappa between the original labels and yours)
+  - After the notes run is redone: node scripts/eval-judge-audit.mjs
+    <your-name> (human check of the AI judge).
+  - Hold 3 real short meetings before the demo (planning with
+    decisions, standup with action items, an incident) so memory has
+    real history.
+  - Record ~20 short Hinglish clips with typed reference transcripts
+    for the Hinglish word-error-rate measurement.
+
+EVALUATION RERUNS (need Groq paid tier, or one suite per day free)
+  notes test run 1, then runs 2 and 3 of every suite; then
+  node scripts/eval-report.mjs --split test. Tracked in
+  docs/eval/PENDING.md.
+
+REPORT AND SLIDES
+  Results chapter from docs/eval/results-v2.md and docs/results.md;
+  new screenshots of the redesigned dashboard; diagrams in docs/*.png.
+
+
+---------------------------------------------------------------------
+26. KNOWN LIMITATIONS (BE READY FOR THESE)
+---------------------------------------------------------------------
+
+  - Not yet run on a real server or with real Zoom/Recall/GitHub keys;
+    proven against faithful fake servers and real processes.
+  - The notes engine sometimes leaves an answered question under open
+    questions (the prompt says not to; the model occasionally does).
+  - RLS policies exist but are not the enforcing barrier (section 17).
+  - Free Zoom ends group calls after 40 minutes, free Meet after 60.
+  - Teams live events/town halls, breakout rooms and screen-share audio
+    are not supported through Recall.
+  - Retrieval ablation is underpowered (23 queries).
+  - Benchmark data is AI-assisted text, not real recordings.
+  - Analytics measures share of words, not talk time or interruptions.
+
+Likely questions:
+  "Is that Zoom's transcription?"  No: we get raw per-person audio and
+     transcribe it ourselves (Deepgram), so we know who said each line
+     and technical terms come out right.
+  "Why does Meet need a bot?"  Google closed live audio access to new
+     apps; a visible bot participant is the only way, as for every
+     notetaker.
+  "Can it record secretly?"  No: notices on every platform, and the
+     bot must be admitted.
+  "What if the AI is down?"  Transcript continues; notes pause; status
+     pill says so; summary falls back to a template.
+  "Where's the AI?"  Classifier, notes with citations, agenda tracking,
+     contradiction checks, tool-using ticket agent, cited Q&A, brief,
+     summaries, all live and all measured against baselines.
+
+
+---------------------------------------------------------------------
+27. DELIVERY HISTORY
+---------------------------------------------------------------------
+
+  1   Live Discord hardening (KeepAlive, reconnect, rejoin) and slash
+      commands join/end.
+  2   Incidents renamed to meetings; playbooks; type classifier.
+  3   LLM router; live notes; decisions and action items.
+  4   Memory: kinds per playbook, write-back of summaries and
+      decisions, Q&A, open action items at the start.
+  5   Contradiction checker.
+  6   Dashboard redesign and landing page.
+  7   Deployment: Docker Compose, Caddy, setup.sh, bot links with
+      viewer tokens (17 Oct).
+  8   Pre-meeting brief and agenda tracking (17 Oct).
+  9   Zoom RTMS direct + Recall.ai for Meet/Teams (12 Nov).
+  10  Tool-using GitHub ticket agent with voice trigger (12 Nov).
+  11  Evaluation harness, datasets and test-split runs (14 Nov).
+  12  Documents in memory, live conflicts with documents, knowledge
+      graph (14 Nov).
+  +   Deploy readiness: restart-safe warnings, pinned images,
+      verified Docker build (14 Nov).
+  13  Frontend redesign (Gemini-style shell, light/dark, tabbed
+      meeting room, Documents page) + part-of-speech tags (22 Nov).
+  +   Copilot recommendation cards (22 Nov).
+  +   Small fixes: document reading off the main thread, lexicon
+      loaded before listening (22 Nov).
+  14  Team insights / analytics (22 Nov).
+
+
+---------------------------------------------------------------------
+28. GLOSSARY
+---------------------------------------------------------------------
+
+  ASR            Automatic speech recognition (speech to text).
+  Interim/final  Deepgram's provisional text vs settled text.
+  Segment        One transcript line.
+  seq            A line's position in the Redis Stream; used to replay
+                 what a reconnecting browser missed.
+  Redis Stream   An append-only, durable log in Redis.
+  Embedding      A list of 384 numbers representing a text's meaning;
+                 similar meanings -> nearby vectors.
+  Cosine         Similarity of two embeddings (1 = same direction).
+  pgvector       Postgres extension for storing/searching embeddings.
+  HNSW           The approximate nearest-neighbour index pgvector uses.
+  IDF            Inverse document frequency: rare terms weigh more.
+  RRF            Reciprocal Rank Fusion: merging ranked lists by rank.
+  MRR, Recall@k  Retrieval metrics: how high the right answer ranks /
+                 whether it appears in the top k.
+  POS tag        Part of speech (NNP proper noun, NN noun, CD number,
+                 VB verb...), Penn Treebank tag set.
+  Playbook       Definition of a meeting type (sections, memory kinds,
+                 classifier description, lifecycle).
+  RTMS           Zoom Realtime Media Streams (live meeting audio API).
+  Recall.ai      Service whose bot joins meetings and streams audio.
+  VAD            Voice activity detection (silence gate).
+  JWT            Signed token proving which team you belong to.
+  RLS            Row-level security in Postgres.
+  Worker thread  A second JavaScript thread in the same process, used
+                 so heavy work does not freeze the main one.
+  Degradation    Deliberately turning off expensive features under
+  level          load so the transcript keeps flowing.
+  Judge model    A second model used to grade outputs in evaluation.
+  Cohen's kappa  Agreement between two labellers beyond chance.
+  WER            Word error rate (how wrong a transcript is).
+
+
+---------------------------------------------------------------------
+29. WHERE TO FIND THINGS
+---------------------------------------------------------------------
+
+  Product design (v2)    docs/superpowers/specs/
+                         2026-10-15-team-memory-copilot-design.md
+  Original design (v1)   docs/superpowers/specs/
+                         2026-08-09-clausetrace-design.md
+  Step 12 design         docs/superpowers/specs/
+                         2026-11-14-v2-step12-documents-and-graph-
+                         design.md
+  Analytics design       docs/superpowers/specs/
+                         2026-11-22-v2-analytics-design.md
+  Implementation plans   docs/superpowers/plans/
+  Deployment guide       docs/deploy.md
+  Platforms guide        docs/platforms.md
+  Discord setup          docs/discord-live.md
+  v2 results             docs/eval/results-v2.md
+  Pending eval runs      docs/eval/PENDING.md
+  v1 results             docs/results.md
+  Diagrams               docs/*.png
+  Event schemas          packages/shared/src/events.ts
+  Migrations             db/migrations/
