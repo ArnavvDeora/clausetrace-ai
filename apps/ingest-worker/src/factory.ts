@@ -10,6 +10,26 @@ import type { AudioPlatform } from '@clausetrace/bus';
 import { ZoomRtmsSource } from './sources/zoom-rtms.js';
 import type { RecallHub } from './sources/recall.js';
 
+/**
+ * DEEPGRAM_LANGUAGE=multi turns on Hinglish (Nova-3 code-switching), expecting Hindi
+ * and English unless DEEPGRAM_LANGUAGE_HINTS names others. Unset: English, as before.
+ */
+export function deepgramLanguageFromEnv(env: NodeJS.ProcessEnv): { language?: string; languageHints?: string[] } {
+  const language = (env.DEEPGRAM_LANGUAGE ?? '').trim();
+  if (language === '') return {};
+  if (language !== 'multi') return { language };
+  const hints = (env.DEEPGRAM_LANGUAGE_HINTS ?? 'hi,en')
+    .split(',')
+    .map((h) => h.trim())
+    .filter((h) => h !== '');
+  return { language, languageHints: hints };
+}
+
+/** DEEPGRAM_KEYTERMS=off: an escape hatch if Deepgram refuses keyterm boosting for a language. */
+export async function deepgramKeytermsFromEnv(env: NodeJS.ProcessEnv): Promise<string[]> {
+  return env.DEEPGRAM_KEYTERMS === 'off' ? [] : loadKeyterms();
+}
+
 export async function makeTranscriber(
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<AudioTranscriber> {
@@ -26,7 +46,11 @@ export async function makeTranscriber(
     if (apiKey === undefined || apiKey === '') {
       throw new Error('DEEPGRAM_API_KEY is required for ASR_PROVIDER=deepgram');
     }
-    return new DeepgramTranscriber({ apiKey, keyterms: await loadKeyterms() });
+    return new DeepgramTranscriber({
+      apiKey,
+      keyterms: await deepgramKeytermsFromEnv(env),
+      ...deepgramLanguageFromEnv(env),
+    });
   }
 
   // §6's egress control: a local server, no credential, and nothing leaving the

@@ -50,6 +50,7 @@ export async function generateSummary(
               // The summary is the memory later "why?" questions are answered from.
               'Keep the reasons: a decision remembered without its reason is half a memory.',
               'Never call a question open if the meeting went on to answer it.',
+              'Write in English even if the meeting mixed languages (Hinglish); keep names and technical terms as said.',
               'Use only what the notes and transcript say. Reply with JSON: {"summary"}.',
             ].join(' '),
           },

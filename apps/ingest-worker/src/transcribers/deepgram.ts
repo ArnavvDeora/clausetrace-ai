@@ -15,6 +15,13 @@ export interface DeepgramOptions {
   baseUrl?: string;
   keyterms?: string[];
   model?: string;
+  /**
+   * Unset keeps Deepgram's default (English). `multi` is Nova-3's code-switching mode:
+   * one utterance may move between languages, as Hinglish does mid-sentence.
+   */
+  language?: string;
+  /** With `multi`: the languages to expect, e.g. ['hi', 'en']. */
+  languageHints?: string[];
   keepAliveMs?: number;
   reconnect?: { attempts?: number; baseDelayMs?: number };
 }
@@ -40,9 +47,23 @@ export class DeepgramTranscriber implements AudioTranscriber {
       'channels=1',
       'interim_results=true',
       'punctuate=true',
+      ...this.languageParams(),
       ...keytermParams(this.opts.keyterms ?? []),
     ];
     return `${base}/v1/listen?${params.join('&')}`;
+  }
+
+  private languageParams(): string[] {
+    const language = this.opts.language;
+    if (language === undefined || language === '') return [];
+    const params = [`language=${encodeURIComponent(language)}`];
+    if (language === 'multi') {
+      for (const hint of this.opts.languageHints ?? []) params.push(`language_hint=${encodeURIComponent(hint)}`);
+      // Deepgram's code-switching guidance: close an utterance after a short pause,
+      // so a switch of language starts a fresh one rather than dragging the last along.
+      params.push('endpointing=100');
+    }
+    return params;
   }
 
   async *stream(chunks: AsyncIterable<PcmChunk>): AsyncIterable<TranscriptSegment> {

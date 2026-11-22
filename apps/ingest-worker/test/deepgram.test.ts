@@ -76,6 +76,49 @@ describe('DeepgramTranscriber', () => {
     input.close();
   });
 
+  it('asks for nothing language-specific by default, so English stays as it was', async () => {
+    const input = new AsyncQueue<PcmChunk>();
+    const collected = take(transcriber().stream(input), 1);
+    input.push(chunk('Priya'));
+    await untilSockets(1);
+
+    const q = fake.lastQuery();
+    expect(q.get('model')).toBe('nova-3');
+    expect(q.has('language')).toBe(false);
+    expect(q.has('language_hint')).toBe(false);
+    expect(q.has('endpointing')).toBe(false);
+
+    fake.emitTranscript({ transcript: 'x', isFinal: true });
+    await collected;
+    input.close();
+  });
+
+  it('asks for code-switching with language hints when the language is multi (Hinglish)', async () => {
+    const input = new AsyncQueue<PcmChunk>();
+    const t = new DeepgramTranscriber({
+      apiKey: 'test-key',
+      baseUrl: fake.url,
+      keyterms: ['kubectl'],
+      language: 'multi',
+      languageHints: ['hi', 'en'],
+    });
+    const collected = take(t.stream(input), 1);
+    input.push(chunk('Priya'));
+    await untilSockets(1);
+
+    const q = fake.lastQuery();
+    expect(q.get('language')).toBe('multi');
+    expect(q.getAll('language_hint')).toEqual(['hi', 'en']);
+    // Deepgram's guidance for code-switching: end an utterance after a short pause.
+    expect(q.get('endpointing')).toBe('100');
+    expect(q.getAll('keyterm')).toContain('kubectl');
+
+    fake.emitTranscript({ transcript: 'हम log retention 90 days रखेंगे', isFinal: true });
+    const [segment] = await collected;
+    expect(segment!.text).toBe('हम log retention 90 days रखेंगे');
+    input.close();
+  });
+
   it('requests 16 kHz linear16 mono and passes keyterms', async () => {
     const input = new AsyncQueue<PcmChunk>();
     const collected = take(transcriber(['kubectl']).stream(input), 1);

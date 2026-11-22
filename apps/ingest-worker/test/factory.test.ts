@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { makeTranscriber, makeSource } from '../src/factory.js';
+import { makeTranscriber, makeSource, deepgramLanguageFromEnv, deepgramKeytermsFromEnv } from '../src/factory.js';
 import { ZoomRtmsSource } from '../src/sources/zoom-rtms.js';
 import { DeepgramTranscriber } from '../src/transcribers/deepgram.js';
 import { StubTranscriber } from '../src/transcribers/stub.js';
@@ -17,6 +17,24 @@ describe('makeTranscriber', () => {
   it('builds a Deepgram transcriber when asked', async () => {
     const t = await makeTranscriber({ ASR_PROVIDER: 'deepgram', DEEPGRAM_API_KEY: 'k' });
     expect(t).toBeInstanceOf(DeepgramTranscriber);
+  });
+
+  it('reads the Deepgram language settings from the environment', () => {
+    expect(deepgramLanguageFromEnv({})).toEqual({});
+    expect(deepgramLanguageFromEnv({ DEEPGRAM_LANGUAGE: 'multi' })).toEqual({
+      language: 'multi',
+      languageHints: ['hi', 'en'],
+    });
+    expect(
+      deepgramLanguageFromEnv({ DEEPGRAM_LANGUAGE: 'multi', DEEPGRAM_LANGUAGE_HINTS: ' en , ta ' }),
+    ).toEqual({ language: 'multi', languageHints: ['en', 'ta'] });
+    expect(deepgramLanguageFromEnv({ DEEPGRAM_LANGUAGE: 'hi' })).toEqual({ language: 'hi' });
+    expect(deepgramLanguageFromEnv({ DEEPGRAM_LANGUAGE: ' ' })).toEqual({});
+  });
+
+  it('can switch keyterm boosting off, in case Deepgram refuses it for a language', async () => {
+    expect(await deepgramKeytermsFromEnv({ DEEPGRAM_KEYTERMS: 'off' })).toEqual([]);
+    expect((await deepgramKeytermsFromEnv({})).length).toBeGreaterThan(0);
   });
 
   it('refuses to build Deepgram without an api key', async () => {
