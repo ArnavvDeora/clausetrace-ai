@@ -101,6 +101,42 @@ describe('an expired link', () => {
   });
 });
 
+describe('team insights', () => {
+  const EMPTY_ANALYTICS = {
+    days: 30,
+    from: '2026-10-23T00:00:00.000Z',
+    to: '2026-11-22T00:00:00.000Z',
+    totals: {
+      meetings: 0,
+      minutes: 0,
+      decisions: 0,
+      conflicts: 0,
+      actionItems: { total: 0, open: 0, done: 0, overdue: 0 },
+    },
+    completionRate: null,
+    byWeek: [],
+    byType: [],
+    speakers: [],
+    topics: [],
+    meetings: [],
+  };
+
+  it('renders for the team in the address, and the sidebar marks it as the page', async () => {
+    window.history.pushState({}, '', '/?view=insights&org=6b1c0f2e-0000-4000-8000-000000000002');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const body = String(input).includes('/api/analytics') ? EMPTY_ANALYTICS : [];
+        return new Response(JSON.stringify(body), { status: 200 });
+      }),
+    );
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: 'Team insights' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Team Insights' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Team insights' })).toBeInTheDocument();
+  });
+});
+
 describe('brief and agenda in the room', () => {
   it('shows the brief and the agenda once the meeting has them', async () => {
     const { act } = await import('@testing-library/react');

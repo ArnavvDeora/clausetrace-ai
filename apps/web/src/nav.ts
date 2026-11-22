@@ -7,6 +7,7 @@ import { useEffect, useState, type MouseEvent } from 'react';
  *   ?meeting=<id>    a meeting's room
  *   ?graph=1         the knowledge graph
  *   ?view=documents  the team's documents
+ *   ?view=insights   team insights
  *   (nothing)        home
  *
  * `org` rides along on every link, so a team that arrived with ?org= keeps it.
@@ -15,7 +16,8 @@ export type Route =
   | { view: 'home' }
   | { view: 'meeting'; meetingId: string }
   | { view: 'graph' }
-  | { view: 'documents' };
+  | { view: 'documents' }
+  | { view: 'insights' };
 
 export function parseRoute(search: string): Route {
   const params = new URLSearchParams(search);
@@ -23,6 +25,7 @@ export function parseRoute(search: string): Route {
   if (meetingId !== '') return { view: 'meeting', meetingId };
   if (params.get('graph') === '1') return { view: 'graph' };
   if (params.get('view') === 'documents') return { view: 'documents' };
+  if (params.get('view') === 'insights') return { view: 'insights' };
   return { view: 'home' };
 }
 
@@ -34,6 +37,7 @@ export function hrefFor(route: Route): string {
   if (route.view === 'meeting') next.set('meeting', route.meetingId);
   if (route.view === 'graph') next.set('graph', '1');
   if (route.view === 'documents') next.set('view', 'documents');
+  if (route.view === 'insights') next.set('view', 'insights');
   const qs = next.toString();
   return qs === '' ? '/' : `/?${qs}`;
 }

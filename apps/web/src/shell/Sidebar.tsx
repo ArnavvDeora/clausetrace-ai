@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import {
+  BarChart3,
   Clock,
   FileText,
   Home,
@@ -31,6 +32,7 @@ const NAV: Array<{ route: Route; label: string; icon: typeof Home }> = [
   { route: { view: 'home' }, label: 'Home', icon: Home },
   { route: { view: 'graph' }, label: 'Knowledge Graph', icon: Network },
   { route: { view: 'documents' }, label: 'Team Documents', icon: FileText },
+  { route: { view: 'insights' }, label: 'Team Insights', icon: BarChart3 },
 ];
 
 export function Sidebar({
