@@ -1,0 +1,146 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import type { Pool } from 'pg';
+import { randomUUID } from 'node:crypto';
+import { createPool } from '../../src/db/pool.js';
+import { runMigrations } from '../../src/db/migrate.js';
+import { createOrg, createMeeting, closeMeeting } from '../../src/db/meetings.js';
+import { insertSegment } from '../../src/db/segments.js';
+import { saveNotes, saveOutcomes } from '../../src/db/notes.js';
+import { upsertEntities } from '../../src/db/entities.js';
+import { saveAgenda } from '../../src/db/briefs.js';
+import { readTeamAnalytics, readMeetingAnalytics } from '../../src/db/analytics.js';
+
+let pool: Pool;
+let orgA: string;
+let orgB: string;
+let planning: string;
+let standup: string;
+
+async function line(
+  meetingId: string,
+  n: number,
+  speaker: string | null,
+  text: string,
+  isFinal = true,
+): Promise<void> {
+  await insertSegment(pool, {
+    meetingId,
+    externalId: `seg-${n}`,
+    speaker,
+    text,
+    isFinal,
+    ts: new Date().toISOString(),
+    seq: `${n}-0`,
+  });
+}
+
+const ship = {
+  type: 'ERROR_CODE' as const,
+  canonicalValue: 'ERR_9001',
+  rawValue: 'ERR_9001',
+  confidence: 0.9,
+  mentions: [],
+};
+
+beforeAll(async () => {
+  pool = createPool();
+  await runMigrations(pool);
+  orgA = await createOrg(pool, `analytics-a-${randomUUID()}`);
+  orgB = await createOrg(pool, `analytics-b-${randomUUID()}`);
+
+  planning = await createMeeting(pool, { orgId: orgA, title: 'Planning', severity: 'SEV-3', type: 'planning' });
+  standup = await createMeeting(pool, { orgId: orgA, title: 'Standup', severity: 'SEV-3', type: 'standup' });
+  await line(planning, 1, 'Priya', 'one two three four');
+  await line(planning, 2, 'Sam', 'five six');
+  await line(planning, 3, 'Priya', 'interim words that must not count', false);
+  await line(standup, 1, 'Priya', 'a b');
+  await saveNotes(pool, planning, 1, {
+    decisions: [{ text: 'Ship it', segmentIds: ['seg-1'] }],
+    action_items: [
+      { text: 'Write docs', segmentIds: ['seg-2'], owner: 'Sam' },
+      { text: 'Cut release', segmentIds: ['seg-2'] },
+    ],
+  });
+  await saveOutcomes(pool, planning);
+  await upsertEntities(pool, planning, [ship]);
+  await upsertEntities(pool, standup, [ship]);
+  await closeMeeting(pool, planning);
+
+  const other = await createMeeting(pool, { orgId: orgB, title: 'Other', severity: 'SEV-3', type: 'planning' });
+  await line(other, 1, 'Zed', 'words from another organisation');
+});
+
+afterAll(async () => {
+  for (const org of [orgA, orgB]) {
+    await pool.query('delete from meetings where org_id = $1', [org]);
+    await pool.query('delete from orgs where id = $1', [org]);
+  }
+  await pool.end();
+});
+
+describe('readTeamAnalytics', () => {
+  it('counts only this org, and only final lines', async () => {
+    const a = await readTeamAnalytics(pool, orgA, 30);
+    expect(a.days).toBe(30);
+    expect(a.totals.meetings).toBe(2);
+    expect(a.totals.decisions).toBe(1);
+    expect(a.totals.actionItems).toEqual({ total: 2, open: 2, done: 0, overdue: 0 });
+    expect(a.completionRate).toBe(0);
+
+    expect(a.speakers.map((s) => s.speaker)).toEqual(['Priya', 'Sam']);
+    expect(a.speakers[0]).toMatchObject({ words: 6, share: 0.75, meetings: 2 });
+    expect(a.speakers[1]).toMatchObject({ words: 2, share: 0.25, meetings: 1 });
+    expect(a.speakers.some((s) => s.speaker === 'Zed')).toBe(false);
+
+    const p = a.meetings.find((m) => m.id === planning);
+    expect(p).toMatchObject({ speakers: 2, decisions: 1, actionItems: 2, topSpeakerShare: 4 / 6 });
+  });
+
+  it('lists a topic named in two meetings, and types most common first', async () => {
+    const a = await readTeamAnalytics(pool, orgA, 30);
+    expect(a.topics).toContainEqual({ type: 'ERROR_CODE', value: 'ERR_9001', meetings: 2 });
+    expect(a.byType).toEqual([
+      { type: 'planning', meetings: 1 },
+      { type: 'standup', meetings: 1 },
+    ]);
+  });
+
+  it('covers the window week by week with this week non-zero', async () => {
+    const a = await readTeamAnalytics(pool, orgA, 30);
+    expect(a.byWeek.length).toBeGreaterThanOrEqual(4);
+    expect(a.byWeek.at(-1)?.meetings).toBe(2);
+    expect(a.byWeek.at(-1)?.decisions).toBe(1);
+    expect(a.to >= a.from).toBe(true);
+  });
+});
+
+describe('readMeetingAnalytics', () => {
+  it('summarises one meeting, with agenda counts when there is an agenda', async () => {
+    await saveAgenda(pool, planning, [
+      { text: 'a', status: 'decided', segmentIds: [] },
+      { text: 'b', status: 'pending', segmentIds: [] },
+      { text: 'c', status: 'pending', segmentIds: [] },
+    ]);
+    const m = await readMeetingAnalytics(pool, planning);
+    expect(m).toMatchObject({
+      meetingId: planning,
+      decisions: 1,
+      conflicts: 0,
+      actionItems: { total: 2, open: 2, done: 0 },
+      agenda: { total: 3, pending: 2, discussed: 0, decided: 1 },
+    });
+    expect(m?.speakers).toEqual([
+      { speaker: 'Priya', words: 4, share: 4 / 6, lines: 1 },
+      { speaker: 'Sam', words: 2, share: 2 / 6, lines: 1 },
+    ]);
+  });
+
+  it('has a null agenda when none was set', async () => {
+    expect((await readMeetingAnalytics(pool, standup))?.agenda).toBeNull();
+  });
+
+  it('returns null for an unknown or malformed id', async () => {
+    expect(await readMeetingAnalytics(pool, randomUUID())).toBeNull();
+    expect(await readMeetingAnalytics(pool, 'not-a-uuid')).toBeNull();
+  });
+});
