@@ -13,6 +13,7 @@ describe('parseRoute', () => {
     expect(parseRoute('?meeting=m-1')).toEqual({ view: 'meeting', meetingId: 'm-1' });
     expect(parseRoute('?graph=1&org=o')).toEqual({ view: 'graph' });
     expect(parseRoute('?view=documents')).toEqual({ view: 'documents' });
+    expect(parseRoute('?view=insights&org=o')).toEqual({ view: 'insights' });
   });
 
   it('lets a meeting win over anything else in the address', () => {
@@ -25,6 +26,14 @@ describe('hrefFor', () => {
     window.history.pushState({}, '', '/?org=o-1&meeting=old');
     expect(hrefFor({ view: 'graph' })).toBe('/?org=o-1&graph=1');
     expect(hrefFor({ view: 'home' })).toBe('/?org=o-1');
+  });
+
+  it('links to team insights, keeping the team', () => {
+    window.history.pushState({}, '', '/?org=o-1&meeting=old');
+    const href = hrefFor({ view: 'insights' });
+    expect(href).toBe('/?org=o-1&view=insights');
+    window.history.pushState({}, '', href);
+    expect(parseRoute(window.location.search)).toEqual({ view: 'insights' });
   });
 
   it('is the bare root at home with no team', () => {

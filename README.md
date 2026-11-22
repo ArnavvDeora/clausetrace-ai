@@ -92,6 +92,18 @@ link, and the worker's service token as well, so mint a new one with `scripts/mi
 The knowledge graph (decisions, documents, people, conflicts, each edge with its evidence) is at
 `/?graph=1`, linked from the front page. A document node links back to the Documents list.
 
+## Team insights
+
+`/?view=insights`, linked from the sidebar, shows how a team meets over the last 7, 30 or
+90 days: meetings per week and by type, hours met, decisions made, action items done and
+overdue, conflicts caught, each speaker's share of the words spoken, and the identifiers
+the team keeps naming. Everything is counted from what ClauseTrace already stores; no
+model is called. `GET /api/analytics?days=30` returns the same figures as JSON, and
+`GET /api/meetings/:id/analytics` one meeting's.
+
+Share of words is not talk time: transcript lines carry no duration, so time spoken and
+interruptions are not measured.
+
 ## Memory and retrieval
 
 The corpus of public post-mortems is mined once and committed as structured JSON —

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type JSX } from 'react';
-import { FileText, Home, Moon, Network, Sparkles, Sun } from 'lucide-react';
+import { BarChart3, FileText, Home, Moon, Network, Sparkles, Sun } from 'lucide-react';
 import { Landing } from './Landing.js';
 import { useMeetingStore } from './store/meetingStore.js';
 import { orgFromToken, UNAUTHORISED } from './auth.js';
@@ -7,6 +7,7 @@ import { fetchDocuments, fetchMeetings, type MeetingListItem } from './api.js';
 import { GraphView } from './graph/GraphView.js';
 import { DocumentsPanel } from './components/DocumentsPanel.js';
 import { MeetingView } from './views/MeetingView.js';
+import { InsightsView } from './views/InsightsView.js';
 import { Sidebar } from './shell/Sidebar.js';
 import { linkProps, useRoute, type Route } from './nav.js';
 import { useTheme, type Theme } from './theme.js';
@@ -140,6 +141,12 @@ function Shell(): JSX.Element {
                 <DocumentsPanel apiUrl={API_URL} orgId={orgId} onCountChange={setDocumentCount} />
               </div>
             )
+          ) : route.view === 'insights' ? (
+            orgId === null ? (
+              <NeedsTeam what="team insights" />
+            ) : (
+              <InsightsView apiUrl={API_URL} orgId={orgId} />
+            )
           ) : (
             <Landing
               apiUrl={API_URL}
@@ -167,6 +174,7 @@ function MobileBar({
   const items: Array<{ route: Route; label: string; icon: typeof Home }> = [
     { route: { view: 'home' }, label: 'Home', icon: Home },
     { route: { view: 'graph' }, label: 'Knowledge graph', icon: Network },
+    { route: { view: 'insights' }, label: 'Team insights', icon: BarChart3 },
     { route: { view: 'documents' }, label: 'Team documents', icon: FileText },
   ];
   return (
