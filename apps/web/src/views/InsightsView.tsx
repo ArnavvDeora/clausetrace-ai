@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type JSX, type ReactNode } from 'react';
 import { fetchTeamAnalytics, type TeamAnalytics } from '../analytics/api.js';
-import { dayMonth, HorizontalBars, StatTile, WeeklyBars } from '../analytics/charts.js';
+import { HorizontalBars, localDayMonth, plural, StatTile, WeeklyBars } from '../analytics/charts.js';
 import { linkProps } from '../nav.js';
 
 const WINDOWS = [7, 30, 90] as const;
@@ -132,7 +132,7 @@ export function InsightsView({ apiUrl, orgId }: { apiUrl: string; orgId: string 
                   <li key={`${t.type}:${t.value}`} className="flex flex-wrap items-baseline gap-x-3">
                     <span className="font-mono text-fg-bright">{t.value}</span>
                     <span className="text-fg-mid">{TOPIC_WORDS[t.type] ?? t.type.toLowerCase().replace(/_/g, ' ')}</span>
-                    <span className="text-fg-faint">in {t.meetings} meetings</span>
+                    <span className="text-fg-faint">in {plural(t.meetings, 'meeting')}</span>
                   </li>
                 ))}
               </ul>
@@ -164,7 +164,7 @@ export function InsightsView({ apiUrl, orgId }: { apiUrl: string; orgId: string 
                         </a>
                       </td>
                       <td className="py-1.5 pr-3">{capitalise(m.type)}</td>
-                      <td className="py-1.5 pr-3">{dayMonth(m.startedAt)}</td>
+                      <td className="py-1.5 pr-3">{localDayMonth(m.startedAt)}</td>
                       <td className="py-1.5 pr-3 text-right tabular-nums">{m.minutes}</td>
                       <td className="py-1.5 pr-3 text-right tabular-nums">{m.speakers}</td>
                       <td className="py-1.5 pr-3 text-right tabular-nums">{m.decisions}</td>

@@ -9,7 +9,17 @@ export function dayMonth(iso: string): string {
   return `${Number(day)} ${MONTHS[Number(month) - 1] ?? ''}`;
 }
 
-const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+/**
+ * A moment ('2026-11-16T19:30:00Z') as the reader's own calendar day. Unlike a week's
+ * start, which is already a date, a meeting held just after midnight in India is still
+ * the previous day in UTC, and the table should show the day people remember.
+ */
+export function localDayMonth(isoTimestamp: string): string {
+  const d = new Date(isoTimestamp);
+  return `${d.getDate()} ${MONTHS[d.getMonth()] ?? ''}`;
+}
+
+export const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export function StatTile({ label, value, note }: { label: string; value: string; note?: string }): JSX.Element {
   return (
@@ -37,8 +47,9 @@ export function WeeklyBars({ weeks }: { weeks: WeekRow[] }): JSX.Element {
                 tabIndex={0}
                 role="img"
                 aria-label={text}
-                className="w-full rounded-t bg-signal-info focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-signal-info"
-                style={{ height: w.meetings === 0 ? 0 : `${(w.meetings / max) * 100}%` }}
+                // An empty week keeps a 2px stub, so keyboard focus has something to outline.
+                className={`w-full rounded-t ${w.meetings === 0 ? 'bg-edge-strong' : 'bg-signal-info'} focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-signal-info`}
+                style={{ height: w.meetings === 0 ? 2 : `${(w.meetings / max) * 100}%` }}
               />
               <span
                 aria-hidden="true"

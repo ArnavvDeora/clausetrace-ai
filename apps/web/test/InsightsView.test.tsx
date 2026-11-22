@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { InsightsView } from '../src/views/InsightsView.js';
+import { WeeklyBars } from '../src/analytics/charts.js';
 import type { TeamAnalytics } from '../src/analytics/api.js';
 
 const ORG = '3f8a1c2e-0000-4000-8000-0000000000aa';
@@ -101,5 +102,23 @@ describe('InsightsView', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByRole('heading', { name: 'Meetings per week' })).toBeInTheDocument();
     expect(f).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('WeeklyBars', () => {
+  const week = (weekStart: string, meetings: number) => ({ weekStart, meetings, decisions: 0, conflicts: 0 });
+
+  it('labels every other week when there are more than eight', () => {
+    // Ten distinct dates in January: 1, 3, 5 … 19 Jan.
+    const weeks = Array.from({ length: 10 }, (_, i) => week(`2026-01-${String(1 + i * 2).padStart(2, '0')}`, i));
+    render(<WeeklyBars weeks={weeks} />);
+    // Every other label is left out; the sr-only table still names every week.
+    expect(screen.getAllByText('3 Jan')).toHaveLength(1);
+    expect(screen.getAllByText('1 Jan')).toHaveLength(2);
+  });
+
+  it('keeps a focusable stub for an empty week', () => {
+    render(<WeeklyBars weeks={[week('2026-11-16', 0)]} />);
+    expect(screen.getByLabelText('Week of 16 Nov: 0 meetings, 0 decisions, 0 conflicts')).toHaveStyle({ height: '2px' });
   });
 });
