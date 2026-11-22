@@ -204,3 +204,40 @@ describe('word counting, action items and the window', () => {
     }
   });
 });
+
+describe('readTeamAnalytics — minutes and per-speaker meetings', () => {
+  let orgD: string;
+  beforeAll(async () => {
+    orgD = await createOrg(pool, `analytics-d-${randomUUID()}`);
+    // Closed after half an hour.
+    const closed = await createMeeting(pool, { orgId: orgD, title: 'Closed', severity: 'SEV-3' });
+    await line(closed, 1, 'Priya', 'We shipped it.');
+    await closeMeeting(pool, closed);
+    await pool.query("update meetings set created_at = closed_at - interval '30 minutes' where id = $1", [closed]);
+    // Still open: its length is up to its last final line, ten minutes in.
+    const open = await createMeeting(pool, { orgId: orgD, title: 'Open', severity: 'SEV-3' });
+    await line(open, 1, 'Dev', 'Still talking.');
+    await pool.query(
+      "update transcript_segments set ts = (select created_at from meetings where id = $1) + interval '10 minutes' where meeting_id = $1",
+      [open],
+    );
+    // Priya is in the open meeting too, but only with a blank line: that is not taking part.
+    await line(open, 2, 'Priya', '  \t ');
+  });
+  afterAll(async () => {
+    await pool.query('delete from meetings where org_id = $1', [orgD]);
+    await pool.query('delete from orgs where id = $1', [orgD]);
+  });
+
+  it('measures a closed meeting to its close and an open one to its last line', async () => {
+    const a = await readTeamAnalytics(pool, orgD, 30);
+    const minutes = Object.fromEntries(a.meetings.map((m) => [m.title, m.minutes]));
+    expect(minutes).toEqual({ Closed: 30, Open: 10 });
+    expect(a.totals.minutes).toBe(40);
+  });
+
+  it('counts a speaker only in meetings where they said something', async () => {
+    const a = await readTeamAnalytics(pool, orgD, 30);
+    expect(a.speakers.find((s) => s.speaker === 'Priya')?.meetings).toBe(1);
+  });
+});

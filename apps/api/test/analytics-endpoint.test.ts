@@ -35,6 +35,16 @@ describe('GET /api/analytics', () => {
     expect(res.body.totals.meetings).toBeGreaterThanOrEqual(1);
   });
 
+  it('reads the token’s team, never the one named in the query', async () => {
+    // A link holder from another team names this team in ?orgId= and must see nothing of it.
+    const token = signJwt({ org: otherOrgId, sub: 'priya' }, SECRET, 3600);
+    const res = await request(createServer({ pool, authSecret: SECRET }))
+      .get(`/api/analytics?orgId=${orgId}`)
+      .set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.totals.meetings).toBe(0);
+  });
+
   it('honours a shorter window', async () => {
     const res = await request(createServer({ pool })).get(`/api/analytics?orgId=${orgId}&days=7`);
     expect(res.status).toBe(200);

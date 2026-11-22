@@ -70,9 +70,8 @@ export async function readTeamAnalytics(pool: Pool, orgId: string, days: number)
               sum(${WORDS}) as words,
               count(distinct t.meeting_id) as meetings
          from transcript_segments t join meetings m on m.id = t.meeting_id
-        where ${WINDOW} and t.is_final
-        group by 1
-       having sum(${WORDS}) > 0`,
+        where ${WINDOW} and t.is_final and (${WORDS}) > 0
+        group by 1`,
       [orgId, days],
     ),
     pool.query(
