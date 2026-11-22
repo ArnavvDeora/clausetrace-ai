@@ -13,6 +13,7 @@ import { readTeamAnalytics, readMeetingAnalytics } from '../../src/db/analytics.
 let pool: Pool;
 let orgA: string;
 let orgB: string;
+let orgC: string;
 let planning: string;
 let standup: string;
 
@@ -47,6 +48,7 @@ beforeAll(async () => {
   await runMigrations(pool);
   orgA = await createOrg(pool, `analytics-a-${randomUUID()}`);
   orgB = await createOrg(pool, `analytics-b-${randomUUID()}`);
+  orgC = await createOrg(pool, `analytics-c-${randomUUID()}`);
 
   planning = await createMeeting(pool, { orgId: orgA, title: 'Planning', severity: 'SEV-3', type: 'planning' });
   standup = await createMeeting(pool, { orgId: orgA, title: 'Standup', severity: 'SEV-3', type: 'standup' });
@@ -71,7 +73,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const org of [orgA, orgB]) {
+  for (const org of [orgA, orgB, orgC]) {
     await pool.query('delete from meetings where org_id = $1', [org]);
     await pool.query('delete from orgs where id = $1', [org]);
   }
@@ -111,6 +113,7 @@ describe('readTeamAnalytics', () => {
     expect(a.byWeek.at(-1)?.meetings).toBe(2);
     expect(a.byWeek.at(-1)?.decisions).toBe(1);
     expect(a.to >= a.from).toBe(true);
+    expect(a.byWeek.reduce((sum, w) => sum + w.meetings, 0)).toBe(a.totals.meetings);
   });
 });
 
@@ -142,5 +145,62 @@ describe('readMeetingAnalytics', () => {
   it('returns null for an unknown or malformed id', async () => {
     expect(await readMeetingAnalytics(pool, randomUUID())).toBeNull();
     expect(await readMeetingAnalytics(pool, 'not-a-uuid')).toBeNull();
+  });
+});
+
+describe('word counting, action items and the window', () => {
+  let recent: string;
+
+  beforeAll(async () => {
+    recent = await createMeeting(pool, { orgId: orgC, title: 'Recent', severity: 'SEV-3', type: 'planning' });
+    await line(recent, 1, null, 'ghost words');
+    await line(recent, 2, 'Priya', String.fromCharCode(10, 9, 32));
+    await line(recent, 3, 'Priya', `hello${String.fromCharCode(10)}`);
+    await saveNotes(pool, recent, 1, {
+      action_items: [
+        { text: 'Done one', segmentIds: ['seg-1'] },
+        { text: 'Late one', segmentIds: ['seg-1'] },
+        { text: 'Fresh one', segmentIds: ['seg-1'] },
+      ],
+    });
+    await saveOutcomes(pool, recent);
+    await pool.query("update action_items set status = 'done' where meeting_id = $1 and text = 'Done one'", [recent]);
+    await pool.query("update action_items set due = current_date - 3 where meeting_id = $1 and text = 'Late one'", [recent]);
+
+    const yesterday = await createMeeting(pool, { orgId: orgC, title: 'Yesterday', severity: 'SEV-3' });
+    await pool.query("update meetings set created_at = now() - interval '1 day' where id = $1", [yesterday]);
+    const old = await createMeeting(pool, { orgId: orgC, title: 'Old', severity: 'SEV-3' });
+    await pool.query("update meetings set created_at = now() - interval '40 days' where id = $1", [old]);
+  });
+
+  it('counts real tokens, not whitespace, and names a missing speaker Unknown', async () => {
+    const a = await readTeamAnalytics(pool, orgC, 30);
+    expect(a.speakers.map((s) => [s.speaker, s.words])).toEqual([
+      ['Unknown', 2],
+      ['Priya', 1],
+    ]);
+    const m = await readMeetingAnalytics(pool, recent);
+    expect(m?.speakers.map((s) => [s.speaker, s.words, s.lines])).toEqual([
+      ['Unknown', 2, 1],
+      ['Priya', 1, 1],
+    ]);
+  });
+
+  it('counts done and overdue action items', async () => {
+    const a = await readTeamAnalytics(pool, orgC, 30);
+    expect(a.totals.actionItems).toEqual({ total: 3, open: 2, done: 1, overdue: 1 });
+    expect(a.completionRate).toBeCloseTo(1 / 3);
+  });
+
+  it('only includes meetings inside the window, and byWeek sums to the total', async () => {
+    const titles = async (days: number): Promise<string[]> =>
+      (await readTeamAnalytics(pool, orgC, days)).meetings.map((m) => m.title).sort();
+    expect(await titles(1)).toEqual(['Recent']);
+    expect(await titles(30)).toEqual(['Recent', 'Yesterday']);
+    expect(await titles(90)).toEqual(['Old', 'Recent', 'Yesterday']);
+    for (const days of [1, 30, 90]) {
+      const a = await readTeamAnalytics(pool, orgC, days);
+      expect(a.byWeek.reduce((sum, w) => sum + w.meetings, 0)).toBe(a.totals.meetings);
+    }
   });
 });

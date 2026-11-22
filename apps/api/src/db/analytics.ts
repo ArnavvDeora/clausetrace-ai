@@ -4,7 +4,6 @@ import {
   byType,
   completionRate,
   fillWeeks,
-  mondayOf,
   topSpeakers,
   wholeMinutes,
   type MeetingAnalytics,
@@ -15,8 +14,8 @@ import {
 import { readAgenda } from './briefs.js';
 
 /** Words in one transcript line. */
-const WORDS = `case when btrim(t.text) = '' then 0
-       else array_length(regexp_split_to_array(btrim(t.text), '\\s+'), 1) end`;
+const WORDS = `case when btrim(t.text, E' \\t\\r\\n') = '' then 0
+       else array_length(regexp_split_to_array(btrim(t.text, E' \\t\\r\\n'), '\\s+'), 1) end`;
 
 const WINDOW = `m.org_id = $1 and m.created_at >= (current_date - ($2::int - 1))`;
 
@@ -34,6 +33,7 @@ export async function readTeamAnalytics(pool: Pool, orgId: string, days: number)
   const [meetingRows, items, speakerRows, topicRows] = await Promise.all([
     pool.query(
       `select m.id, m.title, m.type, m.created_at,
+              date_trunc('week', m.created_at)::date::text as week_start,
               extract(epoch from coalesce(m.closed_at,
                 (select max(t.ts) from transcript_segments t where t.meeting_id = m.id and t.is_final))
                 - m.created_at) as seconds,
@@ -81,7 +81,7 @@ export async function readTeamAnalytics(pool: Pool, orgId: string, days: number)
         where ${WINDOW}
         group by e.type, e.canonical_value
        having count(distinct e.meeting_id) >= 2
-        order by meetings desc, e.canonical_value asc
+        order by meetings desc, e.canonical_value asc, e.type asc
         limit 10`,
       [orgId, days],
     ),
@@ -104,8 +104,8 @@ export async function readTeamAnalytics(pool: Pool, orgId: string, days: number)
   });
 
   const weeks = new Map<string, WeekRow>();
-  for (const m of all) {
-    const weekStart = mondayOf(m.startedAt.slice(0, 10));
+  for (const [i, m] of all.entries()) {
+    const weekStart: string = meetingRows.rows[i].week_start;
     const w = weeks.get(weekStart) ?? { weekStart, meetings: 0, decisions: 0, conflicts: 0 };
     w.meetings += 1;
     w.decisions += m.decisions;
