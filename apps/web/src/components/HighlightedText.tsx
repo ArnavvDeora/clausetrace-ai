@@ -1,4 +1,4 @@
-import type { JSX } from 'react';
+import { Fragment, type JSX } from 'react';
 import { styleFor } from '../entityTypes.js';
 import type { IndexedMention } from '../store/meetingStore.js';
 
@@ -38,10 +38,13 @@ export function HighlightedText({
   mentions,
   focusedEntityId = null,
   onSelect,
+  showPos = false,
 }: {
   text: string;
   mentions: IndexedMention[];
   focusedEntityId?: string | null;
+  /** Adds each mention's part of speech beside it, when the server tagged one. */
+  showPos?: boolean;
   /** Follows the clicked entity. A pointer shortcut: the tag bar is the keyboard path. */
   onSelect?: (entityId: string) => void;
 }): JSX.Element {
@@ -54,8 +57,8 @@ export function HighlightedText({
         const focused = part.mention.entityId === focusedEntityId;
 
         return (
+          <Fragment key={i}>
           <mark
-            key={i}
             data-testid="entity-mention"
             data-entity-type={part.mention.entityType}
             data-focused={String(focused)}
@@ -76,6 +79,17 @@ export function HighlightedText({
           >
             {part.text}
           </mark>
+          {/* Beside the mark, not inside it: an underline runs through its children. */}
+          {showPos && part.mention.pos !== undefined && (
+            <sup
+              data-testid="entity-pos"
+              title={`Part of speech: ${part.mention.pos}`}
+              className={`ml-0.5 font-mono text-[9px] opacity-75 ${style.color}`}
+            >
+              {part.mention.pos}
+            </sup>
+          )}
+          </Fragment>
         );
       })}
     </>

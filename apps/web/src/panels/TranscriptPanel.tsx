@@ -34,6 +34,7 @@ export function TranscriptPanel(): JSX.Element {
   const focusedEntityId = useMeetingStore((s) => s.focusedEntityId);
   const focusEntity = useMeetingStore((s) => s.focusEntity);
   const speakerFilter = useMeetingStore((s) => s.speakerFilter);
+  const showPos = useMeetingStore((s) => s.showPos);
   const filterSpeaker = useMeetingStore((s) => s.filterSpeaker);
   const health = useMeetingStore((s) => s.health);
   const highlighted = useMeetingStore((s) => s.highlightedSegmentIds);
@@ -215,6 +216,7 @@ export function TranscriptPanel(): JSX.Element {
                       text={s.text}
                       mentions={mentions}
                       focusedEntityId={focusedEntityId}
+                      showPos={showPos}
                       onSelect={(id) => {
                         if (id !== focusedEntityId) focusEntity(id);
                       }}

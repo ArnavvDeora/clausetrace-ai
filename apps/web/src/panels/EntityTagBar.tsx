@@ -13,6 +13,18 @@ const PLURAL: Record<EntityType, string> = {
   SERVICE_NAME: 'Services',
 };
 
+/**
+ * The part of speech an entity is said as most often, or null when untagged. One
+ * entity can be tagged differently line to line; the list shows the usual one.
+ */
+export function usualPos(entity: EntityExtractedEvent): string | null {
+  const counts = new Map<string, number>();
+  for (const m of entity.mentions) if (m.pos) counts.set(m.pos, (counts.get(m.pos) ?? 0) + 1);
+  let best: string | null = null;
+  for (const [pos, n] of counts) if (best === null || n > counts.get(best)!) best = pos;
+  return best;
+}
+
 /** The lines an entity was said on, once each, in the order they were said. */
 export function segmentsOf(entity: EntityExtractedEvent): string[] {
   return [...new Set(entity.mentions.map((m) => m.segmentId))];
@@ -29,6 +41,9 @@ export function EntityTagBar(): JSX.Element {
   const focusedEntityId = useMeetingStore((s) => s.focusedEntityId);
   const focusEntity = useMeetingStore((s) => s.focusEntity);
   const health = useMeetingStore((s) => s.health);
+  const showPos = useMeetingStore((s) => s.showPos);
+  const togglePos = useMeetingStore((s) => s.togglePos);
+  const tagged = entities.some((e) => e.mentions.some((m) => m.pos !== undefined));
   const [open, setOpen] = useState<EntityType | null>(null);
   const ref = useRef<HTMLElement>(null);
 
@@ -80,6 +95,19 @@ export function EntityTagBar(): JSX.Element {
           {entities.length === 0 ? 'Key errors & entities' : `Key errors & entities · ${entities.length}`}
         </h2>
         {groups.length > 0 && <span className="text-[11px] text-fg-faint">(click a tag)</span>}
+        {tagged && (
+          <button
+            type="button"
+            aria-pressed={showPos}
+            onClick={togglePos}
+            title="Show each entity's part of speech (Penn Treebank tags) in the transcript"
+            className={`ml-auto rounded-md px-2 py-0.5 text-[11px] font-medium ${
+              showPos ? 'bg-ink-raised text-signal-info' : 'bg-ink-chip text-fg-mid'
+            }`}
+          >
+            POS tags: {showPos ? 'On' : 'Off'}
+          </button>
+        )}
         {nerDegraded && (
           <span className="ml-auto rounded-full border border-signal-warn/40 bg-signal-warn/10 px-2 py-0.5 text-[10.5px] font-medium text-signal-warn">
             Fallback extractor
@@ -165,8 +193,15 @@ export function EntityTagBar(): JSX.Element {
                     }`}
                   >
                     <span className="min-w-0">
-                      <span className={`block truncate font-mono text-xs font-semibold ${style.color}`}>
-                        {entity.value}
+                      <span className="flex items-center gap-2">
+                        <span className={`truncate font-mono text-xs font-semibold ${style.color}`}>
+                          {entity.value}
+                        </span>
+                        {usualPos(entity) !== null && (
+                          <span className="flex-none rounded border border-edge bg-ink-panel px-1.5 py-0.5 font-mono text-[10px] text-fg-mid">
+                            POS: {usualPos(entity)}
+                          </span>
+                        )}
                       </span>
                       <span className="block text-[11px] text-fg-faint">
                         {speakers.length > 0 ? `Said by ${speakers.join(', ')} · ` : ''}

@@ -78,8 +78,9 @@ describe('meetingSnapshot', () => {
       entityType: 'ERROR_CODE',
       value: 'ERR_5011',
     });
+    // Tagged from the stored line, so a reconnect shows what the live view did.
     expect(snapshot.entities[0]?.mentions).toEqual([
-      { segmentId: 'seg-1', charStart: 0, charEnd: 8 },
+      { segmentId: 'seg-1', charStart: 0, charEnd: 8, pos: 'NNP' },
     ]);
   });
 

@@ -31,7 +31,12 @@ const entity = (
   entityType,
   value,
   confidence: 0.92,
-  mentions: mentions.map(([segmentId, charStart]) => ({ segmentId, charStart, charEnd: charStart + value.length })),
+  mentions: mentions.map(([segmentId, charStart]) => ({
+    segmentId,
+    charStart,
+    charEnd: charStart + value.length,
+    pos: 'NNP',
+  })),
 });
 
 /** Seeds the store through the real reducer, as the socket would. */
@@ -51,6 +56,8 @@ function seed(): void {
 
 beforeEach(() => {
   useMeetingStore.getState().reset();
+  // reset() keeps the reader's POS choice on purpose, so each test starts from it plainly.
+  useMeetingStore.setState({ showPos: true });
 });
 
 describe('EntityTagBar', () => {
@@ -139,5 +146,49 @@ describe('TranscriptPanel — one speaker', () => {
     useMeetingStore.getState().filterSpeaker('Arjun');
     useMeetingStore.getState().filterSpeaker('Arjun');
     expect(useMeetingStore.getState().speakerFilter).toBeNull();
+  });
+});
+
+describe('parts of speech', () => {
+  it('shows the tag beside each entity in the transcript, and hides it on request', async () => {
+    seed();
+    render(
+      <>
+        <EntityTagBar />
+        <TranscriptPanel />
+      </>,
+    );
+    expect(screen.getAllByTestId('entity-pos').map((el) => el.textContent)).toEqual(['NNP', 'NNP', 'NNP']);
+    await userEvent.click(screen.getByRole('button', { name: /pos tags: on/i }));
+    expect(screen.queryByTestId('entity-pos')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /pos tags: off/i })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('keeps the tag out of the highlighted words themselves', () => {
+    seed();
+    render(<TranscriptPanel />);
+    expect(screen.getAllByTestId('entity-mention')[0]).toHaveTextContent(/^ERR_5011$/);
+  });
+
+  it('names an entity’s usual tag in the list', async () => {
+    seed();
+    render(<EntityTagBar />);
+    await userEvent.click(screen.getByRole('button', { name: /errors/i }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('POS: NNP');
+  });
+
+  it('offers no toggle when nothing is tagged, as from an older server', () => {
+    useMeetingStore.setState({
+      entities: [{ ...entity('ERROR_CODE', 'ERR_1', []), mentions: [] }],
+    });
+    render(<EntityTagBar />);
+    expect(screen.queryByRole('button', { name: /pos tags/i })).not.toBeInTheDocument();
+  });
+
+  it('remembers the choice when the meeting changes', () => {
+    useMeetingStore.getState().togglePos();
+    useMeetingStore.getState().reset();
+    expect(useMeetingStore.getState().showPos).toBe(false);
+    useMeetingStore.getState().togglePos();
   });
 });

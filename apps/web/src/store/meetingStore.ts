@@ -69,6 +69,8 @@ export interface IncidentState {
   highlightedSegmentIds: string[];
   /** Show only this speaker's lines, or everyone's when null. Set from the header. */
   speakerFilter: string | null;
+  /** Show each entity's part of speech beside it in the transcript. */
+  showPos: boolean;
   /** The latest whole notes. Replace semantics, newest version wins. */
   notes: { version: number; sections: MeetingNotes } | null;
   meetingType: {
@@ -106,6 +108,7 @@ export function emptyState(): IncidentState {
     focusedEntityId: null,
     highlightedSegmentIds: [],
     speakerFilter: null,
+    showPos: true,
     notes: null,
     meetingType: null,
     summaryReady: false,
@@ -241,6 +244,7 @@ interface MeetingStore extends IncidentState {
   focusEntity(entityId: string | null): void;
   highlightSegments(ids: string[]): void;
   filterSpeaker(name: string | null): void;
+  togglePos(): void;
   reset(): void;
 }
 
@@ -302,9 +306,14 @@ export const useMeetingStore = create<MeetingStore>((set) => ({
     set((state) => ({ speakerFilter: name === null || state.speakerFilter === name ? null : name }));
   },
 
+  togglePos() {
+    set((state) => ({ showPos: !state.showPos }));
+  },
+
   reset() {
     buffer.length = 0;
-    set(emptyState());
+    // A reader's display choice is theirs, not the meeting's: it survives a switch.
+    set((state) => ({ ...emptyState(), showPos: state.showPos }));
   },
 }));
 
