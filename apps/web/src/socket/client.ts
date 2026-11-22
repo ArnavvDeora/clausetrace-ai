@@ -19,6 +19,7 @@ const SERVER_EVENTS = [
   'brief:ready',
   'agenda:update',
   'ticket:filed',
+  'recommendations:update',
 ] as const;
 
 /**

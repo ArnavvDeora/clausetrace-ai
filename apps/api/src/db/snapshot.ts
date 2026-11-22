@@ -1,3 +1,4 @@
+import type { RecommendationsEvent } from '@clausetrace/shared';
 import type { Pool } from 'pg';
 import type {
   AgendaUpdateEvent,
@@ -43,6 +44,8 @@ export async function meetingSnapshot(
   lastMatches: MatchHistoricalEvent | null,
   /** What this process has broadcast. With none, the stored conflicts are replayed. */
   contradictions: ContradictionEvent[] = [],
+  /** The copilot's last advice, held by the process like the matches. */
+  recommendations: RecommendationsEvent | null = null,
 ): Promise<MeetingSnapshot> {
   const state = await currentState(pool, meetingId);
   if (state === null) {
@@ -158,6 +161,7 @@ export async function meetingSnapshot(
 
   return {
     tickets,
+    recommendations,
     state: stateEvent,
     entities,
     matches: lastMatches,

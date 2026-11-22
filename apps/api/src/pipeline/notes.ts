@@ -3,7 +3,10 @@ import { completeJson, type Llm } from '@clausetrace/llm';
 import type { Playbook } from '@clausetrace/playbooks';
 import {
   AGENDA_STATUSES,
+  IncidentStateSchema,
   type AgendaItem,
+  type Recommendation,
+  type RecommendationsEvent,
   type AgendaUpdateEvent,
   type MeetingNotes,
   type NotesUpdateEvent,
@@ -28,6 +31,15 @@ export interface NotesEngineDeps {
     read: () => Promise<AgendaItem[]>;
     save: (items: AgendaItem[]) => Promise<void>;
     emit: (event: AgendaUpdateEvent) => void;
+  };
+  /**
+   * Next steps for the room, worked out in the same call as the notes: no extra model
+   * calls. Absent, the call is exactly what it was before (the evaluation relies on it).
+   */
+  recommendations?: {
+    emit: (event: RecommendationsEvent) => void;
+    /** What has been flagged against team memory so far, so advice can address it. */
+    conflicts?: () => Array<{ decision: string; reason: string; source: string }>;
   };
   everySegments?: number;
   everyMs?: number;
@@ -66,7 +78,43 @@ const AnswerSchema = z.object({
       }),
     )
     .optional(),
+  // Unknown on purpose: each one is checked on its own, so a malformed recommendation
+  // is dropped instead of costing the room its notes.
+  recommendations: z.array(z.unknown()).optional(),
 });
+
+const RecommendationAnswer = z.object({
+  kind: z.enum(['advice', 'agenda', 'state']),
+  text: z.string().trim().min(1).max(240),
+  segmentIds: z.array(z.string()),
+  agendaItem: z.string().trim().min(1).max(200).optional(),
+  state: IncidentStateSchema.optional(),
+});
+
+/** At most this many cards: advice that scrolls is advice nobody reads. */
+const MAX_RECOMMENDATIONS = 3;
+
+function recommendPrompt(lifecycle: boolean): string {
+  return [
+    'Also return "recommendations": at most 3 short, concrete next steps that would help the room right now,',
+    'as [{"kind", "text", "segmentIds", "agendaItem"?, "state"?}]. Cite the lines each one rests on.',
+    'kind "advice": a practical suggestion, e.g. a safer way to do what was just decided.',
+    'kind "agenda": something the room should still cover; put the item, a few words, in "agendaItem".',
+    lifecycle
+      ? 'kind "state": the incident has clearly moved on; put DETECTED, INVESTIGATING, MITIGATING, MONITORING or RESOLVED in "state".'
+      : 'Do not use kind "state".',
+    'When conflicts with team memory are listed below, the first recommendation must say how to reconcile the conflict.',
+    'Good recommendations: a safer way to carry out a decision, a risk nobody has checked, a step the room has not covered, an owner missing from an action item.',
+    'Most meetings have at least one such step. Do not restate a note or repeat what the room already decided; return [] only when the room has truly covered everything.',
+  ].join('\n');
+}
+
+/** Stable while the advice stands, so a reader's dismissal stays with it. */
+export function recommendationId(kind: string, text: string): string {
+  let h = 0;
+  for (const ch of `${kind}|${text.toLowerCase()}`) h = (Math.imul(h, 31) + ch.charCodeAt(0)) | 0;
+  return `r-${(h >>> 0).toString(36)}`;
+}
 
 const AGENDA_PROMPT = [
   'The meeting has an agenda, numbered below. In "agenda": [{"n", "status", "segmentIds"}], report',
@@ -123,16 +171,19 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       const lines = batch
         .map((s) => `[${s.segmentId}] ${s.speaker ?? 'Unknown'}: ${s.text}`)
         .join('\n');
+      const recommending = deps.recommendations !== undefined;
+      const conflicts = deps.recommendations?.conflicts?.() ?? [];
+      let system = agenda.length > 0 ? `${systemPrompt(playbook)}\n${AGENDA_PROMPT}` : systemPrompt(playbook);
+      if (recommending) system += `\n${recommendPrompt(playbook.lifecycle)}`;
       const { value } = await completeJson(
         deps.llm,
         {
           tag: 'notes',
-          maxTokens: 1500,
+          maxTokens: recommending ? 1900 : 1500,
           messages: [
             {
               role: 'system',
-              content:
-                agenda.length > 0 ? `${systemPrompt(playbook)}\n${AGENDA_PROMPT}` : systemPrompt(playbook),
+              content: system,
             },
             {
               role: 'user',
@@ -140,6 +191,11 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
                 `Current notes:\n${JSON.stringify(notes)}\n\n` +
                 (agenda.length > 0
                   ? `Agenda:\n${agenda.map((a, i) => `${i + 1}. ${a.text} (${a.status})`).join('\n')}\n\n`
+                  : '') +
+                (recommending && conflicts.length > 0
+                  ? `Conflicts with team memory:\n${conflicts
+                      .map((c) => `- "${c.decision}" vs ${c.source}: ${c.reason}`)
+                      .join('\n')}\n\n`
                   : '') +
                 `New transcript lines:\n${lines}`,
             },
@@ -167,6 +223,9 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       }
 
       if (deps.agenda && agenda.length > 0) await advanceAgenda(agenda, value.agenda ?? []);
+      const recommendations = recommending
+        ? groundRecommendations(value.recommendations ?? [], playbook.lifecycle, agenda)
+        : null;
 
       notes = next;
       version += 1;
@@ -179,6 +238,14 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
         version,
         notes,
       });
+      if (recommendations !== null) {
+        deps.recommendations!.emit({
+          type: 'recommendations:update',
+          meetingId: deps.meetingId,
+          seq: `${now()}-1`,
+          items: recommendations,
+        });
+      }
     } catch (err: unknown) {
       // The lines are not lost: they go back in front of anything newer, and the
       // interval stretches so a rate-limited provider gets room to recover.
@@ -186,6 +253,49 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       interval = Math.min(interval * 2, maxMs);
       deps.onError?.(err);
     }
+  }
+
+  /**
+   * The same guard the notes get: a recommendation must cite lines that were said here,
+   * and its action must be one the dashboard can take — an agenda item not already on
+   * the agenda, a state only in a meeting that walks the lifecycle.
+   */
+  function groundRecommendations(raw: unknown[], lifecycle: boolean, agenda: AgendaItem[]): Recommendation[] {
+    const onAgenda = new Set(agenda.map((a) => a.text.trim().toLowerCase()));
+    const out: Recommendation[] = [];
+    const seen = new Set<string>();
+    for (const candidate of raw) {
+      const parsed = RecommendationAnswer.safeParse(candidate);
+      if (!parsed.success) continue;
+      const r = { ...parsed.data };
+      // Models sometimes put the state in the text ({"kind":"state","text":"MITIGATING"}).
+      // That intent is unambiguous, so it is read back into place and said as a sentence.
+      if (r.kind === 'state' && r.state === undefined) {
+        const named = IncidentStateSchema.safeParse(r.text.trim().toUpperCase());
+        if (named.success) {
+          r.state = named.data;
+          r.text = `The room has moved on: set the incident to ${named.data.charAt(0)}${named.data.slice(1).toLowerCase()}.`;
+        }
+      }
+      const segmentIds = r.segmentIds.filter((id) => known.has(id));
+      if (segmentIds.length === 0) continue;
+      if (r.kind === 'agenda' && (r.agendaItem === undefined || deps.agenda === undefined)) continue;
+      if (r.kind === 'agenda' && onAgenda.has(r.agendaItem!.toLowerCase())) continue;
+      if (r.kind === 'state' && (!lifecycle || r.state === undefined)) continue;
+      const id = recommendationId(r.kind, r.text);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({
+        id,
+        kind: r.kind,
+        text: r.text,
+        segmentIds,
+        ...(r.kind === 'agenda' ? { agendaItem: r.agendaItem! } : {}),
+        ...(r.kind === 'state' ? { state: r.state! } : {}),
+      });
+      if (out.length === MAX_RECOMMENDATIONS) break;
+    }
+    return out;
   }
 
   /**

@@ -12,6 +12,7 @@ const MEETINGS = [
     decisions: 2,
     actionItems: 1,
     conflicts: 1,
+    speakers: ['Priya', 'Dev Kumar'],
   },
   {
     id: 'm-2',
@@ -81,6 +82,12 @@ describe('Landing', () => {
     expect(counts).toHaveTextContent('1 conflict');
     // A meeting from an api without counts simply shows none.
     expect(screen.getAllByTestId('meeting-counts')).toHaveLength(1);
+  });
+
+  it('shows who spoke in each meeting as faces', () => {
+    render(<Landing apiUrl="http://api.test" orgId="o-1" meetings={MEETINGS} />);
+    const faces = screen.getByLabelText('Spoke: Priya, Dev Kumar');
+    expect(faces).toHaveTextContent('PDK');
   });
 
   it('shows what earlier meetings left open, across the team', async () => {

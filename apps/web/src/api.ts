@@ -181,6 +181,8 @@ export interface MeetingListItem {
   decisions?: number;
   actionItems?: number;
   conflicts?: number;
+  /** Who spoke, in first-spoke order, at most five. Absent from an older api. */
+  speakers?: string[];
 }
 
 export async function fetchMeetings(apiUrl: string, orgId: string): Promise<MeetingListItem[]> {

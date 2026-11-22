@@ -84,6 +84,18 @@ describe('meetingSnapshot', () => {
     ]);
   });
 
+  it('hands a reconnecting client the copilot’s current advice', async () => {
+    const advice = {
+      type: 'recommendations:update' as const,
+      meetingId,
+      seq: '500-1',
+      items: [{ id: 'r-1', kind: 'advice' as const, text: 'Add jitter.', segmentIds: ['seg-1'] }],
+    };
+    const snapshot = await meetingSnapshot(pool, meetingId, null, [], advice);
+    expect(snapshot.recommendations).toEqual(advice);
+    expect((await meetingSnapshot(pool, meetingId, null)).recommendations).toBeNull();
+  });
+
   it('gives replayed events a seq that sorts below any live one', async () => {
     // The client tracks lastSeq as the maximum it has seen. A synthetic seq that
     // sorted above a real stream id would poison the next resync: the server would

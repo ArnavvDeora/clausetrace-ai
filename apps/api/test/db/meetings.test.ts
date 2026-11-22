@@ -13,6 +13,7 @@ import {
   listMeetings,
 } from '../../src/db/meetings.js';
 import { writeSummary } from '../../src/db/memory.js';
+import { insertSegment } from '../../src/db/segments.js';
 
 let pool: Pool;
 let orgId: string;
@@ -154,6 +155,19 @@ describe('listMeetings', () => {
     );
     await pool.query(`insert into action_items (org_id, meeting_id, text) values ($1, $2, 'Patch retry.ts')`, [org, id]);
     const [item] = await listMeetings(pool, org);
-    expect(item).toMatchObject({ decisions: 2, actionItems: 1, conflicts: 0 });
+    expect(item).toMatchObject({ decisions: 2, actionItems: 1, conflicts: 0, speakers: [] });
+  });
+
+  it('names who spoke, in the order they first did', async () => {
+    const org = await createOrg(pool, 'list-speakers-org');
+    const id = await createMeeting(pool, { orgId: org, title: 'Standup', severity: 'SEV-3', type: 'standup' });
+    const line = (externalId: string, speaker: string, ts: string, isFinal = true) =>
+      insertSegment(pool, { meetingId: id, externalId, speaker, text: 'hi', isFinal, ts, seq: ts });
+    await line('s1', 'Maya', '2026-11-20T10:00:01.000Z');
+    await line('s2', 'Arjun', '2026-11-20T10:00:02.000Z');
+    await line('s3', 'Maya', '2026-11-20T10:00:03.000Z');
+    await line('s4', 'Ghost', '2026-11-20T10:00:04.000Z', false);
+    const [item] = await listMeetings(pool, org);
+    expect(item!.speakers).toEqual(['Maya', 'Arjun']);
   });
 });

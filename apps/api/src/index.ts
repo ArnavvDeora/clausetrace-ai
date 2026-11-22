@@ -10,6 +10,7 @@ import {
   statusForLevel,
   type ContradictionEvent,
   type MatchHistoricalEvent,
+  type RecommendationsEvent,
   type ServerEvent,
 } from '@clausetrace/shared';
 import { verifyJwt } from './auth/jwt.js';
@@ -103,9 +104,12 @@ const consumers = new Map<string, ConsumerHandle>();
  * that may no longer hold.
  */
 const lastMatches = new Map<string, MatchHistoricalEvent>();
+/** The copilot's current advice per meeting, for the same reason and with the same lifetime. */
+const lastRecommendations = new Map<string, RecommendationsEvent>();
 
 function broadcast(event: ServerEvent): void {
   if (event.type === 'match:historical') lastMatches.set(event.meetingId, event);
+  if (event.type === 'recommendations:update') lastRecommendations.set(event.meetingId, event);
   if (event.type === 'memory:contradiction') {
     contradictions.set(event.meetingId, [...(contradictions.get(event.meetingId) ?? []), event]);
     void getMeeting(pool, event.meetingId)
@@ -195,6 +199,15 @@ function consume(meetingId: string): void {
             read: () => readAgenda(pool, meetingId),
             save: (items) => saveAgenda(pool, meetingId, items),
             emit: broadcast,
+          },
+          recommendations: {
+            emit: broadcast,
+            conflicts: () =>
+              (contradictions.get(meetingId) ?? []).map((c) => ({
+                decision: c.decision,
+                reason: c.reason,
+                source: c.previous.kind === 'document' ? c.previous.title : `the decision of ${c.previous.date}`,
+              })),
           },
           // Every update may carry a decision the team has already made differently.
           emit: (event) => {
@@ -427,6 +440,7 @@ gateway = attachGateway(httpServer, {
       meetingId,
       lastMatches.get(meetingId) ?? null,
       contradictions.get(meetingId) ?? [],
+      lastRecommendations.get(meetingId) ?? null,
     ),
 });
 

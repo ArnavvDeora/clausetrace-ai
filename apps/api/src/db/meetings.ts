@@ -145,6 +145,8 @@ export interface MeetingListItem {
   decisions: number;
   actionItems: number;
   conflicts: number;
+  /** Who spoke, in the order they first did; at most five, for a row of faces. */
+  speakers: string[];
 }
 
 /** The first sentence is what a list can carry; the rest is one click away. */
@@ -163,7 +165,14 @@ export async function listMeetings(
             coalesce(s.summary, p.summary) as summary,
             (select count(*) from decisions d where d.meeting_id = m.id) as decisions,
             (select count(*) from action_items a where a.meeting_id = m.id) as action_items,
-            (select count(*) from memory_conflicts c where c.meeting_id = m.id) as conflicts
+            (select count(*) from memory_conflicts c where c.meeting_id = m.id) as conflicts,
+            (select coalesce(array_agg(x.speaker order by x.first_said), '{}')
+               from (select t.speaker, min(t.ts) as first_said
+                       from transcript_segments t
+                      where t.meeting_id = m.id and t.speaker is not null and t.is_final
+                      group by t.speaker
+                      order by min(t.ts)
+                      limit 5) x) as speakers
        from meetings m
        left join meeting_summaries s on s.meeting_id = m.id
        left join postmortems p on p.meeting_id = m.id
@@ -182,5 +191,6 @@ export async function listMeetings(
     decisions: Number(r.decisions),
     actionItems: Number(r.action_items),
     conflicts: Number(r.conflicts),
+    speakers: (r.speakers as string[] | null) ?? [],
   }));
 }

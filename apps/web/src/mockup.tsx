@@ -309,6 +309,26 @@ function buildEvents(): ServerEvent[] {
       url: 'https://github.com/example/payments/issues/412',
       reason: null,
     },
+    {
+      type: 'recommendations:update',
+      meetingId: MEETING_ID,
+      seq: nextSeq(),
+      items: [
+        {
+          id: 'r-runbook',
+          kind: 'advice',
+          text: 'Raise the pool through a reviewed config push rather than by hand, so the change matches the runbook.',
+          segmentIds: ['seg-011'],
+        },
+        {
+          id: 'r-sla',
+          kind: 'agenda',
+          text: 'Nobody has checked the SLA impact of 26 minutes of failed confirmations yet.',
+          segmentIds: ['seg-003'],
+          agendaItem: 'SLA impact review',
+        },
+      ],
+    },
     // Advice belongs to a live meeting; a closed one has nowhere left to be advised to.
     ...(CLOSED
       ? ([

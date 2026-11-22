@@ -11,6 +11,7 @@ import type {
   IncidentState as IncidentLifecycleState,
   MeetingNotes,
   PipelineHealthEvent,
+  Recommendation,
   ServerEvent,
   TranscriptSegmentEvent,
 } from '@clausetrace/shared';
@@ -89,6 +90,10 @@ export interface IncidentState {
   agenda: AgendaItem[];
   /** Action items filed in the tracker, by their text: the notes link them by it. */
   tickets: Record<string, TicketFiledEvent>;
+  /** The copilot's current next steps. Replace semantics, like the matches. */
+  recommendations: Recommendation[];
+  /** Ids this reader set aside. Local, like a dismissed suggestion: nothing is sent. */
+  dismissedRecommendations: string[];
   lastSeq: string | null;
   connection: ConnectionStatus;
 }
@@ -116,6 +121,8 @@ export function emptyState(): IncidentState {
     brief: null,
     agenda: [],
     tickets: {},
+    recommendations: [],
+    dismissedRecommendations: [],
     lastSeq: null,
     connection: 'connecting',
   };
@@ -231,6 +238,9 @@ export function applyEvent(state: IncidentState, event: ServerEvent): IncidentSt
 
     case 'ticket:filed':
       return { ...state, tickets: { ...state.tickets, [event.text]: event }, lastSeq };
+
+    case 'recommendations:update':
+      return { ...state, recommendations: event.items, lastSeq };
   }
 }
 
@@ -245,6 +255,7 @@ interface MeetingStore extends IncidentState {
   highlightSegments(ids: string[]): void;
   filterSpeaker(name: string | null): void;
   togglePos(): void;
+  dismissRecommendation(id: string): void;
   reset(): void;
 }
 
@@ -308,6 +319,14 @@ export const useMeetingStore = create<MeetingStore>((set) => ({
 
   togglePos() {
     set((state) => ({ showPos: !state.showPos }));
+  },
+
+  dismissRecommendation(id) {
+    set((state) =>
+      state.dismissedRecommendations.includes(id)
+        ? state
+        : { dismissedRecommendations: [...state.dismissedRecommendations, id] },
+    );
   },
 
   reset() {

@@ -258,6 +258,33 @@ export const TicketFiledEventSchema = z.object({
 });
 export type TicketFiledEvent = z.infer<typeof TicketFiledEventSchema>;
 
+/**
+ * A next step the copilot recommends, grounded in lines that were said. Each kind
+ * maps to something the dashboard can actually do: advice is read and acknowledged,
+ * an agenda recommendation adds the item, a state recommendation moves the incident.
+ */
+export const RecommendationSchema = z.object({
+  /** Stable across updates while the advice stands, so a dismissal sticks to it. */
+  id: z.string().min(1),
+  kind: z.enum(['advice', 'agenda', 'state']),
+  text: z.string().min(1),
+  segmentIds: z.array(z.string().min(1)).min(1),
+  /** For kind "agenda": the item to add. */
+  agendaItem: z.string().min(1).max(200).optional(),
+  /** For kind "state": where to move the incident. */
+  state: IncidentStateSchema.optional(),
+});
+export type Recommendation = z.infer<typeof RecommendationSchema>;
+
+/** Replace semantics: each update is the whole current list. */
+export const RecommendationsEventSchema = z.object({
+  type: z.literal('recommendations:update'),
+  meetingId: z.string().uuid(),
+  seq: z.string().min(1),
+  items: z.array(RecommendationSchema).max(5),
+});
+export type RecommendationsEvent = z.infer<typeof RecommendationsEventSchema>;
+
 export const ServerEventSchema = z.discriminatedUnion('type', [
   TranscriptSegmentEventSchema,
   EntityExtractedEventSchema,
@@ -273,6 +300,7 @@ export const ServerEventSchema = z.discriminatedUnion('type', [
   AgendaUpdateEventSchema,
   BriefReadyEventSchema,
   TicketFiledEventSchema,
+  RecommendationsEventSchema,
 ]);
 export type ServerEvent = z.infer<typeof ServerEventSchema>;
 

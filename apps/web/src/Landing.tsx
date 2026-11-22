@@ -14,6 +14,7 @@ import { JoinCall } from './components/JoinCall.js';
 import { toneFor } from './components/TypeChip.js';
 import { linkProps, navigate } from './nav.js';
 import { whenLabel } from './shell/Sidebar.js';
+import { initials, speakerAvatar } from './speakers.js';
 
 const PROMISES = [
   'Takes notes in any call — every line tied to what was actually said.',
@@ -24,11 +25,30 @@ const PROMISES = [
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 /** "2 decisions · 3 action items · 1 conflict": what a meeting amounted to, at a glance. */
+/** The people who spoke, as overlapping faces, coloured as they are in that meeting's room. */
+function Faces({ speakers }: { speakers: string[] }): JSX.Element | null {
+  if (speakers.length === 0) return null;
+  return (
+    <span aria-label={`Spoke: ${speakers.join(', ')}`} className="flex -space-x-1.5">
+      {speakers.map((name) => (
+        <span
+          key={name}
+          title={name}
+          aria-hidden="true"
+          className={`flex size-7 items-center justify-center rounded-full text-[10px] font-semibold text-white ring-2 ring-ink-panel ${speakerAvatar(name, speakers)}`}
+        >
+          {initials(name)}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function Counts({ meeting }: { meeting: MeetingListItem }): JSX.Element | null {
   const { decisions, actionItems, conflicts } = meeting;
   if (decisions === undefined || actionItems === undefined) return null;
   return (
-    <span data-testid="meeting-counts" className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-faint">
+    <span data-testid="meeting-counts" className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-faint">
       <span>
         <strong className="font-semibold text-fg">{decisions}</strong> {decisions === 1 ? 'decision' : 'decisions'}
       </span>
@@ -164,7 +184,12 @@ export function Landing({
               </span>
               <span className="text-xs text-fg-faint">{whenLabel(m.createdAt)}</span>
               {m.summary !== null && <span className="text-[13px] leading-relaxed text-fg-mid">{m.summary}</span>}
-              <Counts meeting={m} />
+              {(m.speakers?.length ?? 0) > 0 || m.decisions !== undefined ? (
+                <span className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                  <Faces speakers={m.speakers ?? []} />
+                  <Counts meeting={m} />
+                </span>
+              ) : null}
             </a>
           ))}
         </section>

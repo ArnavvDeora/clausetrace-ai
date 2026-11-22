@@ -13,6 +13,7 @@ import { Contradictions } from '../panels/Contradictions.js';
 import { TicketsFeed } from '../panels/TicketsFeed.js';
 import { BriefCard } from '../panels/BriefCard.js';
 import { AgendaPanel } from '../panels/AgendaPanel.js';
+import { Recommendations } from '../panels/Recommendations.js';
 import { useMeetingStore } from '../store/meetingStore.js';
 import {
   askMemory,
@@ -143,7 +144,10 @@ export function MeetingView({
     };
   }, [apiUrl, orgId]);
 
-  const liveCount = (brief !== null ? 1 : 0) + openItems.length;
+  const recommendations = useMeetingStore((s) => s.recommendations);
+  const dismissed = useMeetingStore((s) => s.dismissedRecommendations);
+  const advice = recommendations.filter((r) => !dismissed.includes(r.id)).length;
+  const liveCount = advice + (brief !== null ? 1 : 0) + openItems.length;
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -248,6 +252,18 @@ export function MeetingView({
                 <SectionLabel icon={<Lightbulb className="size-3.5" aria-hidden="true" />}>
                   For this meeting
                 </SectionLabel>
+                <Recommendations
+                  onAddAgenda={(item) =>
+                    setAgenda(apiUrl, meetingId, [
+                      // The latest list, read at the click: the api keeps the progress of every
+                      // item it already has, so only the new one starts from "not yet".
+                      ...useMeetingStore.getState().agenda.map((a) => a.text),
+                      item,
+                    ])
+                  }
+                  {...(isIncident ? { onSetState: (state) => requestIncidentState(state) } : {})}
+                  {...(github ? { onFileAll: () => fileAllTickets(apiUrl, meetingId) } : {})}
+                />
                 <TicketsFeed />
                 {brief !== null && (
                   <BriefCard
@@ -257,9 +273,9 @@ export function MeetingView({
                   />
                 )}
                 <OpenItems items={openItems} onDone={(id) => markItemDone(apiUrl, id, meetingId)} />
-                {brief === null && openItems.length === 0 && (
+                {brief === null && openItems.length === 0 && advice === 0 && (
                   <p className="text-xs text-fg-faint">
-                    The brief, open items from earlier meetings and filed tickets appear here.
+                    Recommendations, the brief, open items from earlier meetings and filed tickets appear here as the meeting talks.
                   </p>
                 )}
               </div>

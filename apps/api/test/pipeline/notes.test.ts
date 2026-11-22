@@ -6,6 +6,7 @@ import type {
   AgendaUpdateEvent,
   MeetingNotes,
   NotesUpdateEvent,
+  RecommendationsEvent,
   TranscriptSegmentEvent,
 } from '@clausetrace/shared';
 import { createNotesEngine } from '../../src/pipeline/notes.js';
@@ -288,5 +289,149 @@ describe('filing a ticket by voice', () => {
     engine.add(seg('we use redis, ticket it'));
     await engine.flush();
     expect(requested).toEqual([]);
+  });
+});
+
+describe('recommendations', () => {
+  function recommender(
+    llm: FakeLlm,
+    opts: { playbook?: keyof typeof PLAYBOOKS; agenda?: AgendaItem[]; conflicts?: Array<{ decision: string; reason: string; source: string }> } = {},
+  ) {
+    const recs: RecommendationsEvent[] = [];
+    const notes: NotesUpdateEvent[] = [];
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      playbook: async () => PLAYBOOKS[opts.playbook ?? 'incident'],
+      save: async () => undefined,
+      emit: (e) => notes.push(e),
+      agenda: {
+        read: async () => opts.agenda ?? [],
+        save: async () => undefined,
+        emit: () => undefined,
+      },
+      recommendations: { emit: (e) => recs.push(e), conflicts: () => opts.conflicts ?? [] },
+    });
+    return { engine, recs, notes };
+  }
+
+  it('sends grounded next steps after the notes, each with an action it can take', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', {
+      sections: { decisions: [{ text: 'Delete logs after 7 days', segmentIds: ['s1'] }] },
+      recommendations: [
+        { kind: 'advice', text: 'Archive the logs to cold storage instead of deleting them.', segmentIds: ['s1'] },
+        { kind: 'agenda', text: 'Check the retention policy before closing.', segmentIds: ['s1'], agendaItem: 'Retention policy check' },
+        { kind: 'state', text: 'The fix is rolling out; move to mitigating.', segmentIds: ['s1'], state: 'MITIGATING' },
+      ],
+    });
+    const { engine, recs, notes } = recommender(llm);
+    engine.add(seg('delete the payment logs after 7 days'));
+    await engine.flush();
+
+    expect(notes).toHaveLength(1);
+    expect(recs).toHaveLength(1);
+    expect(recs[0]!.items.map((r) => r.kind)).toEqual(['advice', 'agenda', 'state']);
+    expect(recs[0]!.items[1]).toMatchObject({ agendaItem: 'Retention policy check' });
+    expect(recs[0]!.items[2]).toMatchObject({ state: 'MITIGATING' });
+    expect(recs[0]!.items[0]!.id).toMatch(/^r-/);
+  });
+
+  it('drops a recommendation that cites nothing said here, or is malformed, and keeps the notes', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', {
+      sections: { decisions: [{ text: 'Cap retries at 3', segmentIds: ['s1'] }] },
+      recommendations: [
+        { kind: 'advice', text: 'Made up', segmentIds: ['s99'] },
+        { kind: 'shout', text: 'Not a kind', segmentIds: ['s1'] },
+        'not even an object',
+        { kind: 'agenda', text: 'No item given', segmentIds: ['s1'] },
+        { kind: 'advice', text: 'Add jitter to the retries.', segmentIds: ['s1', 's99'] },
+      ],
+    });
+    const { engine, recs, notes } = recommender(llm);
+    engine.add(seg('cap retries at 3'));
+    await engine.flush();
+
+    expect(notes[0]!.notes.decisions).toHaveLength(1);
+    expect(recs[0]!.items).toEqual([
+      expect.objectContaining({ kind: 'advice', text: 'Add jitter to the retries.', segmentIds: ['s1'] }),
+    ]);
+  });
+
+  it('offers a state change only in a meeting that walks the lifecycle', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', {
+      sections: {},
+      recommendations: [{ kind: 'state', text: 'Resolve it', segmentIds: ['s1'], state: 'RESOLVED' }],
+    });
+    const { engine, recs } = recommender(llm, { playbook: 'planning' });
+    engine.add(seg('we are done'));
+    await engine.flush();
+    expect(recs[0]!.items).toEqual([]);
+    expect(llm.calls[0]!.messages[0]!.content).toContain('Do not use kind "state"');
+  });
+
+  it('reads a state the model put in the text back into place', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', {
+      sections: {},
+      recommendations: [
+        { kind: 'state', text: 'MITIGATING', segmentIds: ['s1'] },
+        { kind: 'state', text: 'things look better', segmentIds: ['s1'] },
+      ],
+    });
+    const { engine, recs } = recommender(llm);
+    engine.add(seg('the patch is deploying'));
+    await engine.flush();
+    expect(recs[0]!.items).toEqual([
+      expect.objectContaining({ kind: 'state', state: 'MITIGATING', text: expect.stringContaining('Mitigating') }),
+    ]);
+  });
+
+  it('does not recommend an agenda item the agenda already has', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', {
+      sections: {},
+      recommendations: [{ kind: 'agenda', text: 'Cover retention', segmentIds: ['s1'], agendaItem: 'retention policy' }],
+    });
+    const { engine, recs } = recommender(llm, {
+      agenda: [{ text: 'Retention policy', status: 'pending', segmentIds: [] }],
+    });
+    engine.add(seg('and retention'));
+    await engine.flush();
+    expect(recs[0]!.items).toEqual([]);
+  });
+
+  it('shows the model what conflicts with team memory, so advice can address it', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', { sections: {}, recommendations: [] });
+    const { engine } = recommender(llm, {
+      conflicts: [{ decision: 'Delete logs after 7 days', reason: 'Policy keeps them 90 days', source: 'data-policy.md' }],
+    });
+    engine.add(seg('delete logs after 7 days'));
+    await engine.flush();
+    expect(llm.calls[0]!.messages.at(-1)!.content).toContain('"Delete logs after 7 days" vs data-policy.md');
+  });
+
+  it('keeps a recommendation’s id while its advice stands', async () => {
+    n = 0;
+    const same = { kind: 'advice', text: 'Add jitter to the retries.', segmentIds: ['s1'] };
+    const llm = new FakeLlm().reply('notes', { sections: {}, recommendations: [same] }, { sections: {}, recommendations: [same] });
+    const { engine, recs } = recommender(llm);
+    engine.add(seg('cap retries'));
+    await engine.flush();
+    engine.add(seg('and more'));
+    await engine.flush();
+    expect(recs[1]!.items[0]!.id).toBe(recs[0]!.items[0]!.id);
+  });
+
+  it('leaves the prompt as it was when recommendations are not asked for', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', { sections: {} });
+    const { engine } = setup(llm);
+    engine.add(seg('hello'));
+    await engine.flush();
+    expect(llm.calls[0]!.messages[0]!.content).not.toContain('recommendations');
   });
 });
