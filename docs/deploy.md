@@ -69,6 +69,8 @@ All of these run from `/opt/clausetrace/deploy`:
 | See what the bot is doing | `docker compose logs -f worker` |
 | See the api (notes, model calls) | `docker compose logs -f api` |
 | Update to the latest code | `git pull && docker compose up -d --build` |
+| Give a tester team its own dashboard link (30 days) | `docker compose run --rm -T api node scripts/invite-team.mjs "Team name"` |
+| Get a link to the Discord bot's team | `docker compose run --rm -T api node scripts/invite-team.mjs discord-team` |
 | Restart the bot | `docker compose restart worker` |
 | Change a key | edit `.env`, then `docker compose up -d` |
 | Stop everything | `docker compose down` (your data stays in Docker volumes) |
