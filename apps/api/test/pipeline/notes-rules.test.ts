@@ -97,3 +97,17 @@ describe('addressedName and acceptsTask (C1)', () => {
     }
   });
 });
+
+describe('ticket commands vs ordinary work (M2)', () => {
+  it('ordinary action items that mention an issue or a bug are not commands', () => {
+    for (const work of ['Raise the issue with the vendor', 'Log a bug with Deepgram support', 'Add a bug report template', 'Raise the issue at the next standup']) {
+      expect(isTicketCommand(work), work).toBe(false);
+    }
+  });
+
+  it('requests to file are commands', () => {
+    for (const cmd of ['Make a ticket for that', 'Make a ticket', 'Open an issue for the 502', 'Kabir to open a GitHub issue', 'File a bug about the login loop', 'Create a ticket to track the Nginx timeout']) {
+      expect(isTicketCommand(cmd), cmd).toBe(true);
+    }
+  });
+});

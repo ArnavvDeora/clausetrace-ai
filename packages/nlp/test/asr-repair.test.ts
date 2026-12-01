@@ -70,7 +70,10 @@ describe('repairAliases (CT-04: terms Deepgram mishears)', () => {
     expect(repairAliases('Should we also put Redis in front of it? Cash the card?')).toBe(
       'Should we also put Redis in front of it? Cache the card?',
     );
-    expect(repairAliases('the cash hit rate is low')).toBe('the cache hit rate is low');
+    expect(repairAliases('the Redis cash hit rate is low')).toBe('the Redis cache hit rate is low');
+    // Payments talk: 'hit' and 'miss' alone are not infra words (final review M3).
+    expect(repairAliases('Did the cash payment hit the account?')).toBe('Did the cash payment hit the account?');
+    expect(repairAliases('we miss the cash on delivery orders')).toBe('we miss the cash on delivery orders');
     expect(repairAliases('invalidate the cash')).toBe('invalidate the cache');
   });
 

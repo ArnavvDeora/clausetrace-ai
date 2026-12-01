@@ -81,7 +81,7 @@ const ALIASES: Array<[RegExp, string]> = [
 ];
 
 /** "cash" is "cache" only near words that only a cache sentence has. */
-const INFRA_WORDS = /^(?:redis|layer|ttl|invalidate|invalidated|invalidation|hit|hits|miss|misses|memcached|evict|eviction)$/i;
+const INFRA_WORDS = /^(?:redis|layer|ttl|invalidate|invalidated|invalidation|memcached|evict|eviction)$/i;
 const CASH_WINDOW = 6;
 
 function cashToCache(text: string): string {

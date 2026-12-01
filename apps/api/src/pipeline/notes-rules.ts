@@ -64,10 +64,23 @@ export function mergeAdditive(prev: MeetingNotes, next: MeetingNotes, removals: 
 
 /** "Open an issue for the 502", "make a ticket for that": a command, not an action item. */
 const COMMAND =
-  /^(?:(?:[A-Z][\w-]*|someone|we)\s+(?:to|will|should|must|can)\s+)?(?:please\s+)?(?:open|create|file|raise|make|log|add)\s+(?:an?\s+|the\s+|a\s+new\s+)?(?:github\s+)?(?:issue|ticket|bug(?:\s+report)?)s?\b\s*(?:for|about|on|to track|tracking)?\s*/i;
+  /^(?:(?:[A-Z][\w-]*|someone|we)\s+(?:to|will|should|must|can)\s+)?(?:please\s+)?(?:open|create|file|raise|make|log)\s+(?:an?\s+|the\s+|a\s+new\s+)?(github\s+)?(issue|ticket|bug(?:\s+report)?)s?\b\s*(for|about|on|to track|tracking|in github|on github)?\s*/i;
 
+/**
+ * A request to file in the tracker: "make a ticket for that", "open an issue for the
+ * 502", "open a GitHub issue". Not ordinary work that happens to say "issue" or "bug":
+ * "raise the issue with the vendor", "log a bug with Deepgram support", "add a bug
+ * report template" (final review M2).
+ */
 export function isTicketCommand(text: string): boolean {
-  return COMMAND.test(text.trim());
+  const t = text.trim();
+  const m = COMMAND.exec(t);
+  if (!m) return false;
+  const [, github, noun, connective] = m;
+  const rest = t.slice(m[0].length).trim();
+  if (connective !== undefined || github !== undefined) return true;
+  // "Make a ticket." — a ticket is always the tracker; an issue or bug needs a "for".
+  return /^ticket/i.test(noun!) && !/^with\b/i.test(rest);
 }
 
 /** What the command asks to file: "Open an issue for the 502 timeout" → "The 502 timeout". */
