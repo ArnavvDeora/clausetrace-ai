@@ -121,3 +121,16 @@ export async function ackEntry(
 ): Promise<void> {
   await redis.xack(streamKey(meetingId), group, seq);
 }
+
+/**
+ * When the worker last published anything for this meeting (the stream's newest entry
+ * id is its millisecond timestamp), or null when the stream is empty or gone. The api
+ * judges a meeting idle by this too, not only by the lines it managed to save.
+ */
+export async function lastEntryMs(redis: Redis, meetingId: string): Promise<number | null> {
+  const entries = (await redis.xrevrange(streamKey(meetingId), '+', '-', 'COUNT', 1)) as Array<[string, string[]]>;
+  const id = entries[0]?.[0];
+  if (id === undefined) return null;
+  const ms = Number(id.split('-')[0]);
+  return Number.isFinite(ms) ? ms : null;
+}
