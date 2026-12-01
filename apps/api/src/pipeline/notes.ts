@@ -81,7 +81,7 @@ export interface NotesEngineDeps {
   /**
    * The close pass's pace (review I2): estimated tokens per minute it may spend
    * (NOTES_CLOSE_TPM, default 6000, under Groq's free 8k), and how long it may take in
-   * all (NOTES_CLOSE_MAX_MS, default 3 minutes) before it stops and keeps the live notes.
+   * all (NOTES_CLOSE_MAX_MS, default 10 minutes) before it stops and keeps the live notes.
    */
   closeBudget?: { tokensPerMinute?: number; maxTotalMs?: number; sleep?: (ms: number) => Promise<void> };
   /** Issues this meeting already filed (stored), so the close pass never asks again. */
@@ -265,7 +265,7 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
   const now = deps.now ?? Date.now;
   const closeChunkChars = deps.closeChunkChars ?? 8_000;
   const closeTpm = deps.closeBudget?.tokensPerMinute ?? (Number(process.env.NOTES_CLOSE_TPM) || 6_000);
-  const closeMaxMs = deps.closeBudget?.maxTotalMs ?? (Number(process.env.NOTES_CLOSE_MAX_MS) || 180_000);
+  const closeMaxMs = deps.closeBudget?.maxTotalMs ?? (Number(process.env.NOTES_CLOSE_MAX_MS) || 600_000);
   const closeSleep = deps.closeBudget?.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const log = deps.log ?? ((line: Record<string, unknown>) => console.log(JSON.stringify(line)));
   const meetingDay = deps.startedAt ?? new Date(now()).toISOString();
