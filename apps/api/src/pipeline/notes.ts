@@ -76,8 +76,16 @@ export interface NotesEngineDeps {
   everySegments?: number;
   everyMs?: number;
   maxMs?: number;
-  /** Characters of transcript per close-pass call. */
+  /** Characters of transcript per close-pass call (about 2k tokens by default). */
   closeChunkChars?: number;
+  /**
+   * The close pass's pace (review I2): estimated tokens per minute it may spend
+   * (NOTES_CLOSE_TPM, default 6000, under Groq's free 8k), and how long it may take in
+   * all (NOTES_CLOSE_MAX_MS, default 3 minutes) before it stops and keeps the live notes.
+   */
+  closeBudget?: { tokensPerMinute?: number; maxTotalMs?: number; sleep?: (ms: number) => Promise<void> };
+  /** Issues this meeting already filed (stored), so the close pass never asks again. */
+  filedTickets?: () => Promise<string[]>;
   now?: () => number;
   onError?: (err: unknown) => void;
   /** Structured log lines (counts per update). Defaults to console.log. */
@@ -145,6 +153,19 @@ const AnswerSchema = z.object({
   // is dropped instead of costing the room its notes.
   recommendations: z.array(z.unknown()).optional(),
 });
+
+/** Output tokens a close-pass call may use: additions only, so it is short. */
+const CLOSE_MAX_TOKENS = 900;
+
+/** How long a rate-limited provider asked us to wait, or null when it was not a rate limit. */
+export function rateLimitWait(err: unknown): number | null {
+  const text = `${err instanceof Error ? err.message : String(err)} ${
+    (err as { failures?: string[] })?.failures?.join(' ') ?? ''
+  }`;
+  if (!/\b429\b|rate.?limit/i.test(text)) return null;
+  const ms = /retry after (\d+) ms/i.exec(text);
+  return ms ? Math.min(Number(ms[1]) + 250, 60_000) : 20_000;
+}
 
 const RecommendationAnswer = z.object({
   kind: z.enum(['advice', 'agenda', 'state']),
@@ -242,7 +263,10 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
   const everyMs = deps.everyMs ?? 30_000;
   const maxMs = deps.maxMs ?? 60_000;
   const now = deps.now ?? Date.now;
-  const closeChunkChars = deps.closeChunkChars ?? 12_000;
+  const closeChunkChars = deps.closeChunkChars ?? 8_000;
+  const closeTpm = deps.closeBudget?.tokensPerMinute ?? (Number(process.env.NOTES_CLOSE_TPM) || 6_000);
+  const closeMaxMs = deps.closeBudget?.maxTotalMs ?? (Number(process.env.NOTES_CLOSE_MAX_MS) || 180_000);
+  const closeSleep = deps.closeBudget?.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const log = deps.log ?? ((line: Record<string, unknown>) => console.log(JSON.stringify(line)));
   const meetingDay = deps.startedAt ?? new Date(now()).toISOString();
 
@@ -593,34 +617,80 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
     let added = 0;
     let resolved = 0;
 
-    for (const part of chunk(lines)) {
-      const text = part.map((s) => `[${s.segmentId}] ${s.speaker ?? 'Unknown'}: ${s.text}`).join('\n');
-      let value: z.output<typeof CloseAnswerSchema>;
-      try {
-        ({ value } = await completeJson(
-          deps.llm,
-          {
-            tag: 'notes-close',
-            maxTokens: 1500,
-            messages: [
-              { role: 'system', content: closePrompt(playbook) },
-              {
-                role: 'user',
-                content:
-                  `Meeting date: ${localDay(meetingDay)}\n` +
-                  `Participants: ${[...speakers].join(', ') || 'unknown'}\n\n` +
-                  `Notes so far:\n${JSON.stringify(notes)}\n\n` +
-                  `Transcript part:\n${text}`,
-              },
-            ],
-          },
-          CloseAnswerSchema,
-        ));
-      } catch (err: unknown) {
-        // One part failing costs that part's additions, not the meeting's notes.
-        deps.onError?.(err);
-        continue;
+    // Issues this meeting already filed, so the close pass never asks for them again (M4).
+    const filed = [...ticketed, ...((await deps.filedTickets?.().catch(() => [])) ?? [])];
+    const system = closePrompt(playbook);
+    const parts = chunk(lines);
+    const started = now();
+    const spent: Array<{ at: number; tokens: number }> = [];
+    let done = 0;
+    let stopped: string | null = null;
+
+    /** Waits until this call fits the per-minute budget; false when that would overrun the total time. */
+    async function fits(tokens: number): Promise<boolean> {
+      for (;;) {
+        const t = now();
+        while (spent.length > 0 && t - spent[0]!.at >= 60_000) spent.shift();
+        const used = spent.reduce((n, s) => n + s.tokens, 0);
+        if (spent.length === 0 || used + tokens <= closeTpm) return true;
+        const wait = 60_000 - (t - spent[0]!.at) + 50;
+        if (t + wait - started > closeMaxMs) return false;
+        await closeSleep(wait);
       }
+    }
+
+    for (const part of parts) {
+      const text = part.map((s) => `[${s.segmentId}] ${s.speaker ?? 'Unknown'}: ${s.text}`).join('\n');
+      // The notes as text only: ids and owners cost tokens and the pass does not need them.
+      const brief = Object.fromEntries(
+        [...DURABLE_SECTIONS].map((k) => [k, (notes[k] ?? []).map((b) => b.text)]),
+      );
+      const user =
+        `Meeting date: ${localDay(meetingDay)}\n` +
+        `Participants: ${[...speakers].join(', ') || 'unknown'}\n\n` +
+        `Notes so far:\n${JSON.stringify(brief)}\n\n` +
+        (filed.length > 0 ? `Already filed as tickets (never ask for these again):\n${filed.map((f) => `- ${f}`).join('\n')}\n\n` : '') +
+        `Transcript part:\n${text}`;
+      const tokens = Math.ceil((system.length + user.length) / 4) + CLOSE_MAX_TOKENS;
+
+      let value: z.output<typeof CloseAnswerSchema> | null = null;
+      for (let attempt = 0; attempt < 3 && value === null && stopped === null; attempt++) {
+        if (!(await fits(tokens))) {
+          stopped = 'token budget';
+          break;
+        }
+        spent.push({ at: now(), tokens });
+        try {
+          ({ value } = await completeJson(
+            deps.llm,
+            {
+              tag: 'notes-close',
+              maxTokens: CLOSE_MAX_TOKENS,
+              messages: [
+                { role: 'system', content: system },
+                { role: 'user', content: user },
+              ],
+            },
+            CloseAnswerSchema,
+          ));
+        } catch (err: unknown) {
+          const wait = rateLimitWait(err);
+          if (wait === null) {
+            // One part failing costs that part's additions, not the meeting's notes.
+            deps.onError?.(err);
+            break;
+          }
+          // Rate-limited: nobody is waiting on the close pass, so wait rather than skip.
+          if (now() + wait - started > closeMaxMs) {
+            stopped = 'rate limit outlasted the time budget';
+            break;
+          }
+          await closeSleep(wait);
+        }
+      }
+      if (stopped !== null) break;
+      done++;
+      if (value === null) continue;
 
       const next: MeetingNotes = { ...notes };
       for (const [key, raw] of Object.entries(value.add ?? {})) {
@@ -649,7 +719,11 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       notes = next;
     }
 
-    log({ msg: 'notes close pass', meetingId: deps.meetingId, before, after: count(notes), added, resolved });
+    if (stopped !== null) {
+      // The live notes stand; whatever the finished parts added is kept.
+      log({ msg: 'notes close pass stopped early', meetingId: deps.meetingId, why: stopped, done, of: parts.length });
+    }
+    log({ msg: 'notes close pass', meetingId: deps.meetingId, before, after: count(notes), added, resolved, parts: parts.length });
     if (added === 0 && resolved === 0) return;
     version += 1;
     await deps.save(version, notes);

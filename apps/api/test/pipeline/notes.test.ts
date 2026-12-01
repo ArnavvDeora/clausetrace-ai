@@ -9,7 +9,7 @@ import type {
   RecommendationsEvent,
   TranscriptSegmentEvent,
 } from '@clausetrace/shared';
-import { createNotesEngine } from '../../src/pipeline/notes.js';
+import { createNotesEngine, rateLimitWait } from '../../src/pipeline/notes.js';
 
 const ID = '3f8a1c2e-0000-4000-8000-000000000301';
 let n = 0;
@@ -748,5 +748,84 @@ describe('spoken-name aliases survive greetings (C1)', () => {
     expect(llm.calls[0]!.messages[1]!.content).not.toMatch(/is (Hi|Sorry|Actually)\b/);
     const owners = events[0]!.notes.action_items!.map((a) => a.owner);
     expect(owners).toEqual([null, 'Kabir']);
+  });
+});
+
+describe('close pass pacing (I2, M4)', () => {
+  function paced(llm: FakeLlm, budget: { tokensPerMinute: number; maxTotalMs: number }, extra: Partial<Parameters<typeof createNotesEngine>[0]> = {}) {
+    let clock = 0;
+    const sleeps: number[] = [];
+    const logs: Array<Record<string, unknown>> = [];
+    const events: NotesUpdateEvent[] = [];
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      startedAt: '2026-12-01T07:57:00.000Z',
+      playbook: async () => PLAYBOOKS.planning,
+      save: async () => undefined,
+      emit: (e) => events.push(e),
+      log: (l) => logs.push(l),
+      now: () => clock,
+      closeChunkChars: 200,
+      closeBudget: {
+        ...budget,
+        sleep: async (ms) => {
+          sleeps.push(ms);
+          clock += ms;
+        },
+      },
+      ...extra,
+    });
+    return { engine, sleeps, logs, events };
+  }
+  const longLines = () => Array.from({ length: 4 }, (_, i) => seg(`line ${i}: ${'we talked about the checkout latency and the cache '.repeat(3)}`));
+
+  it('spaces chunks to stay inside the per-minute token budget', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes-close', { add: {} }, { add: {} }, { add: {} }, { add: {} });
+    const { engine, sleeps } = paced(llm, { tokensPerMinute: 2_500, maxTotalMs: 600_000 });
+    await engine.closePass(longLines());
+    expect(llm.calls.filter((c) => c.tag === 'notes-close')).toHaveLength(4);
+    // Each call is estimated over half the budget, so every later one waited for the window.
+    expect(sleeps.length).toBeGreaterThanOrEqual(3);
+    expect(sleeps.every((ms) => ms > 0 && ms <= 60_050)).toBe(true);
+  });
+
+  it('waits out a 429 and retries the same chunk instead of skipping it', async () => {
+    n = 0;
+    const limited = new Error('no language model answered: groq: groq 429 rate_limit_exceeded (retry after 7000 ms)');
+    const llm = new FakeLlm().reply('notes-close', limited, {
+      add: { decisions: [{ text: 'Keep the t3.medium', segmentIds: ['s1'] }] },
+    });
+    const { engine, sleeps, events } = paced(llm, { tokensPerMinute: 1_000_000, maxTotalMs: 600_000 });
+    await engine.closePass([seg('the t3.medium is fine, CPU is at twenty percent')]);
+    expect(sleeps).toContain(7_250);
+    expect(events.at(-1)!.notes.decisions!.map((d) => d.text)).toEqual(['Keep the t3.medium']);
+  });
+
+  it('stops when the time budget runs out, keeps the live notes, and says so', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes-close', { add: {} }, { add: {} }, { add: {} }, { add: {} });
+    const { engine, logs } = paced(llm, { tokensPerMinute: 2_500, maxTotalMs: 30_000 });
+    await engine.closePass(longLines());
+    expect(llm.calls.filter((c) => c.tag === 'notes-close').length).toBeLessThan(4);
+    expect(logs).toContainEqual(expect.objectContaining({ msg: 'notes close pass stopped early', why: 'token budget' }));
+  });
+
+  it('shows the close pass what was already filed, so it does not ask again (M4)', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes-close', { add: {} });
+    const { engine } = paced(llm, { tokensPerMinute: 1_000_000, maxTotalMs: 600_000 }, {
+      filedTickets: async () => ['The 502 on the Razorpay webhook'],
+    });
+    await engine.closePass([seg('open an issue for the 502 please')]);
+    expect(llm.calls[0]!.messages[1]!.content).toContain('Already filed as tickets');
+    expect(llm.calls[0]!.messages[1]!.content).toContain('The 502 on the Razorpay webhook');
+  });
+
+  it('reads a rate-limit wait from the router message', () => {
+    expect(rateLimitWait(new Error('groq 429 rate_limit_exceeded (retry after 3000 ms)'))).toBe(3_250);
+    expect(rateLimitWait(new Error('groq 429 rate_limit_exceeded'))).toBe(20_000);
+    expect(rateLimitWait(new Error('groq 400 json_validate_failed'))).toBeNull();
   });
 });

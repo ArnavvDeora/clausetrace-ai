@@ -49,7 +49,7 @@ import { createTicketAgent } from './pipeline/tickets.js';
 import { createTicketService, type TicketService } from './pipeline/ticket-service.js';
 import { createGitHubClient } from './integrations/github.js';
 import { briefMaterial, readAgenda, saveAgenda, saveBrief } from './db/briefs.js';
-import { openActionItems } from './db/actions.js';
+import { meetingActionItems, openActionItems } from './db/actions.js';
 import { teamGlossary } from './db/glossary.js';
 
 const port = Number(process.env.PORT ?? 8080);
@@ -196,6 +196,8 @@ function consume(meetingId: string): void {
           llm,
           initial,
           ...(meeting ? { startedAt: meeting.createdAt } : {}),
+          filedTickets: async () =>
+            (await meetingActionItems(pool, meetingId)).filter((a) => a.issue !== null).map((a) => a.text),
           // "Google Meet meeting" becomes what the meeting is about, once (CT-16).
           title: {
             read: async () => (await getMeeting(pool, meetingId))?.title ?? '',
