@@ -32,7 +32,7 @@ describe('keytermParams', () => {
     expect(keytermParams(['auth svc/v2'])).toEqual(['keyterm=auth%20svc%2Fv2']);
   });
 
-  it('caps at 50 terms, well under Deepgram's 100', () => {
+  it('caps at 50 terms, well under the 100 Deepgram allows', () => {
     const many = Array.from({ length: 150 }, (_, i) => `term${i}`);
     expect(keytermParams(many)).toHaveLength(50);
   });
