@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { loadKeyterms, keytermParams, mergeKeyterms } from '../src/transcribers/keyterms.js';
+import { loadKeyterms, keytermParams, mergeKeyterms, estimateTokens, MAX_KEYTERM_TOKENS } from '../src/transcribers/keyterms.js';
 
 describe('loadKeyterms', () => {
   it('loads a term list from JSON', async () => {
@@ -32,9 +32,9 @@ describe('keytermParams', () => {
     expect(keytermParams(['auth svc/v2'])).toEqual(['keyterm=auth%20svc%2Fv2']);
   });
 
-  it('caps at 100 terms', () => {
+  it('caps at 50 terms, well under Deepgram's 100', () => {
     const many = Array.from({ length: 150 }, (_, i) => `term${i}`);
-    expect(keytermParams(many)).toHaveLength(100);
+    expect(keytermParams(many)).toHaveLength(50);
   });
 
   it('returns an empty array for no terms', () => {
@@ -43,10 +43,19 @@ describe('keytermParams', () => {
 });
 
 describe('mergeKeyterms', () => {
-  it('puts the team glossary first, dedupes, and caps at 100', () => {
+  it('puts the team glossary first, dedupes, and caps at 50', () => {
     const base = Array.from({ length: 150 }, (_, i) => `term${i}`);
     const merged = mergeKeyterms(['Razorpay', 'term0', 'razorpay'], base);
     expect(merged.slice(0, 3)).toEqual(['Razorpay', 'term0', 'term1']);
-    expect(merged).toHaveLength(100);
+    expect(merged).toHaveLength(50);
+  });
+
+  it('stays under the token budget (Deepgram refuses over 500 tokens) and drops sentences', () => {
+    const long = Array.from({ length: 80 }, (_, i) => `checkout service latency budget ${i}`);
+    const merged = mergeKeyterms(['Decide the release date for version two point four with everyone', ...long], []);
+    const tokens = merged.reduce((n, t) => n + estimateTokens(t), 0);
+    expect(tokens).toBeLessThanOrEqual(MAX_KEYTERM_TOKENS);
+    expect(merged.length).toBeLessThan(50);
+    expect(merged[0]).toBe('checkout service latency budget 0');
   });
 });

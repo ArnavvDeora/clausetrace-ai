@@ -17,7 +17,7 @@ afterAll(async () => {
   await pool.end();
 });
 
-async function said(meetingId: string, n: number, value: string): Promise<void> {
+async function said(meetingId: string, n: number, value: string, type = 'SERVICE_NAME'): Promise<void> {
   await insertSegment(pool, {
     meetingId,
     externalId: `g-${value}-${n}`,
@@ -28,7 +28,7 @@ async function said(meetingId: string, n: number, value: string): Promise<void> 
     seq: `${n}-0`,
   });
   await upsertEntities(pool, meetingId, [
-    { type: 'SERVICE_NAME', canonicalValue: value, rawValue: value, confidence: 0.9, mentions: [{ segmentId: `g-${value}-${n}`, charStart: 0, charEnd: value.length }] },
+    { type: type as 'SERVICE_NAME', canonicalValue: value, rawValue: value, confidence: 0.9, mentions: [{ segmentId: `g-${value}-${n}`, charStart: 0, charEnd: value.length }] },
   ]);
 }
 
@@ -49,6 +49,22 @@ describe('teamGlossary', () => {
       agenda: [{ text: 'Razorpay webhook', status: 'pending', segmentIds: [] }],
     });
     expect(terms).toEqual(['Razorpay webhook', 'checkout-svc', 'pgbouncer']);
+  });
+
+  it('leaves out numbers and long agenda sentences (I6: Deepgram refuses over 500 keyterm tokens)', async () => {
+    const orgId = await createOrg(pool, 'glossary-numbers-org');
+    const earlier = await createMeeting(pool, { orgId, title: 'Earlier', severity: 'SEV-3' });
+    await said(earlier, 11, '60 seconds', 'QUANTITY');
+    await said(earlier, 12, '502', 'HTTP_STATUS');
+    await said(earlier, 13, 'Razorpay');
+    const terms = await teamGlossary(pool, {
+      orgId,
+      agenda: [
+        { text: 'Decide when we actually ship v2.4 to everyone', status: 'pending', segmentIds: [] },
+        { text: 'Login bug', status: 'pending', segmentIds: [] },
+      ],
+    });
+    expect(terms).toEqual(['Login bug', 'Razorpay']);
   });
 
   it('caps and dedupes', () => {

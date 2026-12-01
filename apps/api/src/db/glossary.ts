@@ -1,8 +1,15 @@
 import type { Pool } from 'pg';
 import type { AgendaItem } from '@clausetrace/shared';
 
-/** Deepgram's keyterm ceiling, shared with the worker's own cap. */
-export const GLOSSARY_CAP = 100;
+/**
+ * Well under Deepgram's limits (100 keyterms, 500 tokens in all); the worker caps the
+ * merged list again by count and by tokens.
+ */
+export const GLOSSARY_CAP = 40;
+/** Values that are numbers, not vocabulary: boosting "60 seconds" helps nobody. */
+const NOT_VOCABULARY = ['QUANTITY', 'HTTP_STATUS', 'STACK_TRACE', 'FILE_PATH'];
+/** An agenda item is boosted only when it is a term ("Razorpay webhook"), not a sentence. */
+const MAX_AGENDA_WORDS = 3;
 
 /**
  * The team's own vocabulary, boosted in Deepgram for a new meeting (CT-04): the agenda
@@ -21,20 +28,24 @@ export async function teamGlossary(
          from entities e
          join meetings m on m.id = e.meeting_id
         where m.org_id = $1 and ($2::uuid is null or m.id <> $2::uuid)
+          and e.type::text <> all($4::text[])
         group by e.canonical_value
        union all
        select de.canonical_value as term, count(*)::int as n
          from doc_entities de
          join knowledge_docs d on d.id = de.doc_id
         where d.org_id = $1
+          and de.type::text <> all($4::text[])
         group by de.canonical_value
      ) t
      group by term
      order by sum(n) desc, term
      limit $3`,
-    [opts.orgId, opts.excludeMeetingId ?? null, cap * 2],
+    [opts.orgId, opts.excludeMeetingId ?? null, cap * 2, NOT_VOCABULARY],
   );
-  const agenda = (opts.agenda ?? []).map((a) => a.text);
+  const agenda = (opts.agenda ?? [])
+    .map((a) => a.text)
+    .filter((t) => t.trim().split(/\s+/).length <= MAX_AGENDA_WORDS);
   return dedupeTerms([...agenda, ...rows.map((r) => r.term)], cap);
 }
 
@@ -45,7 +56,7 @@ export function dedupeTerms(terms: string[], cap: number): string[] {
   for (const raw of terms) {
     const t = raw.trim();
     const key = t.toLowerCase();
-    if (t === '' || t.length > 60 || seen.has(key)) continue;
+    if (t === '' || t.length > 40 || seen.has(key)) continue;
     seen.add(key);
     out.push(t);
     if (out.length === cap) break;
