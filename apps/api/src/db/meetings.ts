@@ -252,7 +252,12 @@ export async function openMeetingIds(pool: Pool, withinMs: number): Promise<stri
  * Open meetings older than `olderThanMs` with no final line for `quietMs`: left "Live"
  * by a crash or an old bug. Closed as stale, without a summary.
  */
-export async function staleMeetings(pool: Pool, olderThanMs: number, quietMs: number): Promise<string[]> {
+export async function staleMeetings(
+  pool: Pool,
+  olderThanMs: number,
+  quietMs: number,
+  limit = 25,
+): Promise<string[]> {
   const { rows } = await pool.query<{ id: string }>(
     `select m.id
        from meetings m
@@ -261,8 +266,10 @@ export async function staleMeetings(pool: Pool, olderThanMs: number, quietMs: nu
         and m.created_at <= now() - make_interval(secs => $1::double precision / 1000)
       group by m.id
      having max(s.created_at) is null
-         or max(s.created_at) < now() - make_interval(secs => $2::double precision / 1000)`,
-    [olderThanMs, quietMs],
+         or max(s.created_at) < now() - make_interval(secs => $2::double precision / 1000)
+      order by m.created_at desc
+      limit $3`,
+    [olderThanMs, quietMs, limit],
   );
   return rows.map((r) => r.id);
 }
