@@ -1,7 +1,7 @@
 import type { Pool } from 'pg';
 import type { TicketFiledEvent } from '@clausetrace/shared';
 import { getMeeting } from '../db/meetings.js';
-import { ensureActionItem, setIssue } from '../db/actions.js';
+import { ensureActionItem, meetingActionItems, setIssue } from '../db/actions.js';
 import type { TicketAgent, TicketItem, TicketResult } from './tickets.js';
 
 export interface TicketService {
@@ -20,6 +20,8 @@ export function createTicketService(deps: {
   emit: (event: TicketFiledEvent) => void;
 }): TicketService {
   const inFlight = new Map<string, Promise<TicketResult>>();
+  /** One filing at a time per meeting, so each sees the issues the one before it made. */
+  const queues = new Map<string, Promise<unknown>>();
 
   async function fileOnce(meetingId: string, item: TicketItem): Promise<TicketResult> {
     const meeting = await getMeeting(deps.pool, meetingId);
@@ -35,7 +37,11 @@ export function createTicketService(deps: {
         order by seq`,
       [meetingId, item.segmentIds],
     );
+    const filedInMeeting = (await meetingActionItems(deps.pool, meetingId))
+      .filter((a) => a.id !== row.id && a.issue !== null)
+      .map((a) => ({ number: a.issue!.number, text: a.text }));
     const result = await deps.agent.file(item, {
+      filedInMeeting,
       meetingTitle: meeting.title,
       meetingDate: meeting.createdAt.slice(0, 10),
       dashboardUrl: deps.publicUrl ? `${deps.publicUrl.replace(/\/$/, '')}/?meeting=${meetingId}` : null,
@@ -63,7 +69,16 @@ export function createTicketService(deps: {
       const key = `${meetingId}\u0000${item.text}`;
       let running = inFlight.get(key);
       if (running === undefined) {
-        running = fileOnce(meetingId, item).finally(() => inFlight.delete(key));
+        const prior = queues.get(meetingId) ?? Promise.resolve();
+        running = prior
+          .catch(() => undefined)
+          .then(() => fileOnce(meetingId, item))
+          .finally(() => inFlight.delete(key));
+        const tail = running.catch(() => undefined);
+        queues.set(meetingId, tail);
+        void tail.then(() => {
+          if (queues.get(meetingId) === tail) queues.delete(meetingId);
+        });
         inFlight.set(key, running);
       }
       return running;

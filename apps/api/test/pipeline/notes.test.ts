@@ -117,16 +117,16 @@ describe('notes engine', () => {
       sections: { discussion: [{ text: 'Both lines', segmentIds: ['s1', 's2'] }] },
     });
     const { engine, events, errors, advance } = setup(llm);
-    engine.add(seg('first'));
+    engine.add(seg('the first line'));
     await engine.flush();
     expect(errors).toHaveLength(1);
     expect(engine.intervalMs).toBe(60_000);
-    engine.add(seg('second'));
+    engine.add(seg('the second line'));
     advance(60_000);
     await engine.tick();
     expect(events[0]!.notes.discussion).toEqual([{ text: 'Both lines', segmentIds: ['s1', 's2'] }]);
     expect(engine.intervalMs).toBe(30_000);
-    expect(llm.calls[1]!.messages.at(-1)!.content).toContain('[s1] Priya: first');
+    expect(llm.calls[1]!.messages.at(-1)!.content).toContain('[s1] Priya: the first line');
   });
 
   it('sends the current notes with each update so they roll forward', async () => {
@@ -135,7 +135,7 @@ describe('notes engine', () => {
       sections: { discussion: [{ text: 'Storage', segmentIds: ['s1'] }] },
     });
     const { engine } = setup(llm, { everySegments: 1 });
-    engine.add(seg('storage'));
+    engine.add(seg('we need storage'));
     await engine.tick();
     llm.reply('notes', { sections: {} });
     engine.add(seg('more'));
@@ -442,5 +442,274 @@ describe('recommendations', () => {
     engine.add(seg('hello'));
     await engine.flush();
     expect(llm.calls[0]!.messages[0]!.content).not.toContain('recommendations');
+  });
+});
+
+describe('Call 1 rules (CT-02, 05, 06, 07, 16)', () => {
+  const logs: Array<Record<string, unknown>> = [];
+  function engineWith(llm: FakeLlm, extra: Partial<Parameters<typeof createNotesEngine>[0]> = {}) {
+    const events: NotesUpdateEvent[] = [];
+    const requested: Array<{ text: string; owner: string | null }> = [];
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      startedAt: '2026-12-01T07:57:00.000Z',
+      playbook: async () => PLAYBOOKS.planning,
+      save: async () => undefined,
+      emit: (e) => events.push(e),
+      onTicketRequested: (i) => requested.push({ text: i.text, owner: i.owner }),
+      log: (l) => logs.push(l),
+      ...extra,
+    });
+    return { engine, events, requested, last: () => events.at(-1)!.notes };
+  }
+
+  it('keeps a decision the model silently dropped, and logs the counts (CT-02)', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply(
+      'notes',
+      { sections: { decisions: [{ text: 'Access tokens 1 hour, refresh tokens 30 days', segmentIds: ['s1'] }] } },
+      { sections: { decisions: [{ text: 'Stay on Postgres', segmentIds: ['s2'] }] } },
+    );
+    const { engine, last } = engineWith(llm);
+    engine.add(seg('access tokens one hour and refresh tokens thirty days'));
+    await engine.flush();
+    engine.add(seg('we stay on Postgres, that is final'));
+    await engine.flush();
+    expect(last().decisions!.map((d) => d.text)).toEqual(['Stay on Postgres', 'Access tokens 1 hour, refresh tokens 30 days']);
+    expect(logs.at(-1)).toMatchObject({ msg: 'notes update', before: { decisions: 1 }, after: { decisions: 2 }, restored: 1 });
+  });
+
+  it('drops a decision only when the model removes it with a reason', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply(
+      'notes',
+      { sections: { decisions: [{ text: 'Move to MongoDB', segmentIds: ['s1'] }] } },
+      { sections: { decisions: [] }, removed: [{ text: 'Move to MongoDB', reason: 'reversed: we stay on Postgres' }] },
+    );
+    const { engine, last } = engineWith(llm);
+    engine.add(seg('fine, we move to MongoDB then'));
+    await engine.flush();
+    engine.add(seg('no wait, we stay on Postgres'));
+    await engine.flush();
+    expect(last().decisions).toEqual([]);
+  });
+
+  it('treats a reworded decision as the same one, not a drop', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply(
+      'notes',
+      { sections: { decisions: [{ text: 'Add a composite index, then a Redis cache', segmentIds: ['s1'] }] } },
+      { sections: { decisions: [{ text: 'Add a composite index, then a Redis cache with a 60-second TTL', segmentIds: ['s1', 's2'] }] } },
+    );
+    const { engine, last } = engineWith(llm);
+    engine.add(seg('index first, then the Redis cache'));
+    await engine.flush();
+    engine.add(seg('TTL sixty seconds on the cart'));
+    await engine.flush();
+    expect(last().decisions).toHaveLength(1);
+  });
+
+  it('files a spoken "open an issue" instead of writing it as an action item (CT-07)', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', {
+      sections: {
+        action_items: [
+          { text: 'Open an issue for the Razorpay webhook 502', segmentIds: ['s1'], owner: 'Kabir' },
+          { text: 'Fix the Nginx proxy timeout', segmentIds: ['s1'], owner: 'Kabir', due: 'this week' },
+        ],
+      },
+    });
+    const { engine, last, requested } = engineWith(llm);
+    engine.add(seg('Kabir, can you fix that this week? And open an issue for the 502, please.'));
+    await engine.flush();
+    expect(last().action_items!.map((a) => a.text)).toEqual(['Fix the Nginx proxy timeout']);
+    expect(requested).toEqual([{ text: 'The Razorpay webhook 502', owner: 'Kabir' }]);
+  });
+
+  it('files a "tickets" request for a problem with no action item, once', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply(
+      'notes',
+      { sections: {}, tickets: [{ text: 'Razorpay webhook fails with 502 on staging', segmentIds: ['s1'] }] },
+      { sections: {}, tickets: [{ text: 'Razorpay webhook failing with a 502 on staging', segmentIds: ['s1'] }] },
+    );
+    const { engine, requested } = engineWith(llm);
+    engine.add(seg('open an issue for the 502 please'));
+    await engine.flush();
+    engine.add(seg('moving on to the release'));
+    await engine.flush();
+    expect(requested).toHaveLength(1);
+  });
+
+  it('resolves due phrases against the meeting day and normalises owners (CT-05, CT-06)', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', {
+      sections: {
+        action_items: [
+          { text: 'Build the refresh token flow', segmentIds: ['s1'], owner: 'Riya', due: 'by Friday' },
+          { text: 'Add the index and the Redis cache', segmentIds: ['s1'], owner: 'Kabir', due: { phrase: 'kal tak', date: '2026-01-01' } },
+          { text: 'Check the CPU graphs', segmentIds: ['s1'], owner: 'Unassigned', due: null },
+        ],
+      },
+    });
+    const { engine, last } = engineWith(llm);
+    engine.add(seg('Riya by Friday, Kabir kal tak'));
+    await engine.flush();
+    expect(last().action_items).toEqual([
+      { text: 'Build the refresh token flow', segmentIds: ['s1'], owner: 'Riya', due: { phrase: 'by Friday', date: '2026-12-04' } },
+      { text: 'Add the index and the Redis cache', segmentIds: ['s1'], owner: 'Kabir', due: { phrase: 'kal tak', date: '2026-12-02' } },
+      { text: 'Check the CPU graphs', segmentIds: ['s1'], owner: null },
+    ]);
+  });
+
+  it('tells the model who is in the call and how to pick an owner', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', { sections: {} });
+    const { engine } = engineWith(llm);
+    engine.add({ ...seg('Riya, can you take that by Friday?'), speaker: 'Aditi Kapil' });
+    await engine.flush();
+    const [system, user] = llm.calls[0]!.messages;
+    expect(user!.content).toContain('Participants (display names in the call');
+    expect(user!.content).toContain('Aditi Kapil');
+    expect(system!.content).toMatch(/person addressed or named/);
+    expect(system!.content).toMatch(/machine-generated/);
+    expect(system!.content).toMatch(/stated parameters/);
+  });
+
+  it('drops a discussion bullet that rests only on a two-word line', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', {
+      sections: { discussion: [{ text: 'Cash the card (process the card payment)', segmentIds: ['s1'] }] },
+    });
+    const { engine, last } = engineWith(llm);
+    engine.add(seg('Cash card?'));
+    await engine.flush();
+    expect(last().discussion).toEqual([]);
+  });
+
+  it('sets a title once while the meeting still has the platform placeholder (CT-16)', async () => {
+    n = 0;
+    let title = 'Google Meet meeting';
+    const titles: string[] = [];
+    const llm = new FakeLlm().reply(
+      'notes',
+      { sections: {}, title: 'Sprint planning: login bug and v2.4' },
+      { sections: {}, title: 'Something else' },
+    );
+    const { engine } = engineWith(llm, {
+      title: {
+        read: async () => title,
+        save: async (from, to) => {
+          if (title !== from) return false;
+          title = to;
+          return true;
+        },
+        emit: (e) => titles.push(e.title),
+      },
+    });
+    engine.add(seg('three things today, the login bug'));
+    await engine.flush();
+    engine.add(seg('and the release date'));
+    await engine.flush();
+    expect(title).toBe('Sprint planning: login bug and v2.4');
+    expect(titles).toEqual(['Sprint planning: login bug and v2.4']);
+    expect(llm.calls[0]!.messages[0]!.content).toContain('"title"');
+    expect(llm.calls[1]!.messages[0]!.content).not.toContain('no real title yet');
+  });
+
+  it('close pass adds what the live notes missed and resolves answered questions (CT-02)', async () => {
+    n = 0;
+    const llm = new FakeLlm()
+      .reply('notes', {
+        sections: {
+          decisions: [{ text: 'Stay on Postgres', segmentIds: ['s2'] }],
+          open_questions: [{ text: 'Do we need a bigger EC2 instance than the t3.medium?', segmentIds: ['s3'] }],
+        },
+      })
+      .reply(
+        'notes-close',
+        {
+          add: {
+            decisions: [
+              { text: 'Access tokens expire in 1 hour; refresh tokens last 30 days', segmentIds: ['s1'] },
+              { text: 'We stay on Postgres', segmentIds: ['s2'] },
+            ],
+            action_items: [{ text: 'Build the refresh token flow', segmentIds: ['s1'], owner: 'Riya', due: 'by Friday' }],
+          },
+          resolved: [{ text: 'Do we need a bigger EC2 instance than the t3.medium?' }],
+        },
+        { add: { decisions: [{ text: 'Keep the t3.medium', segmentIds: ['s4'] }] } },
+      );
+    const { engine, events } = engineWith(llm, { closeChunkChars: 200 });
+    const lines = [
+      seg('decide: access tokens one hour, refresh tokens thirty days; Riya by Friday'),
+      seg('we stay on Postgres, that is final'),
+      seg('do we need a bigger EC2 instance or the t3.medium?'),
+      seg('CPU is at twenty percent, the t3.medium is fine'),
+    ];
+    for (const l of lines.slice(0, 3)) engine.add(l);
+    await engine.flush();
+    await engine.closePass(lines);
+
+    expect(llm.calls.filter((c) => c.tag === 'notes-close')).toHaveLength(2);
+    const final = events.at(-1)!;
+    expect(final.version).toBe(2);
+    expect(final.notes.decisions!.map((d) => d.text)).toEqual([
+      'Stay on Postgres',
+      'Access tokens expire in 1 hour; refresh tokens last 30 days',
+      'Keep the t3.medium',
+    ]);
+    expect(final.notes.action_items).toEqual([
+      { text: 'Build the refresh token flow', segmentIds: ['s1'], owner: 'Riya', due: { phrase: 'by Friday', date: '2026-12-04' } },
+    ]);
+    expect(final.notes.open_questions).toEqual([]);
+  });
+
+  it('close pass changes nothing, and emits nothing, when the live notes were complete', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes-close', { add: {}, resolved: [] });
+    const { engine, events } = engineWith(llm);
+    await engine.closePass([seg('nothing new was said here')]);
+    expect(events).toHaveLength(0);
+  });
+});
+
+describe('owners and deadlines from the room itself (CT-06, CT-05)', () => {
+  it('learns that a display name answers to a spoken name, and owns items by the spoken name', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', {
+      sections: {
+        action_items: [
+          { text: 'Build the refresh token flow', segmentIds: ['s2'], owner: 'Aditi Kapil' },
+          { text: 'Fix the Nginx timeout', segmentIds: ['s3', 's4'], owner: null },
+          { text: 'Add the index and the Redis cache', segmentIds: ['s5'] },
+        ],
+      },
+    });
+    const events: NotesUpdateEvent[] = [];
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      startedAt: '2026-12-01T07:57:00.000Z',
+      playbook: async () => PLAYBOOKS.planning,
+      save: async () => undefined,
+      emit: (e) => events.push(e),
+      log: () => undefined,
+    });
+    const say = (speaker: string, text: string) => engine.add({ ...seg(text), speaker });
+    say('Arnav', 'Riya, can you take that? By Friday?');
+    say('Aditi Kapil', "Yeah, I'll do the refresh token flow by Friday.");
+    say('Arnav', 'Kabir, can you fix that this week?');
+    say('Panda007', 'Yep, will do.');
+    say('Panda007', 'Haan, theek hai. Main kal tak index add kar dunga.');
+    await engine.flush();
+
+    expect(llm.calls[0]!.messages[1]!.content).toContain('Aditi Kapil is Riya');
+    expect(events[0]!.notes.action_items).toEqual([
+      { text: 'Build the refresh token flow', segmentIds: ['s2'], owner: 'Riya', due: { phrase: 'by friday', date: '2026-12-04' } },
+      { text: 'Fix the Nginx timeout', segmentIds: ['s3', 's4'], owner: 'Kabir', due: { phrase: 'this week', date: '2026-12-04' } },
+      { text: 'Add the index and the Redis cache', segmentIds: ['s5'], owner: 'Kabir', due: { phrase: 'kal tak', date: '2026-12-02' } },
+    ]);
   });
 });

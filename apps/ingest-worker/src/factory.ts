@@ -2,7 +2,7 @@ import type { AudioSource, AudioTranscriber } from '@clausetrace/shared';
 import { DeepgramTranscriber } from './transcribers/deepgram.js';
 import { StubTranscriber, loadScript } from './transcribers/stub.js';
 import { FasterWhisperTranscriber } from './transcribers/faster-whisper.js';
-import { loadKeyterms } from './transcribers/keyterms.js';
+import { loadKeyterms, mergeKeyterms } from './transcribers/keyterms.js';
 import { WavReplaySource } from './sources/wav-replay.js';
 import { DiscordVoiceSource } from './sources/discord-voice.js';
 import type { VoiceReceiverPort } from './discord/ports.js';
@@ -26,12 +26,17 @@ export function deepgramLanguageFromEnv(env: NodeJS.ProcessEnv): { language?: st
 }
 
 /** DEEPGRAM_KEYTERMS=off: an escape hatch if Deepgram refuses keyterm boosting for a language. */
-export async function deepgramKeytermsFromEnv(env: NodeJS.ProcessEnv): Promise<string[]> {
-  return env.DEEPGRAM_KEYTERMS === 'off' ? [] : loadKeyterms();
+export async function deepgramKeytermsFromEnv(
+  env: NodeJS.ProcessEnv,
+  team: string[] = [],
+): Promise<string[]> {
+  return env.DEEPGRAM_KEYTERMS === 'off' ? [] : mergeKeyterms(team, await loadKeyterms());
 }
 
 export async function makeTranscriber(
   env: NodeJS.ProcessEnv = process.env,
+  /** The team's glossary from the api's join command, when it sent one. */
+  teamKeyterms: string[] = [],
 ): Promise<AudioTranscriber> {
   const provider = env.ASR_PROVIDER ?? 'stub';
 
@@ -48,7 +53,7 @@ export async function makeTranscriber(
     }
     return new DeepgramTranscriber({
       apiKey,
-      keyterms: await deepgramKeytermsFromEnv(env),
+      keyterms: await deepgramKeytermsFromEnv(env, teamKeyterms),
       ...deepgramLanguageFromEnv(env),
     });
   }

@@ -9,9 +9,27 @@ import {
   type RecommendationsEvent,
   type AgendaUpdateEvent,
   type MeetingNotes,
+  type MeetingTitleEvent,
+  type NoteBullet,
   type NotesUpdateEvent,
   type TranscriptSegmentEvent,
 } from '@clausetrace/shared';
+import {
+  addressedName,
+  findDuePhrases,
+  selfAssigns,
+  cleanTitle,
+  commandTarget,
+  DURABLE_SECTIONS,
+  isDefaultTitle,
+  isTicketCommand,
+  mergeAdditive,
+  normalizeDue,
+  normalizeOwner,
+  restsOnNoise,
+  type Removal,
+} from './notes-rules.js';
+import { sameItem } from './similar.js';
 
 export interface NotesEngineDeps {
   meetingId: string;
@@ -21,12 +39,24 @@ export interface NotesEngineDeps {
   initial?: { version: number; notes: MeetingNotes } | null;
   save: (version: number, notes: MeetingNotes) => Promise<void>;
   emit: (event: NotesUpdateEvent) => void;
+  /** When the meeting started (ISO): due phrases ("by Friday") resolve against its day. */
+  startedAt?: string;
+  /** Someone said to file something ("make a ticket for that"). Called once per item. */
+  onTicketRequested?: (item: { text: string; owner: string | null; segmentIds: string[] }) => void;
+  /**
+   * The meeting's title. While it is still the platform's placeholder ("Google Meet
+   * meeting"), the notes call also suggests one, set once (CT-16).
+   */
+  title?: {
+    read: () => Promise<string>;
+    /** Sets the title only if it is still `from`; false when someone changed it meanwhile. */
+    save: (from: string, to: string) => Promise<boolean>;
+    emit: (event: MeetingTitleEvent) => void;
+  };
   /**
    * The meeting's agenda, tracked in the same call as the notes: no extra model calls.
    * Read per update, because people edit it during the meeting.
    */
-  /** Someone said to file an action item ("make a ticket for that"). Called once per item. */
-  onTicketRequested?: (item: { text: string; owner: string | null; segmentIds: string[] }) => void;
   agenda?: {
     read: () => Promise<AgendaItem[]>;
     save: (items: AgendaItem[]) => Promise<void>;
@@ -44,8 +74,12 @@ export interface NotesEngineDeps {
   everySegments?: number;
   everyMs?: number;
   maxMs?: number;
+  /** Characters of transcript per close-pass call. */
+  closeChunkChars?: number;
   now?: () => number;
   onError?: (err: unknown) => void;
+  /** Structured log lines (counts per update). Defaults to console.log. */
+  log?: (line: Record<string, unknown>) => void;
 }
 
 export interface NotesEngine {
@@ -54,21 +88,48 @@ export interface NotesEngine {
   tick(): Promise<void>;
   /** Updates now if anything is waiting. Used at close, so the last words count. */
   flush(): Promise<void>;
+  /**
+   * At close: one pass over the whole final transcript, in chunks, that adds what the
+   * rolling updates missed and resolves answered questions (CT-02). Saved and emitted
+   * as the final version when it changed anything.
+   */
+  closePass(lines: TranscriptSegmentEvent[]): Promise<void>;
   readonly intervalMs: number;
 }
 
-const AnswerSchema = z.object({
-  sections: z.record(
+const DueAnswer = z
+  .union([
     z.string(),
-    z.array(
-      z.object({
-        text: z.string().min(1),
-        segmentIds: z.array(z.string()),
-        owner: z.string().nullable().optional(),
-        ticket: z.boolean().optional(),
-      }),
-    ),
-  ),
+    z.object({ phrase: z.string().nullable().optional(), date: z.string().nullable().optional() }),
+  ])
+  .nullable()
+  .optional();
+
+const BulletAnswer = z.object({
+  text: z.string().min(1),
+  segmentIds: z.array(z.string()),
+  owner: z.string().nullable().optional(),
+  ticket: z.boolean().optional(),
+  due: DueAnswer,
+});
+type BulletAnswer = z.infer<typeof BulletAnswer>;
+
+const RemovalAnswer = z.object({ text: z.string().min(1), reason: z.string() });
+const TicketAnswer = z.object({ text: z.string().min(1), segmentIds: z.array(z.string()) });
+
+const CloseAnswerSchema = z.object({
+  add: z.record(z.string(), z.array(BulletAnswer)).optional(),
+  resolved: z
+    .array(z.object({ text: z.string().min(1), segmentIds: z.array(z.string()).optional() }))
+    .optional(),
+  tickets: z.array(TicketAnswer).optional(),
+});
+
+const AnswerSchema = z.object({
+  sections: z.record(z.string(), z.array(BulletAnswer)),
+  removed: z.array(RemovalAnswer).optional(),
+  tickets: z.array(TicketAnswer).optional(),
+  title: z.string().optional(),
   agenda: z
     .array(
       z.object({
@@ -122,22 +183,51 @@ const AGENDA_PROMPT = [
   'when it reached a decision on it. Cite the lines. Leave out items the new lines did not touch.',
 ].join('\n');
 
+const TITLE_PROMPT =
+  'The meeting has no real title yet. Also return "title": a short title for it (3 to 6 words, e.g. "Sprint planning: login bug and v2.4"), from what the lines are about.';
+
 const rank = (s: AgendaItem['status']): number => AGENDA_STATUSES.indexOf(s);
+
+/** How to read a machine transcript, and how to write each kind of bullet (Call 1). */
+const RULES = [
+  'The transcript is machine-generated speech recognition and has errors. Correct a misheard technical term only when you are confident what was meant (e.g. "TV medium" means t3.medium, "t t l" means TTL); ignore lines you cannot understand; never invent meaning for them.',
+  'Keep stated parameters exactly in decisions and action items: numbers, units, versions, durations, limits (e.g. "access tokens expire in 1 hour, refresh tokens last 30 days", "Redis cache with a 60-second TTL").',
+  'One bullet per decision: when a later line restates, refines or adds a detail to a decision, merge it into that bullet rather than adding a fragment.',
+  'owner of an action item: the person addressed or named ("Kabir, can you fix that?" gives Kabir; "Riya, can you take that?" gives Riya), even if their display name in the call differs or they are absent; "I will do it" gives the speaker of that line; otherwise null. The person who asked is not the owner.',
+  'due of an action item: the deadline exactly as said ("by Friday", "by tomorrow", "kal tak", "this week"), or null when none was said.',
+  'A request to file a ticket or issue ("make a ticket for that", "open an issue for the 502") is a command, not an action item: never write it as a bullet. Set "ticket": true on the action item it refers to; when it refers to a problem that has no action item, put it in "tickets": [{"text": what to file, "segmentIds"}].',
+  'Decisions, action items and open questions are kept across updates: return every one from the current notes. To drop one, list it in "removed": [{"text", "reason"}] with the reason (the room reversed it; the question was answered).',
+].join('\n');
+
+function closePrompt(playbook: Playbook): string {
+  const sections = playbook.sections.map((s) => `- ${s.key} (${s.title}): ${s.hint}`).join('\n');
+  return [
+    `The ${playbook.label.toLowerCase()} meeting has ended. You review its final transcript, a part at a time, against the notes kept live, which may have missed things.`,
+    'Return JSON: {"add": {"<key>": [{"text", "segmentIds", "owner", "due"}]}, "resolved": [{"text", "segmentIds"}], "tickets": [{"text", "segmentIds"}]}.',
+    `Section keys:\n${sections}`,
+    '"add": only decisions, action items and open questions these lines establish that the notes do not already have (in any wording). Do not repeat a bullet the notes have.',
+    '"resolved": open questions from the notes that these lines answer, quoted as in the notes.',
+    '"tickets": requests in these lines to file a ticket or issue that the notes show no sign of; otherwise [].',
+    'Every bullet cites the ids of the lines it comes from. Never write anything the lines do not say. Write in English.',
+    RULES,
+  ].join('\n');
+}
 
 function systemPrompt(playbook: Playbook): string {
   const sections = playbook.sections.map((s) => `- ${s.key} (${s.title}): ${s.hint}`).join('\n');
   return [
     `You keep the live notes of a ${playbook.label.toLowerCase()} meeting while it happens.`,
     'You get the current notes and the newest transcript lines, each prefixed with its id in brackets.',
-    'Return the complete updated notes as JSON: {"sections": {"<key>": [{"text", "segmentIds", "owner"}]}}.',
+    'Return the complete updated notes as JSON: {"sections": {"<key>": [{"text", "segmentIds", "owner", "due"}]}, "removed": [], "tickets": []}.',
     `Use only these section keys:\n${sections}`,
     'Keep every bullet from the current notes that is still true; add what the new lines establish; merge duplicates.',
-    'Remove an open question once the lines answer it: an answered question is a decision or a discussion point, not open.',
+    'Remove an open question once the lines answer it (list it in "removed" with the reason "answered"): an answered question is a decision or a discussion point, not open.',
     'A decision is what the group chose to do. An idea that was floated and turned down is not a decision, unless the group explicitly agreed to rule it out from now on.',
     'Every bullet cites the ids of the lines it comes from in segmentIds. Never write anything the lines do not say.',
-    'owner is the person who will do an action item, or null. Write bullets as short plain sentences.',
+    'Write bullets as short plain sentences.',
     'Write the notes in English even when people speak another language or mix languages (Hinglish, in Hindi or Roman script); keep names, numbers and technical terms exactly as said.',
     'Set "ticket": true on an action item only when someone explicitly asked to file it ("make a ticket for that", "open an issue").',
+    RULES,
   ].join('\n');
 }
 
@@ -150,16 +240,126 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
   const everyMs = deps.everyMs ?? 30_000;
   const maxMs = deps.maxMs ?? 60_000;
   const now = deps.now ?? Date.now;
+  const closeChunkChars = deps.closeChunkChars ?? 12_000;
+  const log = deps.log ?? ((line: Record<string, unknown>) => console.log(JSON.stringify(line)));
+  const meetingDay = deps.startedAt ?? new Date(now()).toISOString();
 
   let pending: TranscriptSegmentEvent[] = [];
   const known = new Set<string>();
-  /** Action items already asked for by voice: every later update repeats the flag. */
-  const ticketed = new Set<string>();
+  const lineText = new Map<string, string>();
+  const speakers = new Set<string>();
+  /** Things already asked to be filed: every later update repeats the flag. */
+  const ticketed: string[] = [];
   let notes: MeetingNotes = deps.initial?.notes ?? {};
   let version = deps.initial?.version ?? 0;
   let interval = everyMs;
   let lastRun = now();
   let running: Promise<void> | null = null;
+  let titled = false;
+
+  const lineSpeaker = new Map<string, string>();
+  /** Display name → the name people call them in speech ("Panda007" → "Kabir"). */
+  const aliases = new Map<string, string>();
+  let lastAddress: { name: string; by: string } | null = null;
+
+  function remember(segment: TranscriptSegmentEvent): void {
+    if (known.has(segment.segmentId)) return;
+    known.add(segment.segmentId);
+    lineText.set(segment.segmentId, segment.text);
+    const speaker = segment.speaker;
+    if (!speaker) return;
+    speakers.add(speaker);
+    lineSpeaker.set(segment.segmentId, speaker);
+    // "Riya, can you take that?" answered by Aditi Kapil: in this room, Aditi Kapil is Riya.
+    if (lastAddress !== null && lastAddress.by !== speaker) {
+      if (!speaker.toLowerCase().includes(lastAddress.name.toLowerCase())) aliases.set(speaker, lastAddress.name);
+      lastAddress = null;
+    }
+    const named = addressedName(segment.text);
+    if (named !== null) lastAddress = { name: named, by: speaker };
+  }
+
+  const spokenName = (speaker: string): string => aliases.get(speaker) ?? speaker;
+
+  /** The owner as said; failing that, who was addressed or who took it, in the cited lines. */
+  function ownerOf(raw: string | null | undefined, segmentIds: string[]): string | null {
+    const owner = normalizeOwner(raw);
+    if (owner !== null) return aliases.get(owner) ?? owner;
+    for (const id of segmentIds) {
+      const named = addressedName(lineText.get(id) ?? '');
+      if (named !== null) return named;
+    }
+    for (const id of segmentIds) {
+      const speaker = lineSpeaker.get(id);
+      if (speaker && selfAssigns(lineText.get(id) ?? '')) return spokenName(speaker);
+    }
+    return null;
+  }
+
+  /** The due date as the model gave it; failing that, the one deadline the cited lines say. */
+  function dueOf(raw: BulletAnswer['due'], segmentIds: string[]): NoteBullet['due'] | undefined {
+    const given = normalizeDue(raw, meetingDay);
+    if (given !== undefined) return given;
+    const phrases = new Set(segmentIds.flatMap((id) => findDuePhrases(lineText.get(id) ?? '')));
+    return phrases.size === 1 ? normalizeDue([...phrases][0]!, meetingDay) : undefined;
+  }
+
+  function requestTicket(item: { text: string; owner: string | null; segmentIds: string[] }): void {
+    if (ticketed.some((t) => sameItem(t, item.text))) return;
+    ticketed.push(item.text);
+    deps.onTicketRequested?.(item);
+  }
+
+  /**
+   * The guards every bullet passes, live or at close: real citations, commands out of
+   * the action items (filed instead), an owner the card can show, a resolved due date,
+   * and no bullet built from noise.
+   */
+  function ground(sectionKey: string, raw: BulletAnswer[]): NoteBullet[] {
+    const out: NoteBullet[] = [];
+    const durable = (DURABLE_SECTIONS as readonly string[]).includes(sectionKey);
+    for (const b of raw) {
+      const segmentIds = b.segmentIds.filter((id) => known.has(id));
+      if (segmentIds.length === 0) continue;
+      if (sectionKey === 'action_items' && isTicketCommand(b.text)) {
+        const target = commandTarget(b.text);
+        if (target !== null) requestTicket({ text: target, owner: normalizeOwner(b.owner), segmentIds });
+        continue;
+      }
+      if (!durable && sectionKey !== 'open_questions' && restsOnNoise({ segmentIds }, (id) => lineText.get(id))) {
+        continue;
+      }
+      if (sectionKey === 'action_items' && b.ticket === true) {
+        requestTicket({ text: b.text, owner: normalizeOwner(b.owner), segmentIds });
+      }
+      // The ticket flag is a request to file, not part of the notes people read.
+      const bullet: NoteBullet = { text: b.text, segmentIds };
+      if (sectionKey === 'action_items') {
+        bullet.owner = ownerOf(b.owner, segmentIds);
+        const due = dueOf(b.due, segmentIds);
+        if (due !== undefined) bullet.due = due;
+      } else if (b.owner !== undefined) {
+        bullet.owner = b.owner;
+      }
+      out.push(bullet);
+    }
+    return out;
+  }
+
+  const count = (n: MeetingNotes) =>
+    Object.fromEntries(DURABLE_SECTIONS.map((k) => [k, (n[k] ?? []).length]));
+
+  async function maybeTitle(raw: string | undefined): Promise<void> {
+    if (titled || deps.title === undefined) return;
+    const title = cleanTitle(raw);
+    if (title === null) return;
+    titled = true;
+    const current = await deps.title.read();
+    if (!isDefaultTitle(current)) return;
+    if (await deps.title.save(current, title)) {
+      deps.title.emit({ type: 'meeting:title', meetingId: deps.meetingId, seq: `${now()}-2`, title });
+    }
+  }
 
   async function update(): Promise<void> {
     if (pending.length === 0) return;
@@ -169,18 +369,20 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
     try {
       const playbook = await deps.playbook();
       const agenda = (await deps.agenda?.read()) ?? [];
+      const askTitle = deps.title !== undefined && !titled && isDefaultTitle(await deps.title.read());
       const lines = batch
         .map((s) => `[${s.segmentId}] ${s.speaker ?? 'Unknown'}: ${s.text}`)
         .join('\n');
       const recommending = deps.recommendations !== undefined;
       const conflicts = deps.recommendations?.conflicts?.() ?? [];
       let system = agenda.length > 0 ? `${systemPrompt(playbook)}\n${AGENDA_PROMPT}` : systemPrompt(playbook);
+      if (askTitle) system += `\n${TITLE_PROMPT}`;
       if (recommending) system += `\n${recommendPrompt(playbook.lifecycle)}`;
       const { value } = await completeJson(
         deps.llm,
         {
           tag: 'notes',
-          maxTokens: recommending ? 1900 : 1500,
+          maxTokens: recommending ? 2200 : 1800,
           messages: [
             {
               role: 'system',
@@ -189,6 +391,13 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
             {
               role: 'user',
               content:
+                `Meeting date: ${meetingDay.slice(0, 10)}\n` +
+                (speakers.size > 0
+                  ? `Participants (display names in the call; people may be called by other names in speech): ${[...speakers].join(', ')}\n` +
+                    (aliases.size > 0
+                      ? `Called in speech: ${[...aliases].map(([d, n]) => `${d} is ${n}`).join('; ')}. Use the spoken names for owners.\n\n`
+                      : '\n')
+                  : '\n') +
                 `Current notes:\n${JSON.stringify(notes)}\n\n` +
                 (agenda.length > 0
                   ? `Agenda:\n${agenda.map((a, i) => `${i + 1}. ${a.text} (${a.status})`).join('\n')}\n\n`
@@ -206,22 +415,29 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       );
 
       // The citation guard: ids are checked against what was actually said here.
-      const next: MeetingNotes = {};
+      const proposed: MeetingNotes = {};
       for (const section of playbook.sections) {
-        next[section.key] = (value.sections[section.key] ?? [])
-          .map((b) => ({ ...b, segmentIds: b.segmentIds.filter((id) => known.has(id)) }))
-          .filter((b) => b.segmentIds.length > 0)
-          .map((b) => {
-            if (b.ticket === true && section.key === 'action_items' && !ticketed.has(b.text)) {
-              ticketed.add(b.text);
-              deps.onTicketRequested?.({ text: b.text, owner: b.owner ?? null, segmentIds: b.segmentIds });
-            }
-            // The flag is a request to file, not part of the notes people read.
-            return b.owner === undefined
-              ? { text: b.text, segmentIds: b.segmentIds }
-              : { text: b.text, segmentIds: b.segmentIds, owner: b.owner };
-          });
+        proposed[section.key] = ground(section.key, value.sections[section.key] ?? []);
       }
+      for (const t of value.tickets ?? []) {
+        const segmentIds = t.segmentIds.filter((id) => known.has(id));
+        const text = isTicketCommand(t.text) ? (commandTarget(t.text) ?? t.text) : t.text;
+        if (segmentIds.length > 0) requestTicket({ text, owner: null, segmentIds });
+      }
+      // Additive in code: a decision or action item the model dropped without a reason
+      // comes back (CT-02).
+      const removals: Removal[] = value.removed ?? [];
+      const merged = mergeAdditive(notes, proposed, removals);
+      const next = merged.notes;
+      log({
+        msg: 'notes update',
+        meetingId: deps.meetingId,
+        before: count(notes),
+        model: count(proposed),
+        after: count(next),
+        restored: merged.restored,
+        removed: merged.removed,
+      });
 
       if (deps.agenda && agenda.length > 0) await advanceAgenda(agenda, value.agenda ?? []);
       const recommendations = recommending
@@ -247,6 +463,7 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
           items: recommendations,
         });
       }
+      if (askTitle) await maybeTitle(value.title).catch((err: unknown) => deps.onError?.(err));
     } catch (err: unknown) {
       // The lines are not lost: they go back in front of anything newer, and the
       // interval stretches so a rate-limited provider gets room to recover.
@@ -330,6 +547,98 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
     deps.agenda.emit({ type: 'agenda:update', meetingId: deps.meetingId, seq: `${now()}-0`, items });
   }
 
+  /** The final transcript in parts that fit one call each. */
+  function chunk(lines: TranscriptSegmentEvent[]): TranscriptSegmentEvent[][] {
+    const parts: TranscriptSegmentEvent[][] = [];
+    let current: TranscriptSegmentEvent[] = [];
+    let size = 0;
+    for (const l of lines) {
+      const len = l.text.length + (l.speaker?.length ?? 7) + l.segmentId.length + 6;
+      if (current.length > 0 && size + len > closeChunkChars) {
+        parts.push(current);
+        current = [];
+        size = 0;
+      }
+      current.push(l);
+      size += len;
+    }
+    if (current.length > 0) parts.push(current);
+    return parts;
+  }
+
+  async function reconcile(all: TranscriptSegmentEvent[]): Promise<void> {
+    const lines = all.filter((l) => l.isFinal);
+    if (lines.length === 0) return;
+    for (const l of lines) remember(l);
+    const playbook = await deps.playbook();
+    const keys = new Set(playbook.sections.map((s) => s.key));
+    const before = count(notes);
+    let added = 0;
+    let resolved = 0;
+
+    for (const part of chunk(lines)) {
+      const text = part.map((s) => `[${s.segmentId}] ${s.speaker ?? 'Unknown'}: ${s.text}`).join('\n');
+      let value: z.output<typeof CloseAnswerSchema>;
+      try {
+        ({ value } = await completeJson(
+          deps.llm,
+          {
+            tag: 'notes-close',
+            maxTokens: 1500,
+            messages: [
+              { role: 'system', content: closePrompt(playbook) },
+              {
+                role: 'user',
+                content:
+                  `Meeting date: ${meetingDay.slice(0, 10)}\n` +
+                  `Participants: ${[...speakers].join(', ') || 'unknown'}\n\n` +
+                  `Notes so far:\n${JSON.stringify(notes)}\n\n` +
+                  `Transcript part:\n${text}`,
+              },
+            ],
+          },
+          CloseAnswerSchema,
+        ));
+      } catch (err: unknown) {
+        // One part failing costs that part's additions, not the meeting's notes.
+        deps.onError?.(err);
+        continue;
+      }
+
+      const next: MeetingNotes = { ...notes };
+      for (const [key, raw] of Object.entries(value.add ?? {})) {
+        if (!keys.has(key)) continue;
+        const existing = [...(next[key] ?? [])];
+        for (const b of ground(key, raw)) {
+          if (existing.some((e) => sameItem(e.text, b.text))) continue;
+          // A question the notes already settled as a decision is not open.
+          if (key === 'open_questions' && (next.decisions ?? []).some((d) => sameItem(d.text, b.text))) continue;
+          existing.push(b);
+          added++;
+        }
+        next[key] = existing;
+      }
+      for (const r of value.resolved ?? []) {
+        const open = next.open_questions ?? [];
+        const kept = open.filter((q) => !sameItem(q.text, r.text));
+        resolved += open.length - kept.length;
+        if (kept.length !== open.length) next.open_questions = kept;
+      }
+      for (const t of value.tickets ?? []) {
+        const segmentIds = t.segmentIds.filter((id) => known.has(id));
+        const text = isTicketCommand(t.text) ? (commandTarget(t.text) ?? t.text) : t.text;
+        if (segmentIds.length > 0) requestTicket({ text, owner: null, segmentIds });
+      }
+      notes = next;
+    }
+
+    log({ msg: 'notes close pass', meetingId: deps.meetingId, before, after: count(notes), added, resolved });
+    if (added === 0 && resolved === 0) return;
+    version += 1;
+    await deps.save(version, notes);
+    deps.emit({ type: 'notes:update', meetingId: deps.meetingId, seq: `${now()}-0`, version, notes });
+  }
+
   function run(): Promise<void> {
     running ??= update().finally(() => {
       running = null;
@@ -340,7 +649,7 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
   return {
     add(segment) {
       if (!segment.isFinal) return;
-      known.add(segment.segmentId);
+      remember(segment);
       pending.push(segment);
     },
     async tick() {
@@ -352,6 +661,10 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
     async flush() {
       if (running) await running;
       await run();
+    },
+    async closePass(lines) {
+      if (running) await running;
+      await reconcile(lines);
     },
     get intervalMs() {
       return interval;

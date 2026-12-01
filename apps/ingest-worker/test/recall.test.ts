@@ -92,6 +92,22 @@ describe('the Recall hub', () => {
     expect(chunks.map((c) => c.speaker)).toEqual(['Priya', 'Dev']);
   });
 
+  it('reports when the bot’s audio connection closes and when it comes back', async () => {
+    const seen: string[] = [];
+    hub = await createRecallHub({ port: 0, onConnection: (id, state) => seen.push(`${id}:${state}`) });
+    hub.expect('m1', TOKEN);
+    const first = await connect(hub, `/recall/ws/m1?token=${TOKEN}`);
+    first.close();
+    await new Promise((r) => setTimeout(r, 50));
+    const second = await connect(hub, `/recall/ws/m1?token=${TOKEN}`);
+    await new Promise((r) => setTimeout(r, 20));
+    // Ended by us: the meeting is already closed, so no 'closed' report follows.
+    hub.end('m1');
+    second.close();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(seen).toEqual(['m1:open', 'm1:closed', 'm1:open']);
+  });
+
   it('does not accept connections for a meeting once it has ended', async () => {
     hub = await createRecallHub({ port: 0 });
     hub.expect('m1', TOKEN);

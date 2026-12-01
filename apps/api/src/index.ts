@@ -1,5 +1,5 @@
 import { createServer as createHttpServer } from 'node:http';
-import { consumeAsrHealth, createRedis, publishClosure, publishControl } from '@clausetrace/bus';
+import { consumeAsrHealth, consumeSourceStatus, createRedis, publishClosure, publishControl } from '@clausetrace/bus';
 import { createServer } from './server.js';
 import { ingestDocument } from './documents/ingest.js';
 import { platformsFromEnv } from './integrations/config.js';
@@ -14,7 +14,8 @@ import {
   type ServerEvent,
 } from '@clausetrace/shared';
 import { verifyJwt } from './auth/jwt.js';
-import { getMeeting, setMeetingType } from './db/meetings.js';
+import { getMeeting, setMeetingType, setTitleIfUnchanged } from './db/meetings.js';
+import { readSegmentsAfter } from './db/segments.js';
 import { readNotes, saveNotes, saveOutcomes } from './db/notes.js';
 import { getPlaybook } from '@clausetrace/playbooks';
 import { chooseLlm, llmProviderNames } from './llm.js';
@@ -36,12 +37,14 @@ import { startConsumer, type ConsumerHandle } from './pipeline/consumer.js';
 import { startEnrichmentQueue } from './pipeline/queue.js';
 import { chooseExtractor, extractorEndpoint } from './pipeline/extractor-factory.js';
 import { asrHealthEvent } from './pipeline/asr-health.js';
+import { createMeetingCloser, createSourceEndWatcher, sweepIdleMeetings } from './pipeline/close.js';
 import { createBriefer } from './pipeline/brief.js';
 import { createTicketAgent } from './pipeline/tickets.js';
 import { createTicketService, type TicketService } from './pipeline/ticket-service.js';
 import { createGitHubClient } from './integrations/github.js';
 import { briefMaterial, readAgenda, saveAgenda, saveBrief } from './db/briefs.js';
 import { openActionItems } from './db/actions.js';
+import { teamGlossary } from './db/glossary.js';
 
 const port = Number(process.env.PORT ?? 8080);
 const pool = createPool();
@@ -181,11 +184,18 @@ function consume(meetingId: string): void {
   if (llm !== null) {
     notesEngines.set(
       meetingId,
-      readNotes(pool, meetingId).then((initial) =>
+      Promise.all([readNotes(pool, meetingId), getMeeting(pool, meetingId)]).then(([initial, meeting]) =>
         createNotesEngine({
           meetingId,
           llm,
           initial,
+          ...(meeting ? { startedAt: meeting.createdAt } : {}),
+          // "Google Meet meeting" becomes what the meeting is about, once (CT-16).
+          title: {
+            read: async () => (await getMeeting(pool, meetingId))?.title ?? '',
+            save: (from, to) => setTitleIfUnchanged(pool, meetingId, from, to),
+            emit: broadcast,
+          },
           playbook: async () =>
             getPlaybook((await getMeeting(pool, meetingId))?.type ?? 'brainstorm'),
           save: (version, notes) => saveNotes(pool, meetingId, version, notes),
@@ -273,6 +283,7 @@ function consume(meetingId: string): void {
       consumer: `api-${process.pid}`,
       onEvent: (event) => {
         broadcast(event);
+        if (event.type === 'transcript:segment') sourceEnds.audioResumed(meetingId);
         void notesEngines.get(meetingId)?.then((e) => e.add(event));
         void classifiers.get(meetingId)?.add(event);
       },
@@ -335,6 +346,96 @@ async function briefMeeting(meetingId: string): Promise<void> {
   broadcast({ type: 'brief:ready', meetingId, seq: `${Date.now()}-0`, brief });
 }
 
+const platforms = platformsFromEnv(process.env);
+
+async function closePass(engine: NotesEngine, meetingId: string): Promise<void> {
+  const rows = await readSegmentsAfter(pool, meetingId, null, 5000);
+  await engine.closePass(
+    rows
+      .filter((r) => r.isFinal)
+      .map((r) => ({
+        type: 'transcript:segment' as const,
+        meetingId,
+        seq: r.seq,
+        segmentId: r.externalId,
+        speaker: r.speaker,
+        text: r.text,
+        isFinal: true,
+        ts: r.ts,
+      })),
+  );
+}
+
+async function glossaryFor(meetingId: string): Promise<string[]> {
+  const meeting = await getMeeting(pool, meetingId);
+  if (meeting === null) return [];
+  return teamGlossary(pool, {
+    orgId: meeting.orgId,
+    excludeMeetingId: meetingId,
+    agenda: await readAgenda(pool, meetingId),
+  });
+}
+
+function meetingClosed(
+  meetingId: string,
+  channelId: string | null,
+  info: { closedAt: string; reason: string },
+): void {
+  sourceEnds.forget(meetingId);
+  broadcast({ type: 'meeting:closed', meetingId, seq: `${Date.now()}-0`, closedAt: info.closedAt, reason: info.reason });
+  void publishControl(controlRedis, { type: 'leave', meetingId, channelId }).catch(
+    (err: unknown) => console.error(JSON.stringify({ msg: 'leave publish failed' }), err),
+  );
+  // The last words count: notes are brought up to date before the decisions and
+  // action items they hold are written to memory.
+  const engine = notesEngines.get(meetingId);
+  notesEngines.delete(meetingId);
+  classifiers.delete(meetingId);
+  checkers.delete(meetingId);
+  // Then one pass over the whole final transcript adds what the rolling notes missed
+  // (CT-02): the only model calls made at close beyond the summary.
+  void (engine === undefined ? Promise.resolve() : engine.then((e) =>
+        e.flush().then(() =>
+          closePass(e, meetingId).catch((err: unknown) =>
+            console.error(JSON.stringify({ msg: 'notes close pass failed', meetingId }), err),
+          ),
+        ),
+      ))
+    .then(() => saveOutcomes(pool, meetingId))
+    .then((saved) =>
+      console.log(JSON.stringify({ msg: 'outcomes saved', meetingId, ...saved })),
+    )
+    .catch((err: unknown) =>
+      console.error(JSON.stringify({ msg: 'outcomes failed', meetingId }), err),
+    )
+    // Durable: the post-mortem or summary survives an api restart mid-generation,
+    // and it is queued only once the final notes it reads are stored. `finally`, so
+    // a failed outcomes write never leaves a closed meeting undocumented.
+    .finally(
+      () =>
+        void publishClosure(controlRedis, { meetingId }).catch((err: unknown) =>
+          console.error(JSON.stringify({ msg: 'closure enqueue failed', meetingId }), err),
+        ),
+    );
+}
+
+const closer = createMeetingCloser({ pool, recall: platforms.recall, onClosed: meetingClosed });
+
+/** The worker saw the bot's audio socket close: close after a grace unless audio returns. */
+const sourceEnds = createSourceEndWatcher({
+  close: async (meetingId) => {
+    const meeting = await getMeeting(pool, meetingId);
+    if (meeting !== null && meeting.closedAt === null) await closer(meeting, 'socket');
+  },
+});
+
+// The safety net: a live meeting nobody has spoken in for 10 minutes is closed.
+setInterval(() => {
+  void sweepIdleMeetings(pool, closer).catch((err: unknown) =>
+    console.error(JSON.stringify({ msg: 'idle sweep failed' }), err),
+  );
+}, 60_000).unref();
+
 const httpServer = createHttpServer(
   createServer({
     pool,
@@ -346,44 +447,31 @@ const httpServer = createHttpServer(
     ...(tickets ? { tickets } : {}),
     onAgendaChanged: (meetingId, items) =>
       broadcast({ type: 'agenda:update', meetingId, seq: `${Date.now()}-0`, items }),
-    platforms: platformsFromEnv(process.env),
+    platforms,
     onMeetingOpened: (meetingId, channelId, platform) => {
       consume(meetingId);
-      void publishControl(controlRedis, { type: 'join', meetingId, channelId, ...platform }).catch(
-        (err: unknown) => console.error(JSON.stringify({ msg: 'join publish failed' }), err),
-      );
+      // The team's glossary rides along, so Deepgram expects the team's own terms (CT-04).
+      // A glossary that cannot be read is no reason to keep the room waiting for audio.
+      void glossaryFor(meetingId)
+        .catch((err: unknown) => {
+          console.error(JSON.stringify({ msg: 'glossary failed', meetingId }), err);
+          return [] as string[];
+        })
+        .then((keyterms) =>
+          publishControl(controlRedis, {
+            type: 'join',
+            meetingId,
+            channelId,
+            ...platform,
+            ...(keyterms.length > 0 ? { keyterms } : {}),
+          }),
+        )
+        .catch((err: unknown) => console.error(JSON.stringify({ msg: 'join publish failed' }), err));
       void briefMeeting(meetingId).catch((err: unknown) =>
         console.error(JSON.stringify({ msg: 'brief failed', meetingId }), err),
       );
     },
-    onMeetingClosed: (meetingId, channelId) => {
-      void publishControl(controlRedis, { type: 'leave', meetingId, channelId }).catch(
-        (err: unknown) => console.error(JSON.stringify({ msg: 'leave publish failed' }), err),
-      );
-      // The last words count: notes are brought up to date before the decisions and
-      // action items they hold are written to memory.
-      const engine = notesEngines.get(meetingId);
-      notesEngines.delete(meetingId);
-      classifiers.delete(meetingId);
-      checkers.delete(meetingId);
-      void (engine === undefined ? Promise.resolve() : engine.then((e) => e.flush()))
-        .then(() => saveOutcomes(pool, meetingId))
-        .then((saved) =>
-          console.log(JSON.stringify({ msg: 'outcomes saved', meetingId, ...saved })),
-        )
-        .catch((err: unknown) =>
-          console.error(JSON.stringify({ msg: 'outcomes failed', meetingId }), err),
-        )
-        // Durable: the post-mortem or summary survives an api restart mid-generation,
-        // and it is queued only once the final notes it reads are stored. `finally`, so
-        // a failed outcomes write never leaves a closed meeting undocumented.
-        .finally(
-          () =>
-            void publishClosure(controlRedis, { meetingId }).catch((err: unknown) =>
-              console.error(JSON.stringify({ msg: 'closure enqueue failed', meetingId }), err),
-            ),
-        );
-    },
+    closer,
     onMeetingTypeChanged: (meetingId, type) =>
       broadcast({
         type: 'meeting:type',
@@ -466,6 +554,17 @@ void (async () => {
   }
 })().catch((err: unknown) =>
   console.error(JSON.stringify({ msg: 'asr health consumer failed' }), err),
+);
+
+void (async () => {
+  const redis = createRedis();
+  for await (const entry of consumeSourceStatus(redis, 'api-source-status', `api-${process.pid}`, 5000)) {
+    console.log(JSON.stringify({ msg: 'source status', ...entry.report }));
+    if (entry.report.status === 'ENDED') sourceEnds.sourceEnded(entry.report.meetingId);
+    else sourceEnds.audioResumed(entry.report.meetingId);
+  }
+})().catch((err: unknown) =>
+  console.error(JSON.stringify({ msg: 'source status consumer failed' }), err),
 );
 
 // Before listening. Loading the tagger's lexicon blocks the thread for 2-5 s; done after

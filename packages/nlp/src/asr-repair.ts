@@ -33,12 +33,13 @@ function tolerance(term: string): number {
  * said and the extractor downstream cannot tell the difference.
  */
 export function repair(text: string, dictionary: string[]): string {
+  const aliased = repairAliases(text);
   const terms = dictionary.filter((t) => t.length >= MIN_TERM_LENGTH);
-  if (terms.length === 0) return text;
+  if (terms.length === 0) return aliased;
 
   // Hyphenated terms first: "payment svc" is only repairable if the pair is considered
   // before the tokeniser splits it into two short words.
-  let repaired = text;
+  let repaired = aliased;
   for (const term of terms) {
     if (!term.includes('-')) continue;
     const spaced = term.replace(/-/g, '[ -]');
@@ -56,4 +57,56 @@ export function repair(text: string, dictionary: string[]): string {
     }
     return best === null ? token : best.term;
   });
+}
+
+/**
+ * How Deepgram actually misheard technical terms in a real call (Call 1, CT-04): spelled
+ * out letter by letter, split in two, or turned into a common word. Each pattern is a
+ * phrase no ordinary sentence contains, so the substitution cannot invent a term.
+ */
+const ALIASES: Array<[RegExp, string]> = [
+  [/\b(?:tv|tee[ -]?three|t[ -]?three|t[ -]3)[ .-]?medium\b/gi, 't3.medium'],
+  [/\b(?:t[ .-]t[ .-]l|tee[ -]tee[ -]el)\b/gi, 'TTL'],
+  [/\bengine[ -]?x\b/gi, 'Nginx'],
+  [/\b(?:jay[ -]double[ -]?you[ -]tee|j[ .-]w[ .-]t)\b/gi, 'JWT'],
+  [/\brazor[ -]pay\b/gi, 'Razorpay'],
+  [/\b(?:post[ -]gress?|postgre)\b(?!s)/gi, 'Postgres'],
+  [/\bmongo[ -]db\b/gi, 'MongoDB'],
+  [/\bp[ -]?ninety[ -]five\b/gi, 'p95'],
+  // "a sixty second detail": a duration followed by "detail" is a TTL, never a detail.
+  [
+    /\b((?:\d+|one|five|ten|fifteen|thirty|sixty|ninety)[ -](?:seconds?|minutes?|hours?)[ -])detail\b/gi,
+    '$1TTL',
+  ],
+];
+
+/** "cash" is "cache" only near words that only a cache sentence has. */
+const INFRA_WORDS = /^(?:redis|layer|ttl|invalidate|invalidated|invalidation|hit|hits|miss|misses|memcached|evict|eviction)$/i;
+const CASH_WINDOW = 6;
+
+function cashToCache(text: string): string {
+  const words = [...text.matchAll(/[A-Za-z][A-Za-z0-9_.]*/g)].map((m) => ({
+    word: m[0],
+    index: m.index ?? 0,
+  }));
+  let out = text;
+  // Right to left, so earlier indices stay valid as replacements change lengths.
+  for (let i = words.length - 1; i >= 0; i--) {
+    const w = words[i]!;
+    if (w.word.toLowerCase() !== 'cash') continue;
+    const near = words
+      .slice(Math.max(0, i - CASH_WINDOW), i + CASH_WINDOW + 1)
+      .some((n) => INFRA_WORDS.test(n.word.replace(/\.$/, '')));
+    if (!near) continue;
+    const replacement = w.word[0] === 'C' ? 'Cache' : 'cache';
+    out = out.slice(0, w.index) + replacement + out.slice(w.index + w.word.length);
+  }
+  return out;
+}
+
+/** Fixed corrections for known mishearings; runs before the dictionary repair. */
+export function repairAliases(text: string): string {
+  let out = text;
+  for (const [pattern, term] of ALIASES) out = out.replace(pattern, term);
+  return cashToCache(out);
 }

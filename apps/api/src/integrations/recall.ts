@@ -4,7 +4,13 @@
  * Transcription stays ours: Recall only carries the audio.
  */
 export interface RecallClient {
-  createBot(req: { meetingUrl: string; botName: string; wsUrl: string }): Promise<{ id: string }>;
+  createBot(req: {
+    meetingUrl: string;
+    botName: string;
+    wsUrl: string;
+    /** Ours, carried in the bot's metadata and echoed back on every status webhook. */
+    meetingId?: string;
+  }): Promise<{ id: string }>;
   leaveCall(botId: string): Promise<void>;
 }
 
@@ -28,6 +34,61 @@ export function platformOfUrl(raw: string): MeetingPlatformKind | null {
   return null;
 }
 
+/**
+ * When the bot leaves on its own, so a meeting ends even if nobody presses close.
+ * Field names from Recall's "Automatic leaving behavior" docs (Create Bot →
+ * automatic_leave), checked 2026-12-01. Seconds.
+ */
+export const AUTOMATIC_LEAVE = {
+  /** Not admitted from the waiting room within 10 minutes. */
+  waiting_room_timeout: 600,
+  /** In the call, but nobody else ever joined, for 10 minutes. */
+  noone_joined_timeout: 600,
+  /** Everyone else left: go after 10 s (Recall's default is 2 s; a dropped tab rejoins). */
+  everyone_left_timeout: { timeout: 10, activate_after: null },
+  /** Ten minutes of silence, once the call has run 5 minutes. */
+  silence_detection: { timeout: 600, activate_after: 300 },
+} as const;
+
+const ENDING_CODES = new Set(['call_ended', 'done', 'fatal']);
+
+export interface RecallWebhookEvent {
+  name: string;
+  /** The status code: 'call_ended', 'done', 'fatal', 'in_call_recording'… */
+  code: string;
+  botId: string | null;
+  /** Our meeting id, from the bot's metadata, when present. */
+  meetingId: string | null;
+  /** The bot is out of the call. */
+  ends: boolean;
+}
+
+/**
+ * Reads a Recall status webhook in either shape: the current Svix one
+ * ({event: "bot.done", data: {data: {code}, bot: {id, metadata}}}) or the legacy one
+ * ({event: "bot.status_change", data: {bot_id, status: {code}}}).
+ */
+export function recallWebhookEvent(body: unknown): RecallWebhookEvent {
+  const b = (body ?? {}) as {
+    event?: unknown;
+    data?: {
+      data?: { code?: unknown };
+      status?: { code?: unknown };
+      bot?: { id?: unknown; metadata?: { meeting_id?: unknown } | null };
+      bot_id?: unknown;
+    };
+  };
+  const name = typeof b.event === 'string' ? b.event : 'unknown';
+  const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+  const code =
+    str(b.data?.data?.code) ??
+    str(b.data?.status?.code) ??
+    (name.startsWith('bot.') && name !== 'bot.status_change' ? name.slice(4) : 'unknown');
+  const botId = str(b.data?.bot?.id) ?? str(b.data?.bot_id);
+  const meetingId = str(b.data?.bot?.metadata?.meeting_id);
+  return { name, code, botId, meetingId, ends: ENDING_CODES.has(code) };
+}
+
 export function createRecallClient(opts: {
   apiKey: string;
   /** Regions are separate deployments with separate keys: us-west-2, us-east-1, eu-central-1, ap-northeast-1. */
@@ -45,10 +106,12 @@ export function createRecallClient(opts: {
     });
 
   return {
-    async createBot({ meetingUrl, botName, wsUrl }) {
+    async createBot({ meetingUrl, botName, wsUrl, meetingId }) {
       const res = await call('/api/v1/bot/', {
         meeting_url: meetingUrl,
         bot_name: botName,
+        automatic_leave: AUTOMATIC_LEAVE,
+        ...(meetingId ? { metadata: { meeting_id: meetingId } } : {}),
         recording_config: {
           // One audio stream per participant: every line keeps its speaker.
           audio_separate_raw: {},

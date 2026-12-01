@@ -134,6 +134,34 @@ describe('the ticket agent', () => {
     expect(gh.created[0]!.body).toContain("> **Dev:** I'll write the session store, done by friday");
   });
 
+  it('comments on an issue this meeting already filed for the same work, without asking the model (CT-07)', async () => {
+    // GitHub's search lags behind a create by minutes: the meeting's own list is the truth.
+    const gh = fakeGitHub();
+    const llm = new FakeLlm();
+    const r = await createTicketAgent({ llm, github: gh.github }).file(
+      { text: 'Fix the Razorpay webhook 502 on staging', owner: 'Kabir', segmentIds: ['s3'] },
+      { ...context, filedInMeeting: [{ number: 51, text: 'Razorpay webhook returns 502 on staging' }] },
+    );
+    expect(r).toMatchObject({ action: 'commented', number: 51 });
+    expect(gh.created).toHaveLength(0);
+    expect(llm.calls).toHaveLength(0);
+  });
+
+  it('shows the model what this meeting already filed, and lets it comment on one of those', async () => {
+    const gh = fakeGitHub();
+    const llm = new FakeLlm().reply(
+      'ticket',
+      { action: 'search_issues', query: 'token' },
+      { action: 'comment_issue', number: 51, body: 'Same work.' },
+    );
+    const r = await createTicketAgent({ llm, github: gh.github }).file(item, {
+      ...context,
+      filedInMeeting: [{ number: 51, text: 'Login bug: users logged out after five minutes' }],
+    });
+    expect(llm.calls[0]!.messages.at(-1)!.content).toContain('#51 Login bug');
+    expect(r).toMatchObject({ action: 'commented', number: 51 });
+  });
+
   it('without a model, an exact title match becomes a comment', async () => {
     const gh = fakeGitHub([{ number: 3, title: item.text, url: 'u', body: '' }]);
     const r = await createTicketAgent({ llm: null, github: gh.github }).file(item, context);

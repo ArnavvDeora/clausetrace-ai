@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { repair } from '../src/index.js';
+import { repair, repairAliases } from '../src/index.js';
 
 const DICTIONARY = ['payment-svc', 'checkout-api', 'pgbouncer', 'kubernetes', 'ERR_5011'];
 
@@ -38,5 +38,49 @@ describe('repair', () => {
 
   it('returns the text unchanged when the dictionary is empty', () => {
     expect(repair('pgbounser is saturated', [])).toBe('pgbounser is saturated');
+  });
+});
+
+describe('repairAliases (CT-04: terms Deepgram mishears)', () => {
+  const cases: Array<[string, string, string]> = [
+    ['tv medium', 'Are we deploying on the TV medium?', 't3.medium'],
+    ['tee three medium', 'keep the tee three medium', 't3.medium'],
+    ['t three medium', 'the t three medium is fine', 't3.medium'],
+    ['t t l', 'a sixty second t t l on the cart', 'TTL'],
+    ['tee tee el', 'set the tee tee el', 'TTL'],
+    ['engine x', 'I think engine x is timing out', 'Nginx'],
+    ['jay double you tee', 'the jay double you tee expiry', 'JWT'],
+    ['j w t', 'the j w t expiry is 300 seconds', 'JWT'],
+    ['razor pay', 'the razor pay webhook keeps failing', 'Razorpay'],
+    ['post gress', 'the post gress query', 'Postgres'],
+    ['postgre', 'we stay on postgre', 'Postgres'],
+    ['mongo db', 'move to mongo db', 'MongoDB'],
+    ['p ninety five', 'the p ninety five latency', 'p95'],
+    ['detail after a duration', 'A sixty second detail on the card', 'TTL'],
+  ];
+  for (const [name, input, expected] of cases) {
+    it(`turns "${name}" into ${expected}`, () => {
+      expect(repairAliases(input)).toContain(expected);
+      // The same through the full repair, with or without a dictionary.
+      expect(repair(input, [])).toContain(expected);
+    });
+  }
+
+  it('turns "cash" into "cache" next to an infra word', () => {
+    expect(repairAliases('Should we also put Redis in front of it? Cash the card?')).toBe(
+      'Should we also put Redis in front of it? Cache the card?',
+    );
+    expect(repairAliases('the cash hit rate is low')).toBe('the cache hit rate is low');
+    expect(repairAliases('invalidate the cash')).toBe('invalidate the cache');
+  });
+
+  it('leaves "cash" alone in a money sentence', () => {
+    expect(repairAliases('customers pay cash on delivery')).toBe('customers pay cash on delivery');
+  });
+
+  it('leaves ordinary words alone', () => {
+    const text = 'I watch TV at medium volume; the details are in the post. Postgres stays.';
+    expect(repairAliases(text)).toBe(text);
+    expect(repairAliases('more detail on the card')).toBe('more detail on the card');
   });
 });

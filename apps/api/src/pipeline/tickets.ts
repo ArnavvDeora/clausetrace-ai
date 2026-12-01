@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { completeJson, type Llm, type LlmMessage } from '@clausetrace/llm';
 import type { GitHubClient, GitHubIssueRef } from '../integrations/github.js';
+import { sameItem } from './similar.js';
 
 export interface TicketItem {
   text: string;
@@ -15,6 +16,11 @@ export interface TicketContext {
   dashboardUrl: string | null;
   /** The transcript lines the action item cites, in order. */
   lines: Array<{ id: string; speaker: string | null; text: string }>;
+  /**
+   * Issues this meeting has already filed. GitHub's search index lags a create by
+   * minutes, so a near-duplicate asked for in the same meeting would not be found there.
+   */
+  filedInMeeting?: Array<{ number: number; text: string }>;
 }
 
 export interface TicketResult {
@@ -118,6 +124,13 @@ export function createTicketAgent(deps: {
 
   return {
     async file(item, ctx) {
+      const filed = ctx.filedInMeeting ?? [];
+      // The same work, filed earlier in this meeting: a comment, never a second issue.
+      const twin = filed.find((f) => sameItem(f.text, item.text));
+      if (twin !== undefined) {
+        const c = await comment(item, ctx, twin.number, 'Raised again later in the same meeting.');
+        return { action: 'commented', number: twin.number, url: c.url, steps: 0, decidedBy: 'fallback' };
+      }
       if (deps.llm === null) return fallback(item, ctx, 0);
 
       const labels = await labelsOf();
@@ -130,11 +143,18 @@ export function createTicketAgent(deps: {
             `Meeting: "${ctx.meetingTitle}" on ${ctx.meetingDate}.`,
             `Action item: ${item.text}${item.owner ? ` (owner: ${item.owner})` : ''}`,
             `What was said:\n${ctx.lines.map((l) => `${l.speaker ?? 'Someone'}: ${l.text}`).join('\n') || '(no lines cited)'}`,
+            ...(filed.length > 0
+              ? [
+                  `Already filed earlier in this meeting (comment on one of these if it covers the item):\n${filed
+                    .map((f) => `#${f.number} ${f.text}`)
+                    .join('\n')}`,
+                ]
+              : []),
           ].join('\n'),
         },
       ];
       let searched = false;
-      const seen = new Set<number>();
+      const seen = new Set<number>(filed.map((f) => f.number));
 
       for (let step = 1; step <= maxSteps; step++) {
         let action: z.output<typeof StepSchema>;

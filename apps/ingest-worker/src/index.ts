@@ -1,4 +1,4 @@
-import { createRedis, publishAsrHealth, type ControlCommand } from '@clausetrace/bus';
+import { createRedis, publishAsrHealth, publishSourceStatus, type ControlCommand } from '@clausetrace/bus';
 import { ZoomRtmsSource } from './sources/zoom-rtms.js';
 import { createRecallHub, type RecallHub } from './sources/recall.js';
 import { startControlLoop } from './control.js';
@@ -56,7 +56,7 @@ async function startCapture(
     // Leaving the voice channel ends the speaker streams, which ends runIngest.
     else if (discord) await discord.leave();
   });
-  const transcriber = await makeTranscriber(env);
+  const transcriber = await makeTranscriber(env, command?.keyterms ?? []);
   const redis = createRedis();
 
   void runIngest({
@@ -129,7 +129,20 @@ if (discord) {
   });
 }
 
-recallHub = await createRecallHub({ port: Number(env.RECALL_WS_PORT ?? 8090) });
+// The api closes a meeting whose bot audio stays gone for its grace period, even when
+// Recall's status webhook never arrives.
+const statusRedis = createRedis();
+recallHub = await createRecallHub({
+  port: Number(env.RECALL_WS_PORT ?? 8090),
+  onConnection: (meetingId, state) => {
+    console.log(JSON.stringify({ msg: 'recall audio socket', meetingId, state }));
+    void publishSourceStatus(statusRedis, {
+      meetingId,
+      status: state === 'closed' ? 'ENDED' : 'RESUMED',
+      reason: state === 'closed' ? 'recall socket closed' : null,
+    }).catch((err: unknown) => console.error(JSON.stringify({ msg: 'source status publish failed', meetingId }), err));
+  },
+});
 
 // Daemon mode: stay alive and capture whatever the API tells us to.
 const loop = startControlLoop({
