@@ -8,7 +8,8 @@ import { sameItem } from './similar.js';
  */
 
 /** Sections whose bullets survive an update unless the model removes them with a reason. */
-export const DURABLE_SECTIONS = ['decisions', 'action_items'] as const;
+// Open questions too: a question the model forgot is as lost as a decision (Call 1 replay).
+export const DURABLE_SECTIONS = ['decisions', 'action_items', 'open_questions'] as const;
 
 export interface Removal {
   text: string;
@@ -41,6 +42,13 @@ export function mergeAdditive(prev: MeetingNotes, next: MeetingNotes, removals: 
         (b) => b.segmentIds.some((id) => old.segmentIds.includes(id)) || sameItem(b.text, old.text),
       );
       if (kept) continue;
+      // A question a new decision now covers was answered, not forgotten.
+      const answered =
+        key === 'open_questions' &&
+        (next.decisions ?? []).some(
+          (d) => d.segmentIds.some((id) => old.segmentIds.includes(id)) || sameItem(d.text, old.text),
+        );
+      if (answered) continue;
       const reason = removals.find((r) => r.reason.trim() !== '' && sameItem(r.text, old.text));
       if (reason !== undefined) {
         removed++;

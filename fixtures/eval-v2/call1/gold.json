@@ -1,0 +1,32 @@
+{
+  "source": "CHECK AFTER CALL 1 in docs/partner-testing-guide.txt. A bullet matches a gold item when, case-insensitively, it contains one alternative from every group in 'match'.",
+  "decisions": [
+    { "text": "Access tokens 1 hour, refresh tokens 30 days", "match": [["access token"], ["1 hour", "one hour", "1-hour", "60 min"], ["refresh token"], ["30 days", "thirty days", "30-day"]] },
+    { "text": "Composite index on user_id and created_at, then the Redis cache with a 60-second TTL", "match": [["index"], ["redis"], ["60", "sixty"]] },
+    { "text": "Stay on Postgres, not MongoDB", "match": [["postgres"], ["stay", "keep", "remain", "not", "instead", "reject", "no "]] },
+    { "text": "Keep the t3.medium", "match": [["t3.medium"]] },
+    { "text": "Ship v2.4 on Monday 14 December", "match": [["v2.4", "2.4"], ["14"]] }
+  ],
+  "actionItems": [
+    { "text": "Riya: refresh token flow, by Friday", "match": [["refresh token"]], "owner": "Riya", "due": "2026-12-04" },
+    { "text": "Kabir: index and Redis cache, by tomorrow", "match": [["index", "redis", "cache"]], "exclude": [["nginx", "proxy", "timeout"]], "owner": "Kabir", "due": "2026-12-02" },
+    { "text": "Kabir: Nginx timeout fix, this week", "match": [["nginx", "proxy", "timeout"]], "owner": "Kabir", "due": "2026-12-04" }
+  ],
+  "openQuestions": [
+    { "text": "GitHub Actions straight to production, or manual approval?", "match": [["github actions", "manual approval", "approval"]] }
+  ],
+  "notOpen": [
+    { "text": "The EC2 question was answered in the call", "match": [["ec2", "t3.medium", "instance"]] }
+  ],
+  "tickets": [
+    { "text": "Refresh tokens / login bug", "match": [["refresh", "token", "login", "logged out"]] },
+    { "text": "Razorpay webhook 502", "match": [["502", "razorpay", "webhook"]] }
+  ],
+  "entities": [
+    "JWT", "refresh tokens", "300 seconds", "3600", "p95", "1.8 seconds", "500 milliseconds",
+    "Postgres", "user_id", "created_at", "Redis", "TTL",
+    "MongoDB", "t3.medium", "EC2", "Razorpay", "502", "Nginx", "Sentry",
+    "GitHub Actions", "v2.4"
+  ],
+  "junk": ["cash the card", "detail on the card", "tv medium", "process the card payment"]
+}

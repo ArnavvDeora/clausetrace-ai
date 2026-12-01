@@ -193,7 +193,7 @@ const RULES = [
   'owner of an action item: the person addressed or named ("Kabir, can you fix that?" gives Kabir; "Riya, can you take that?" gives Riya), even if their display name in the call differs or they are absent; "I will do it" gives the speaker of that line; otherwise null. The person who asked is not the owner.',
   'due of an action item: the deadline exactly as said ("by Friday", "by tomorrow", "kal tak", "this week"), or null when none was said.',
   'A request to file a ticket or issue ("make a ticket for that", "open an issue for the 502") is a command, not an action item: never write it as a bullet. Set "ticket": true on the action item it refers to; when it refers to a problem that has no action item, put it in "tickets": [{"text": what to file, "segmentIds"}].',
-  'Decisions and action items are kept across updates: return every one from the current notes. To drop one, list it in "removed": [{"text", "reason"}] with the reason (e.g. the room reversed it).',
+  'Decisions, action items and open questions are kept across updates: return every one from the current notes. To drop one, list it in "removed": [{"text", "reason"}] with the reason (the room reversed it; the question was answered).',
 ].join('\n');
 
 function closePrompt(playbook: Playbook): string {
@@ -218,7 +218,7 @@ function systemPrompt(playbook: Playbook): string {
     'Return the complete updated notes as JSON: {"sections": {"<key>": [{"text", "segmentIds", "owner", "due"}]}, "removed": [], "tickets": []}.',
     `Use only these section keys:\n${sections}`,
     'Keep every bullet from the current notes that is still true; add what the new lines establish; merge duplicates.',
-    'Remove an open question once the lines answer it: an answered question is a decision or a discussion point, not open.',
+    'Remove an open question once the lines answer it (list it in "removed" with the reason "answered"): an answered question is a decision or a discussion point, not open.',
     'A decision is what the group chose to do. An idea that was floated and turned down is not a decision, unless the group explicitly agreed to rule it out from now on.',
     'Every bullet cites the ids of the lines it comes from in segmentIds. Never write anything the lines do not say.',
     'Write bullets as short plain sentences.',

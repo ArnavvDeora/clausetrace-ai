@@ -37,16 +37,24 @@ describe('notes rules', () => {
     expect(normalizeOwner(undefined)).toBeNull();
   });
 
-  it('merges additively, but only for decisions and action items', () => {
+  it('merges additively: decisions, action items and open questions come back', () => {
     const prev = {
       decisions: [{ text: 'Ship v2.4 on Monday 14 December', segmentIds: ['s9'] }],
-      open_questions: [{ text: 'Bigger EC2?', segmentIds: ['s5'] }],
+      open_questions: [{ text: 'GitHub Actions straight to production?', segmentIds: ['s5'] }],
+      discussion: [{ text: 'Mongo is faster, someone said', segmentIds: ['s3'] }],
     };
-    const next = { decisions: [], open_questions: [] };
+    const next = { decisions: [], open_questions: [], discussion: [] };
     const r = mergeAdditive(prev, next, []);
     expect(r.notes.decisions).toHaveLength(1);
-    expect(r.notes.open_questions).toHaveLength(0);
-    expect(r.restored).toBe(1);
+    expect(r.notes.open_questions).toHaveLength(1);
+    expect(r.notes.discussion).toHaveLength(0);
+    expect(r.restored).toBe(2);
+  });
+
+  it('does not bring back a question that a new decision answers', () => {
+    const prev = { open_questions: [{ text: 'Do we need a bigger EC2 instance than the t3.medium?', segmentIds: ['s5'] }] };
+    const next = { decisions: [{ text: 'Keep the t3.medium', segmentIds: ['s5', 's8'] }], open_questions: [] };
+    expect(mergeAdditive(prev, next, []).notes.open_questions).toEqual([]);
   });
 
   it('calls rewordings the same item and different work different', () => {
