@@ -112,15 +112,43 @@ export function restsOnNoise(bullet: { segmentIds: string[] }, lineText: (id: st
 
 /** Words that open a sentence with a comma but are not a name ("Okay, can you…"). */
 const NOT_NAMES = new Set([
-  'okay', 'ok', 'so', 'yeah', 'yes', 'no', 'right', 'cool', 'well', 'hmm', 'umm', 'and', 'also', 'but',
-  'wait', 'sure', 'nice', 'thanks', 'great', 'alright', 'guys', 'everyone', 'please', 'then', 'now',
+  // Greetings, apologies, fillers and discourse words that open a call's sentences.
+  'hi', 'hey', 'hello', 'hiya', 'sorry', 'excuse', 'pardon', 'actually', 'basically', 'honestly',
+  'seriously', 'literally', 'listen', 'look', 'see', 'um', 'umm', 'uh', 'uhh', 'er', 'erm', 'ah',
+  'oh', 'hmm', 'mm', 'okay', 'ok', 'so', 'well', 'yeah', 'yes', 'yep', 'yup', 'no', 'nope', 'right',
+  'cool', 'nice', 'great', 'thanks', 'thank', 'please', 'sure', 'alright', 'wait', 'anyway',
+  'anyways', 'also', 'and', 'but', 'or', 'if', 'just', 'then', 'now', 'next', 'first', 'last',
+  'maybe', 'again', 'plus', 'quick', 'question', 'one', 'guys', 'everyone', 'everybody', 'all',
+  'folks', 'team', 'people', 'friends', 'someone', 'somebody', 'anyone', 'boss', 'sir', 'madam',
+  'bro', 'dude', 'man', 'buddy', 'mate', 'fine', 'good', 'perfect', 'awesome', 'done', 'agreed',
+  // Hinglish fillers.
+  'haan', 'han', 'ha', 'accha', 'achha', 'acha', 'arre', 'arey', 'are', 'bhai', 'yaar', 'ji', 'theek',
+  'thik', 'chalo', 'dekho', 'suno', 'matlab', 'toh', 'to', 'na', 'nahi',
 ]);
 
-/** "Riya, can you take that?" → "Riya": the person a line addresses by name. */
+/**
+ * "Riya, can you take that?" → "Riya": the person a line addresses by name. Never a
+ * greeting or filler ("Hi, can you hear me?", "Sorry, can you repeat that?").
+ */
 export function addressedName(text: string): string | null {
   const m = /(?:^|[.?!]\s+)([A-Z][a-z]{1,20}),\s+(?:can|could|will|would|you|please|do|are)\b/.exec(text);
   if (!m || NOT_NAMES.has(m[1]!.toLowerCase())) return null;
   return m[1]!;
+}
+
+/**
+ * The reply takes on what was asked: "Yep, will do", "Yeah, I'll…", "Sure", "On it",
+ * "Main kal tak kar dunga". A reply to "can you hear me?" is not acceptance.
+ */
+export function acceptsTask(text: string): boolean {
+  const t = text.trim().toLowerCase();
+  if (/\b(?:will do|on it|i'll|i will|i'm on it|consider it done|leave it (?:to|with) me)\b/.test(t)) return true;
+  // "I can bump it", not "I can hear you".
+  if (/\bi can (?!hear\b|see\b|follow\b|understand\b|tell\b)\w+/.test(t)) return true;
+  if (/\bmain\b.*\b(?:kar|karta|karti|dunga|dungi|lunga|lungi|kardunga|kardungi)\b/.test(t)) return true;
+  // A bare "Sure." / "Yep." / "Haan ji." — short, nothing else said.
+  const words = t.split(/\s+/).filter((w) => /[a-z]/.test(w));
+  return words.length <= 3 && /^(?:sure|yep|yeah|yes|okay|ok|haan|ji|done|absolutely|definitely)\b/.test(t);
 }
 
 /** "I'll do it", "I can bump it", "Main … kar dunga": the speaker takes the item. */

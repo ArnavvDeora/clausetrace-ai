@@ -713,3 +713,40 @@ describe('owners and deadlines from the room itself (CT-06, CT-05)', () => {
     ]);
   });
 });
+
+describe('spoken-name aliases survive greetings (C1)', () => {
+  it('a greeting, an apology and "Actually, …" never become owners or aliases', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', {
+      sections: {
+        action_items: [
+          { text: 'Bump the instance size', segmentIds: ['s6'], owner: null },
+          { text: 'Fix the Nginx timeout', segmentIds: ['s3', 's4'], owner: 'Panda007' },
+        ],
+      },
+    });
+    const events: NotesUpdateEvent[] = [];
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      startedAt: '2026-12-01T07:57:00.000Z',
+      playbook: async () => PLAYBOOKS.planning,
+      save: async () => undefined,
+      emit: (e) => events.push(e),
+      log: () => undefined,
+    });
+    const say = (speaker: string, text: string) => engine.add({ ...seg(text), speaker });
+    say('Aditi Kapil', 'Hi, can you hear me?'); // s1
+    say('Panda007', 'Yeah, I can hear you fine.'); // s2
+    say('Aditi Kapil', 'Kabir, can you fix that this week?'); // s3
+    say('Panda007', 'Yep, will do.'); // s4
+    say('Aditi Kapil', 'Sorry, can you repeat that?'); // s5
+    say('Panda007', 'Actually, can you bump the instance? Sure.'); // s6
+    await engine.flush();
+
+    expect(llm.calls[0]!.messages[1]!.content).toContain('Panda007 is Kabir');
+    expect(llm.calls[0]!.messages[1]!.content).not.toMatch(/is (Hi|Sorry|Actually)\b/);
+    const owners = events[0]!.notes.action_items!.map((a) => a.owner);
+    expect(owners).toEqual([null, 'Kabir']);
+  });
+});

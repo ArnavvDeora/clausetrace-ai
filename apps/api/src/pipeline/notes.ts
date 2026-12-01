@@ -15,6 +15,7 @@ import {
   type TranscriptSegmentEvent,
 } from '@clausetrace/shared';
 import {
+  acceptsTask,
   addressedName,
   findDuePhrases,
   selfAssigns,
@@ -261,6 +262,21 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
   /** Display name → the name people call them in speech ("Panda007" → "Kabir"). */
   const aliases = new Map<string, string>();
   let lastAddress: { name: string; by: string } | null = null;
+  /** How often each speaker accepted a task addressed to each name. */
+  const sightings = new Map<string, Map<string, number>>();
+
+  function learnAlias(speaker: string, name: string): void {
+    // Their own display name already says it ("Riya Sharma" answering "Riya, …").
+    if (speaker.toLowerCase().split(/\s+/).includes(name.toLowerCase())) return;
+    const seen = sightings.get(speaker) ?? new Map<string, number>();
+    seen.set(name, (seen.get(name) ?? 0) + 1);
+    sightings.set(speaker, seen);
+    const current = aliases.get(speaker);
+    // Set once; changed only when another name is seen more often for this speaker.
+    if (current === undefined || (current !== name && seen.get(name)! > (seen.get(current) ?? 0))) {
+      aliases.set(speaker, name);
+    }
+  }
 
   function remember(segment: TranscriptSegmentEvent): void {
     if (known.has(segment.segmentId)) return;
@@ -270,9 +286,9 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
     if (!speaker) return;
     speakers.add(speaker);
     lineSpeaker.set(segment.segmentId, speaker);
-    // "Riya, can you take that?" answered by Aditi Kapil: in this room, Aditi Kapil is Riya.
+    // "Riya, can you take that?" accepted by Aditi Kapil: in this room, Aditi Kapil is Riya.
     if (lastAddress !== null && lastAddress.by !== speaker) {
-      if (!speaker.toLowerCase().includes(lastAddress.name.toLowerCase())) aliases.set(speaker, lastAddress.name);
+      if (acceptsTask(segment.text)) learnAlias(speaker, lastAddress.name);
       lastAddress = null;
     }
     const named = addressedName(segment.text);

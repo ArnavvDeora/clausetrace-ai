@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  acceptsTask,
+  addressedName,
   cleanTitle,
   commandTarget,
   isDefaultTitle,
@@ -60,5 +62,38 @@ describe('notes rules', () => {
   it('calls rewordings the same item and different work different', () => {
     expect(sameItem('Kabir fixes the Nginx proxy timeout', 'Fix the Nginx proxy timeout this week')).toBe(true);
     expect(sameItem('Stay on Postgres', 'Keep the t3.medium')).toBe(false);
+  });
+});
+
+describe('addressedName and acceptsTask (C1)', () => {
+  it('never takes a greeting or filler for a name', () => {
+    for (const line of [
+      'Hi, can you hear me?',
+      'Hey, can you see my screen?',
+      'Hello, can you all hear me?',
+      'Sorry, can you repeat that?',
+      'Actually, can you bump the instance?',
+      'Um, could you share the doc?',
+      'Listen, you should look at this.',
+      'Haan, can you check?',
+      'Accha, can you send it?',
+      'Okay so. Basically, can you explain?',
+    ]) {
+      expect(addressedName(line), line).toBeNull();
+    }
+  });
+
+  it('still finds a real name', () => {
+    expect(addressedName('Riya, can you take that? By Friday?')).toBe('Riya');
+    expect(addressedName('Okay. Kabir, can you fix that this week?')).toBe('Kabir');
+  });
+
+  it('knows acceptance from an ordinary reply', () => {
+    for (const yes of ['Yep, will do.', "Yeah, I'll do the refresh token flow by Friday.", 'Sure.', 'On it.', 'Main kal tak kar dunga.', "Okay, I'll take it."]) {
+      expect(acceptsTask(yes), yes).toBe(true);
+    }
+    for (const no of ['Yeah, I can hear you fine, the audio is clear now.', 'Yes, loud and clear, go ahead with the agenda.', 'What did you say?', 'Yeah, so the p95 latency is around 1.8 seconds.']) {
+      expect(acceptsTask(no), no).toBe(false);
+    }
   });
 });
