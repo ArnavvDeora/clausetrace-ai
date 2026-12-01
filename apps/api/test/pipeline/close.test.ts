@@ -120,5 +120,5 @@ describe('the inactivity sweeper', () => {
     expect(reasons).toContain(`${quiet}:idle`);
     expect((await getMeeting(pool, talking))!.closedAt).toBeNull();
     expect((await getMeeting(pool, quiet))!.closedAt).not.toBeNull();
-  });
+  }, 60_000); // the sweep also closes other test files' stale meetings in the shared test database
 });
