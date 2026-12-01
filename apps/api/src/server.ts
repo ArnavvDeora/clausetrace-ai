@@ -7,7 +7,6 @@ import type { Match, SearchRequest } from './retrieval/search.js';
 import {
   createMeeting,
   getMeeting,
-  closeMeeting,
   setConsentMessageId,
   setMeetingType,
   listMeetings,
@@ -29,12 +28,13 @@ import { readAgenda, readBrief, saveAgenda } from './db/briefs.js';
 import type { TicketService } from './pipeline/ticket-service.js';
 import { readNotes } from './db/notes.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { findMeetingByExternal, linkPlatform, meetingPlatform } from './db/platforms.js';
+import { findMeetingByExternal, linkPlatform } from './db/platforms.js';
 import { mountDocumentRoutes } from './routes/documents.js';
 import { mountGraphRoutes } from './routes/graph.js';
 import { mountAnalyticsRoutes } from './routes/analytics.js';
 import type { DocumentIngest } from './documents/ingest.js';
-import { platformOfUrl, type RecallClient } from './integrations/recall.js';
+import { platformOfUrl, recallWebhookEvent, type RecallClient } from './integrations/recall.js';
+import { createMeetingCloser, type ClosedMeeting, type MeetingCloser } from './pipeline/close.js';
 
 /** Constant-time, so a forger cannot learn a signature one byte at a time. */
 function safeEqual(a: string, b: string): boolean {
@@ -121,7 +121,13 @@ export interface ServerDeps {
    */
   onMeetingOpened?: (meetingId: string, channelId: string | null, platform?: PlatformJoin) => void;
   /** Notified after a meeting is closed, so ingestion can be torn down. */
-  onMeetingClosed?: (meetingId: string, channelId: string | null) => void;
+  onMeetingClosed?: (
+    meetingId: string,
+    channelId: string | null,
+    info?: { closedAt: string; reason: string; mttrSeconds: number },
+  ) => void;
+  /** Closes meetings for every path; built from `pool` and `onMeetingClosed` when absent. */
+  closer?: MeetingCloser;
   /** Notified after a person sets the meeting's type, so the room sees it change. */
   onMeetingTypeChanged?: (meetingId: string, type: PlaybookId) => void;
   /** Answers a question from the org's memory. Absent, /api/ask is 501. */
@@ -195,26 +201,21 @@ export function createServer(deps: ServerDeps = {}): Express {
     res.json({ status: 'ok', service: 'clausetrace-api' });
   });
 
-  /**
-   * Closing is one path wherever it starts: the dashboard, Zoom's stream stopping, or
-   * Recall's call ending. Ingestion is torn down, a Recall bot is told to leave, and
-   * closure writes the summary and memory.
-   */
-  async function closeAndNotify(
-    pool: Pool,
+  // Closing is one path wherever it starts (see pipeline/close.ts).
+  const closer: MeetingCloser | null =
+    deps.closer ??
+    (deps.pool
+      ? createMeetingCloser({
+          pool: deps.pool,
+          recall: deps.platforms?.recall,
+          onClosed: (id, channelId, info) => deps.onMeetingClosed?.(id, channelId, info),
+        })
+      : null);
+  const closeAndNotify = (
+    _pool: Pool,
     existing: { id: string; channelId: string | null },
-  ): Promise<{ mttrSeconds: number } | null> {
-    const closed = await closeMeeting(pool, existing.id);
-    if (closed === null) return null;
-    deps.onMeetingClosed?.(existing.id, existing.channelId);
-    const where = await meetingPlatform(pool, existing.id);
-    if (where?.platform === 'recall' && where.externalId && deps.platforms?.recall) {
-      void deps.platforms.recall.leaveCall(where.externalId).catch((err: unknown) =>
-        console.error(JSON.stringify({ msg: 'recall leave failed', meetingId: existing.id }), err),
-      );
-    }
-    return closed;
-  }
+    reason: string,
+  ): Promise<ClosedMeeting | null> => closer!(existing, reason);
 
   // Open, like health: Zoom and Recall have no token of ours. Each checks its own
   // signature or secret instead, and is absent when its platform is not configured.
@@ -265,7 +266,7 @@ export function createServer(deps: ServerDeps = {}): Express {
         } else if (body.event === 'meeting.rtms_stopped' && uuid !== '') {
           const id = await findMeetingByExternal(pool, 'zoom', uuid);
           const existing = id === null ? null : await getMeeting(pool, id);
-          if (existing !== null) await closeAndNotify(pool, existing);
+          if (existing !== null) await closeAndNotify(pool, existing, 'zoom:rtms_stopped');
         }
         res.json({ ok: true });
       })().catch((err: unknown) => {
@@ -277,20 +278,38 @@ export function createServer(deps: ServerDeps = {}): Express {
     app.post('/integrations/recall/webhook', (req, res) => {
       const token = platforms.recallWebhookToken;
       if (!token || !safeEqual(String(req.query.token ?? ''), token)) {
+        console.warn(JSON.stringify({ msg: 'recall webhook rejected', reason: token ? 'bad token' : 'not configured' }));
         res.status(token ? 401 : 404).json({ error: token ? 'unauthorized' : 'not_found' });
         return;
       }
-      const body = req.body as { event?: string; data?: { bot?: { id?: string } } };
-      const botId = body.data?.bot?.id;
+      const event = recallWebhookEvent(req.body);
       void (async () => {
+        // By bot id; else by the meeting id we put in the bot's metadata, for a bot whose
+        // id was never linked (the create call failed half-way, say).
+        const byBot =
+          event.botId === null ? null : await findMeetingByExternal(pool, 'recall', event.botId);
+        const id =
+          byBot ?? (event.meetingId !== null && UUID.test(event.meetingId) ? event.meetingId : null);
+        // Every event is logged, matched or not; the token never is.
+        console.log(
+          JSON.stringify({
+            msg: 'recall webhook',
+            event: event.name,
+            code: event.code,
+            botId: event.botId,
+            meetingId: id ?? 'no match',
+          }),
+        );
         // call_ended, done, fatal: the bot is out of the call, whoever ended it.
-        if (botId && ['bot.call_ended', 'bot.done', 'bot.fatal'].includes(body.event ?? '')) {
-          const id = await findMeetingByExternal(pool, 'recall', botId);
+        if (event.ends) {
           const existing = id === null ? null : await getMeeting(pool, id);
-          if (existing !== null) await closeAndNotify(pool, existing);
+          if (existing !== null) await closeAndNotify(pool, existing, `recall:${event.code}`);
         }
         res.json({ ok: true });
-      })().catch(() => res.status(500).json({ error: 'webhook_failed' }));
+      })().catch((err: unknown) => {
+        console.error(JSON.stringify({ msg: 'recall webhook failed', event: event.name }), err);
+        res.status(500).json({ error: 'webhook_failed' });
+      });
     });
   }
 
@@ -440,12 +459,12 @@ export function createServer(deps: ServerDeps = {}): Express {
         deps.onMeetingOpened?.(id, null, { source: 'recall', recall: { token } });
         const wsUrl = `${publicUrl!.replace(/^http/, 'ws').replace(/\/$/, '')}/recall/ws/${id}?token=${token}`;
         try {
-          const bot = await recall!.createBot({ meetingUrl, botName: 'ClauseTrace', wsUrl });
+          const bot = await recall!.createBot({ meetingUrl, botName: 'ClauseTrace', wsUrl, meetingId: id });
           await linkPlatform(pool, id, 'recall', bot.id);
           res.status(201).json({ id });
         } catch (err: unknown) {
           // No bot, no audio: the meeting is closed rather than left open and silent.
-          await closeAndNotify(pool, { id, channelId: null });
+          await closeAndNotify(pool, { id, channelId: null }, 'bot_failed');
           res.status(502).json({ error: 'bot_failed', detail: err instanceof Error ? err.message : String(err) });
         }
       })().catch(() => res.status(500).json({ error: 'create_failed' }));
@@ -786,7 +805,7 @@ export function createServer(deps: ServerDeps = {}): Express {
           res.status(404).json({ error: 'not_found' });
           return;
         }
-        const closed = await closeAndNotify(pool, existing);
+        const closed = await closeAndNotify(pool, existing, 'user');
         if (closed === null) {
           res.status(409).json({ error: 'already_closed' });
           return;

@@ -1,4 +1,4 @@
-import type { RecommendationsEvent } from '@clausetrace/shared';
+import type { MeetingClosedEvent, RecommendationsEvent } from '@clausetrace/shared';
 import type { Pool } from 'pg';
 import type {
   AgendaUpdateEvent,
@@ -159,7 +159,24 @@ export async function meetingSnapshot(
           seq: SNAPSHOT_SEQ(entities.length + 5 + tickets.length + i),
         }));
 
+  const { rows: closedRows } = await pool.query<{ closed_at: Date | null }>(
+    'select closed_at from meetings where id = $1',
+    [meetingId],
+  );
+  const closedAt = closedRows[0]?.closed_at ?? null;
+  const closed: MeetingClosedEvent | null =
+    closedAt === null
+      ? null
+      : {
+          type: 'meeting:closed',
+          meetingId,
+          seq: SNAPSHOT_SEQ(entities.length + 5 + tickets.length + replayed.length),
+          closedAt: new Date(closedAt).toISOString(),
+          reason: 'closed',
+        };
+
   return {
+    closed,
     tickets,
     recommendations,
     state: stateEvent,

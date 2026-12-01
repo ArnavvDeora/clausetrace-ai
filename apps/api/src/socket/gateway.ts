@@ -1,4 +1,4 @@
-import type { RecommendationsEvent } from '@clausetrace/shared';
+import type { MeetingClosedEvent, RecommendationsEvent } from '@clausetrace/shared';
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import type { Pool } from 'pg';
@@ -40,6 +40,8 @@ export interface MeetingSnapshot {
   brief?: BriefReadyEvent | null;
   tickets?: TicketFiledEvent[];
   recommendations?: RecommendationsEvent | null;
+  /** Present once the meeting is over: a reload shows the final duration. */
+  closed?: MeetingClosedEvent | null;
 }
 
 export interface GatewayDeps {
@@ -172,6 +174,7 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
         for (const c of snapshot?.contradictions ?? []) socket.emit('memory:contradiction', c);
         for (const t of snapshot?.tickets ?? []) socket.emit('ticket:filed', t);
         if (snapshot?.recommendations) socket.emit('recommendations:update', snapshot.recommendations);
+        if (snapshot?.closed) socket.emit('meeting:closed', snapshot.closed);
 
         const rows = await readSegmentsAfter(deps.pool, meetingId, lastSeq, REPLAY_LIMIT);
         for (const row of rows) {

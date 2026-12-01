@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import type { Pool } from 'pg';
 import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
-import { createOrg, createMeeting } from '../../src/db/meetings.js';
+import { createOrg, createMeeting, closeMeeting } from '../../src/db/meetings.js';
 import { upsertEntities } from '../../src/db/entities.js';
 import { insertSegment } from '../../src/db/segments.js';
 import { setIncidentState } from '../../src/db/state.js';
@@ -62,6 +62,14 @@ describe('meetingSnapshot', () => {
       state: 'MITIGATING',
       actor: 'priya',
     });
+  });
+
+  it('carries meeting:closed with closedAt once the meeting is over, and none while live', async () => {
+    expect((await meetingSnapshot(pool, meetingId, null)).closed).toBeNull();
+    const closed = await closeMeeting(pool, meetingId);
+    const snapshot = await meetingSnapshot(pool, meetingId, null);
+    expect(snapshot.closed).toMatchObject({ type: 'meeting:closed', meetingId, closedAt: closed!.closedAt });
+    expect(snapshot.closed!.seq.startsWith('0-')).toBe(true);
   });
 
   it('reports DETECTED for a meeting that never transitioned', async () => {

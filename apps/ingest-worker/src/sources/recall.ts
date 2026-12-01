@@ -39,8 +39,17 @@ function sameToken(a: string, b: string): boolean {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-export async function createRecallHub(opts: { port: number; vad?: boolean }): Promise<RecallHub> {
+export async function createRecallHub(opts: {
+  port: number;
+  vad?: boolean;
+  /**
+   * The bot's audio connection for a meeting opened, or its last one closed while the
+   * meeting was still expected. The api closes a meeting whose audio stays gone.
+   */
+  onConnection?: (meetingId: string, state: 'open' | 'closed') => void;
+}): Promise<RecallHub> {
   const meetings = new Map<string, Expected>();
+  const sockets = new Map<string, number>();
   const useVad = opts.vad ?? true;
   const http: Server = createServer((_req, res) => {
     res.writeHead(404).end();
@@ -60,7 +69,19 @@ export async function createRecallHub(opts: { port: number; vad?: boolean }): Pr
       const gates = new Map<string, (pcm: Buffer, ms: number) => boolean>();
       // Recall drops a connection that stays idle; a ping keeps it open.
       const ping = setInterval(() => ws.ping(), 25_000);
-      ws.on('close', () => clearInterval(ping));
+      sockets.set(meetingId, (sockets.get(meetingId) ?? 0) + 1);
+      opts.onConnection?.(meetingId, 'open');
+      ws.on('close', () => {
+        clearInterval(ping);
+        const left = (sockets.get(meetingId) ?? 1) - 1;
+        if (left > 0) {
+          sockets.set(meetingId, left);
+          return;
+        }
+        sockets.delete(meetingId);
+        // A meeting we ended ourselves needs no report: it is already closed.
+        if (meetings.has(meetingId)) opts.onConnection?.(meetingId, 'closed');
+      });
       ws.on('message', (raw) => {
         let m: RecallMessage;
         try {

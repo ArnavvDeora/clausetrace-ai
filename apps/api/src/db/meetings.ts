@@ -101,18 +101,46 @@ export async function setConsentMessageId(
 export async function closeMeeting(
   pool: Pool,
   meetingId: string,
-): Promise<{ mttrSeconds: number } | null> {
-  const { rows } = await pool.query<{ mttr_seconds: number }>(
+): Promise<{ mttrSeconds: number; closedAt: string } | null> {
+  const { rows } = await pool.query<{ mttr_seconds: number; closed_at: Date | string }>(
     `update meetings
         set state = 'RESOLVED',
             closed_at = now(),
             mttr_seconds = greatest(0, extract(epoch from (now() - created_at))::int)
       where id = $1 and closed_at is null
-      returning mttr_seconds`,
+      returning mttr_seconds, closed_at`,
     [meetingId],
   );
   const r = rows[0];
-  return r ? { mttrSeconds: r.mttr_seconds } : null;
+  return r ? { mttrSeconds: r.mttr_seconds, closedAt: new Date(r.closed_at).toISOString() } : null;
+}
+
+/**
+ * Live meetings nobody is talking in any more: no final line for `quietMs`, or no line
+ * at all `emptyMs` after they opened. Only meetings opened in the last `withinMs`, so a
+ * first run on a long-lived database does not close (and summarise) months of history.
+ */
+export async function idleMeetings(
+  pool: Pool,
+  opts: { quietMs: number; emptyMs: number; withinMs: number },
+): Promise<Array<{ id: string; lastLineAt: string | null; createdAt: string }>> {
+  const { rows } = await pool.query<{ id: string; last_line: Date | null; created_at: Date }>(
+    `select m.id, max(s.created_at) as last_line, m.created_at
+       from meetings m
+       left join transcript_segments s on s.meeting_id = m.id and s.is_final
+      where m.closed_at is null
+        and m.created_at > now() - make_interval(secs => $3::double precision / 1000)
+      group by m.id, m.created_at
+     having (max(s.created_at) is null
+             and m.created_at < now() - make_interval(secs => $2::double precision / 1000))
+         or max(s.created_at) < now() - make_interval(secs => $1::double precision / 1000)`,
+    [opts.quietMs, opts.emptyMs, opts.withinMs],
+  );
+  return rows.map((r) => ({
+    id: r.id,
+    lastLineAt: r.last_line === null ? null : new Date(r.last_line).toISOString(),
+    createdAt: new Date(r.created_at).toISOString(),
+  }));
 }
 
 /** A person's choice is final: the classifier may only revise its own guesses. */

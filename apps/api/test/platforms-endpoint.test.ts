@@ -123,7 +123,7 @@ describe('Zoom webhook', () => {
 });
 
 function fakeRecall() {
-  const bots: Array<{ meetingUrl: string; botName: string; wsUrl: string }> = [];
+  const bots: Array<{ meetingUrl: string; botName: string; wsUrl: string; meetingId?: string }> = [];
   const left: string[] = [];
   const client: RecallClient = {
     async createBot(b) {
@@ -204,6 +204,49 @@ describe('sending ClauseTrace into a Meet or Teams call', () => {
     await request(app)
       .post('/integrations/recall/webhook?token=recall-hook-token')
       .send({ event: 'bot.call_ended', data: { data: { code: 'call_ended' }, bot: { id: botId } } })
+      .expect(200);
+    expect(closed).toEqual([res.body.id]);
+  });
+
+  it('closes once on bot.done however many paths race to close it, and says why', async () => {
+    const recall = fakeRecall();
+    const infos: Array<{ reason: string; closedAt: string }> = [];
+    const { app, closed } = harness({
+      platforms: { orgId, publicUrl: 'https://ct.example', recall: recall.client, recallWebhookToken: 'recall-hook-token' },
+      onMeetingClosed: (id, _c, info) => {
+        closed.push(id);
+        if (info) infos.push(info);
+      },
+    });
+    const res = await request(app)
+      .post('/api/meetings')
+      .set('authorization', viewer())
+      .send({ orgId, title: 'Done twice', meetingUrl: 'https://meet.google.com/aaa-bbbb-ccc' })
+      .expect(201);
+    const botId = (await meetingPlatform(pool, res.body.id))!.externalId!;
+    expect(recall.bots[0]!.meetingId).toBe(res.body.id);
+    const done = { event: 'bot.done', data: { data: { code: 'done' }, bot: { id: botId } } };
+    await request(app).post('/integrations/recall/webhook?token=recall-hook-token').send(done).expect(200);
+    await request(app).post('/integrations/recall/webhook?token=recall-hook-token').send(done).expect(200);
+    await request(app).post(`/api/meetings/${res.body.id}/close`).set('authorization', viewer()).expect(409);
+    expect(closed).toEqual([res.body.id]);
+    expect(infos[0]!.reason).toBe('recall:done');
+    expect(Number.isNaN(Date.parse(infos[0]!.closedAt))).toBe(false);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(recall.left).toEqual([botId]);
+  });
+
+  it('matches a webhook by the meeting id in the bot metadata when the bot id is unknown', async () => {
+    const recall = fakeRecall();
+    const { app, closed } = harness({ platforms: { orgId, publicUrl: 'https://ct.example', recall: recall.client, recallWebhookToken: 'recall-hook-token' } });
+    const res = await request(app)
+      .post('/api/meetings')
+      .set('authorization', viewer())
+      .send({ orgId, title: 'Unlinked', meetingUrl: 'https://meet.google.com/ddd-eeee-fff' })
+      .expect(201);
+    await request(app)
+      .post('/integrations/recall/webhook?token=recall-hook-token')
+      .send({ event: 'bot.call_ended', data: { data: { code: 'call_ended' }, bot: { id: 'never-linked', metadata: { meeting_id: res.body.id } } } })
       .expect(200);
     expect(closed).toEqual([res.body.id]);
   });

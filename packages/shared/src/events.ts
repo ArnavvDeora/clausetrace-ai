@@ -131,6 +131,19 @@ export const NoteBulletSchema = z.object({
   text: z.string().min(1),
   segmentIds: z.array(z.string().min(1)).min(1),
   owner: z.string().nullable().optional(),
+  /**
+   * Action items: when it is due, as said ("by Friday") and resolved against the
+   * meeting's start date (ISO yyyy-mm-dd), or null when the phrase cannot be resolved.
+   */
+  due: z
+    .object({
+      phrase: z.string().min(1),
+      date: z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .nullable(),
+    })
+    .optional(),
 });
 export type NoteBullet = z.infer<typeof NoteBulletSchema>;
 
@@ -158,6 +171,30 @@ export const MeetingTypeEventSchema = z.object({
   reason: z.string().nullable(),
 });
 export type MeetingTypeEvent = z.infer<typeof MeetingTypeEventSchema>;
+
+/**
+ * The meeting is over, wherever the close came from (dashboard, Recall webhook, the
+ * audio socket going quiet, the inactivity sweeper). Replayed on resync for a closed
+ * meeting, so a reload shows the final duration rather than a running timer.
+ */
+export const MeetingClosedEventSchema = z.object({
+  type: z.literal('meeting:closed'),
+  meetingId: z.string().uuid(),
+  seq: z.string().min(1),
+  closedAt: z.string().datetime(),
+  /** Why it closed, for the log and the room: 'user', 'recall:bot.done', 'socket', 'idle'… */
+  reason: z.string().min(1),
+});
+export type MeetingClosedEvent = z.infer<typeof MeetingClosedEventSchema>;
+
+/** The meeting got a title from its notes (it still had the platform's default one). */
+export const MeetingTitleEventSchema = z.object({
+  type: z.literal('meeting:title'),
+  meetingId: z.string().uuid(),
+  seq: z.string().min(1),
+  title: z.string().min(1),
+});
+export type MeetingTitleEvent = z.infer<typeof MeetingTitleEventSchema>;
 
 /** A non-incident meeting's summary is stored and its memory written. */
 export const SummaryReadyEventSchema = z.object({
@@ -295,6 +332,8 @@ export const ServerEventSchema = z.discriminatedUnion('type', [
   PostmortemReadyEventSchema,
   NotesUpdateEventSchema,
   MeetingTypeEventSchema,
+  MeetingClosedEventSchema,
+  MeetingTitleEventSchema,
   SummaryReadyEventSchema,
   ContradictionEventSchema,
   AgendaUpdateEventSchema,

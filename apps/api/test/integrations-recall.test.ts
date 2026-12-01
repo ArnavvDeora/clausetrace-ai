@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createRecallClient, platformOfUrl } from '../src/integrations/recall.js';
+import { createRecallClient, platformOfUrl, recallWebhookEvent } from '../src/integrations/recall.js';
 
 describe('which call a link is for', () => {
   it('knows Meet, Teams and Zoom links', () => {
@@ -28,12 +28,19 @@ describe('the Recall client', () => {
       }) as typeof fetch,
     });
 
-    expect(await client.createBot({ meetingUrl: 'https://meet.google.com/a', botName: 'ClauseTrace', wsUrl: 'wss://x/recall/ws/m?token=t' })).toEqual({ id: 'bot-9' });
+    expect(await client.createBot({ meetingUrl: 'https://meet.google.com/a', botName: 'ClauseTrace', wsUrl: 'wss://x/recall/ws/m?token=t', meetingId: 'm-1' })).toEqual({ id: 'bot-9' });
     expect(calls[0]!.url).toBe('https://eu-central-1.recall.ai/api/v1/bot/');
     expect((calls[0]!.init.headers as Record<string, string>).authorization).toBe('key');
     expect(JSON.parse(String(calls[0]!.init.body))).toEqual({
       meeting_url: 'https://meet.google.com/a',
       bot_name: 'ClauseTrace',
+      automatic_leave: {
+        waiting_room_timeout: 600,
+        noone_joined_timeout: 600,
+        everyone_left_timeout: { timeout: 10, activate_after: null },
+        silence_detection: { timeout: 600, activate_after: 300 },
+      },
+      metadata: { meeting_id: 'm-1' },
       recording_config: {
         audio_separate_raw: {},
         realtime_endpoints: [{ type: 'websocket', url: 'wss://x/recall/ws/m?token=t', events: ['audio_separate_raw.data'] }],
@@ -55,5 +62,30 @@ describe('the Recall client', () => {
       fetchImpl: (async () => new Response('', { status: 400 })) as typeof fetch,
     });
     await expect(client.leaveCall('bot-1')).resolves.toBeUndefined();
+  });
+});
+
+describe('recallWebhookEvent', () => {
+  it('reads the current (Svix) shape', () => {
+    expect(
+      recallWebhookEvent({
+        event: 'bot.done',
+        data: { data: { code: 'done', sub_code: null }, bot: { id: 'bot-1', metadata: { meeting_id: 'm-1' } } },
+      }),
+    ).toEqual({ name: 'bot.done', code: 'done', botId: 'bot-1', meetingId: 'm-1', ends: true });
+  });
+
+  it('reads the legacy status_change shape', () => {
+    const e = recallWebhookEvent({ event: 'bot.status_change', data: { bot_id: 'bot-2', status: { code: 'call_ended' } } });
+    expect(e).toMatchObject({ code: 'call_ended', botId: 'bot-2', meetingId: null, ends: true });
+  });
+
+  it('takes the code from the event name when the payload has none', () => {
+    expect(recallWebhookEvent({ event: 'bot.fatal', data: { bot: { id: 'b' } } }).ends).toBe(true);
+    expect(recallWebhookEvent({ event: 'bot.in_call_recording', data: { bot: { id: 'b' } } }).ends).toBe(false);
+  });
+
+  it('survives junk', () => {
+    expect(recallWebhookEvent(null)).toMatchObject({ name: 'unknown', botId: null, ends: false });
   });
 });
