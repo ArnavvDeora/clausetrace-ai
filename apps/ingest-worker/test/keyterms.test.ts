@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { writeFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { loadKeyterms, keytermParams } from '../src/transcribers/keyterms.js';
+import { loadKeyterms, keytermParams, mergeKeyterms } from '../src/transcribers/keyterms.js';
 
 describe('loadKeyterms', () => {
   it('loads a term list from JSON', async () => {
@@ -39,5 +39,14 @@ describe('keytermParams', () => {
 
   it('returns an empty array for no terms', () => {
     expect(keytermParams([])).toEqual([]);
+  });
+});
+
+describe('mergeKeyterms', () => {
+  it('puts the team glossary first, dedupes, and caps at 100', () => {
+    const base = Array.from({ length: 150 }, (_, i) => `term${i}`);
+    const merged = mergeKeyterms(['Razorpay', 'term0', 'razorpay'], base);
+    expect(merged.slice(0, 3)).toEqual(['Razorpay', 'term0', 'term1']);
+    expect(merged).toHaveLength(100);
   });
 });

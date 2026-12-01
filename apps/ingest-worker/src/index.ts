@@ -56,7 +56,7 @@ async function startCapture(
     // Leaving the voice channel ends the speaker streams, which ends runIngest.
     else if (discord) await discord.leave();
   });
-  const transcriber = await makeTranscriber(env);
+  const transcriber = await makeTranscriber(env, command?.keyterms ?? []);
   const redis = createRedis();
 
   void runIngest({

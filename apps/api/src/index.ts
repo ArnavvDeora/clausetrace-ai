@@ -43,6 +43,7 @@ import { createTicketService, type TicketService } from './pipeline/ticket-servi
 import { createGitHubClient } from './integrations/github.js';
 import { briefMaterial, readAgenda, saveAgenda, saveBrief } from './db/briefs.js';
 import { openActionItems } from './db/actions.js';
+import { teamGlossary } from './db/glossary.js';
 
 const port = Number(process.env.PORT ?? 8080);
 const pool = createPool();
@@ -339,6 +340,16 @@ async function briefMeeting(meetingId: string): Promise<void> {
 
 const platforms = platformsFromEnv(process.env);
 
+async function glossaryFor(meetingId: string): Promise<string[]> {
+  const meeting = await getMeeting(pool, meetingId);
+  if (meeting === null) return [];
+  return teamGlossary(pool, {
+    orgId: meeting.orgId,
+    excludeMeetingId: meetingId,
+    agenda: await readAgenda(pool, meetingId),
+  });
+}
+
 function meetingClosed(
   meetingId: string,
   channelId: string | null,
@@ -405,9 +416,23 @@ const httpServer = createHttpServer(
     platforms,
     onMeetingOpened: (meetingId, channelId, platform) => {
       consume(meetingId);
-      void publishControl(controlRedis, { type: 'join', meetingId, channelId, ...platform }).catch(
-        (err: unknown) => console.error(JSON.stringify({ msg: 'join publish failed' }), err),
-      );
+      // The team's glossary rides along, so Deepgram expects the team's own terms (CT-04).
+      // A glossary that cannot be read is no reason to keep the room waiting for audio.
+      void glossaryFor(meetingId)
+        .catch((err: unknown) => {
+          console.error(JSON.stringify({ msg: 'glossary failed', meetingId }), err);
+          return [] as string[];
+        })
+        .then((keyterms) =>
+          publishControl(controlRedis, {
+            type: 'join',
+            meetingId,
+            channelId,
+            ...platform,
+            ...(keyterms.length > 0 ? { keyterms } : {}),
+          }),
+        )
+        .catch((err: unknown) => console.error(JSON.stringify({ msg: 'join publish failed' }), err));
       void briefMeeting(meetingId).catch((err: unknown) =>
         console.error(JSON.stringify({ msg: 'brief failed', meetingId }), err),
       );
