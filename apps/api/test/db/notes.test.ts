@@ -4,6 +4,7 @@ import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { createOrg, createMeeting } from '../../src/db/meetings.js';
 import { readNotes, saveNotes, saveOutcomes } from '../../src/db/notes.js';
+import { ensureActionItem, meetingActionItems, setIssue } from '../../src/db/actions.js';
 
 let pool: Pool;
 let orgId: string;
@@ -52,5 +53,34 @@ describe('meeting notes', () => {
       [id],
     );
     expect(rows).toEqual([{ owner: 'Priya', status: 'open', segment_ids: ['s2'] }]);
+  });
+});
+
+describe('a voice ticket and its notes bullet are one open item (I4)', () => {
+  it('joins the bullet to the filed row instead of adding a second open item', async () => {
+    const id = await createMeeting(pool, { orgId, title: 'Voice ticket', severity: 'SEV-3' });
+    // Filed live from "open an issue for the 502": the command's target, with the issue.
+    const filed = await ensureActionItem(pool, id, { text: 'The 502 on the Razorpay webhook', owner: null, segmentIds: ['c1-35'] });
+    await setIssue(pool, filed.id, 7, 'https://github.com/acme/app/issues/7');
+    await saveNotes(pool, id, 1, {
+      decisions: [],
+      action_items: [
+        { text: 'Fix the Nginx proxy timeout for the Razorpay webhook', segmentIds: ['c1-34', 'c1-35'], owner: 'Kabir' },
+        { text: 'Build the refresh token flow', segmentIds: ['c1-13'], owner: 'Riya' },
+      ],
+    });
+    await saveOutcomes(pool, id);
+    await saveOutcomes(pool, id);
+
+    const items = await meetingActionItems(pool, id);
+    expect(items).toHaveLength(2);
+    const nginx = items.find((i) => i.issue !== null)!;
+    expect(nginx).toMatchObject({
+      text: 'Fix the Nginx proxy timeout for the Razorpay webhook',
+      owner: 'Kabir',
+      issue: { number: 7, url: 'https://github.com/acme/app/issues/7' },
+    });
+    expect([...nginx.segmentIds].sort()).toEqual(['c1-34', 'c1-35']);
+    expect(items.find((i) => i.issue === null)!.text).toBe('Build the refresh token flow');
   });
 });
