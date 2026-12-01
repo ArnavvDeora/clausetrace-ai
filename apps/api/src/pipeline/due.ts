@@ -17,8 +17,31 @@ const iso = (d: Date): string => d.toISOString().slice(0, 10);
 const addDays = (d: Date, n: number): Date => new Date(d.getTime() + n * 86_400_000);
 
 /** The meeting's calendar day, at UTC midnight, so arithmetic never crosses a DST edge. */
-function dayOf(meetingDate: string): Date {
-  const d = new Date(`${meetingDate.slice(0, 10)}T00:00:00.000Z`);
+/** Where the team is: MEETING_TZ, else India (the team's home). Deadlines are local days. */
+export function meetingTimeZone(): string {
+  const tz = process.env.MEETING_TZ;
+  if (tz) {
+    try {
+      new Intl.DateTimeFormat('en-CA', { timeZone: tz });
+      return tz;
+    } catch {
+      // An unknown zone falls back rather than breaking every due date.
+    }
+  }
+  return 'Asia/Kolkata';
+}
+
+/** The calendar day (yyyy-mm-dd) an instant falls on in a time zone. */
+export function localDay(instant: string, timeZone: string = meetingTimeZone()): string {
+  const d = new Date(instant);
+  if (Number.isNaN(d.getTime())) return instant.slice(0, 10);
+  // en-CA formats as yyyy-mm-dd.
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+
+function dayOf(meetingDate: string, timeZone: string): Date {
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(meetingDate) ? meetingDate : localDay(meetingDate, timeZone);
+  const d = new Date(`${day}T00:00:00.000Z`);
   return Number.isNaN(d.getTime()) ? new Date(new Date().toISOString().slice(0, 10)) : d;
 }
 
@@ -54,8 +77,12 @@ function dayOfMonth(from: Date, day: number, month: number | null): Date | null 
   return d.getUTCDate() === day ? d : null;
 }
 
-export function resolveDue(phrase: string, meetingDate: string): string | null {
-  const from = dayOf(meetingDate);
+export function resolveDue(
+  phrase: string,
+  meetingDate: string,
+  timeZone: string = meetingTimeZone(),
+): string | null {
+  const from = dayOf(meetingDate, timeZone);
   const p = phrase.toLowerCase().replace(/[,.]/g, ' ').replace(/\s+/g, ' ').trim();
 
   if (/\b(today|tonight|end of (the )?day|eod|aaj)\b/.test(p)) return iso(from);
@@ -72,7 +99,8 @@ export function resolveDue(phrase: string, meetingDate: string): string | null {
   if (/\b(end of (the )?week|this week|eow)\b/.test(p)) {
     const friday = nextWeekday(from, 5);
     // Said at the weekend, "this week" has only Sunday left.
-    return iso(from.getUTCDay() === 6 ? addDays(from, 1) : friday);
+    const weekday = from.getUTCDay();
+    return iso(weekday === 6 ? addDays(from, 1) : weekday === 0 ? from : friday);
   }
   if (/\bnext week\b/.test(p)) return iso(addDays(nextWeekday(addDays(from, 1), 1), 4));
   if (/\b(end of (the )?month|eom)\b/.test(p)) {

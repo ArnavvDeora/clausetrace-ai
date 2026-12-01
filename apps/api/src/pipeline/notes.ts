@@ -31,6 +31,7 @@ import {
   type Removal,
 } from './notes-rules.js';
 import { sameItem } from './similar.js';
+import { localDay } from './due.js';
 
 export interface NotesEngineDeps {
   meetingId: string;
@@ -407,7 +408,7 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
             {
               role: 'user',
               content:
-                `Meeting date: ${meetingDay.slice(0, 10)}\n` +
+                `Meeting date: ${localDay(meetingDay)}\n` +
                 (speakers.size > 0
                   ? `Participants (display names in the call; people may be called by other names in speech): ${[...speakers].join(', ')}\n` +
                     (aliases.size > 0
@@ -606,7 +607,7 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
               {
                 role: 'user',
                 content:
-                  `Meeting date: ${meetingDay.slice(0, 10)}\n` +
+                  `Meeting date: ${localDay(meetingDay)}\n` +
                   `Participants: ${[...speakers].join(', ') || 'unknown'}\n\n` +
                   `Notes so far:\n${JSON.stringify(notes)}\n\n` +
                   `Transcript part:\n${text}`,
