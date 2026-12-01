@@ -249,6 +249,17 @@ export function applyEvent(state: IncidentState, event: ServerEvent): IncidentSt
 
     case 'recommendations:update':
       return { ...state, recommendations: event.items, lastSeq };
+
+    // Also arrive on their own socket channels (socket/client.ts); the snapshot
+    // replays meeting:closed for a closed meeting, so the reducer handles both too.
+    case 'meeting:closed': {
+      const closedAt =
+        state.closedAt !== null && state.closedAt <= event.closedAt ? state.closedAt : event.closedAt;
+      return { ...state, closedAt, lastSeq };
+    }
+
+    case 'meeting:title':
+      return { ...state, liveTitle: event.title, lastSeq };
   }
 }
 

@@ -472,3 +472,20 @@ describe('brief and agenda', () => {
     expect(s.agenda).toEqual([{ text: 'a', status: 'decided', segmentIds: ['s1'] }]);
   });
 });
+
+describe('meeting:closed and meeting:title in the reducer (snapshot replay)', () => {
+  const closed = (closedAt: string, seq: string): ServerEvent =>
+    ({ type: 'meeting:closed', meetingId: 'm1', seq, closedAt, reason: 'user' }) as ServerEvent;
+
+  it('sets closedAt, and a later replay never moves it', () => {
+    let s = applyEvent(emptyState(), closed('2026-12-01T08:07:03.000Z', '200-0'));
+    expect(s.closedAt).toBe('2026-12-01T08:07:03.000Z');
+    s = applyEvent(s, closed('2026-12-01T09:00:00.000Z', '201-0'));
+    expect(s.closedAt).toBe('2026-12-01T08:07:03.000Z');
+  });
+
+  it('takes the server title', () => {
+    const s = applyEvent(emptyState(), { type: 'meeting:title', meetingId: 'm1', seq: '202-0', title: 'Auth tokens and checkout latency' } as ServerEvent);
+    expect(s.liveTitle).toBe('Auth tokens and checkout latency');
+  });
+});
