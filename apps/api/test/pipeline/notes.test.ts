@@ -674,3 +674,42 @@ describe('Call 1 rules (CT-02, 05, 06, 07, 16)', () => {
     expect(events).toHaveLength(0);
   });
 });
+
+describe('owners and deadlines from the room itself (CT-06, CT-05)', () => {
+  it('learns that a display name answers to a spoken name, and owns items by the spoken name', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', {
+      sections: {
+        action_items: [
+          { text: 'Build the refresh token flow', segmentIds: ['s2'], owner: 'Aditi Kapil' },
+          { text: 'Fix the Nginx timeout', segmentIds: ['s3', 's4'], owner: null },
+          { text: 'Add the index and the Redis cache', segmentIds: ['s5'] },
+        ],
+      },
+    });
+    const events: NotesUpdateEvent[] = [];
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      startedAt: '2026-12-01T07:57:00.000Z',
+      playbook: async () => PLAYBOOKS.planning,
+      save: async () => undefined,
+      emit: (e) => events.push(e),
+      log: () => undefined,
+    });
+    const say = (speaker: string, text: string) => engine.add({ ...seg(text), speaker });
+    say('Arnav', 'Riya, can you take that? By Friday?');
+    say('Aditi Kapil', "Yeah, I'll do the refresh token flow by Friday.");
+    say('Arnav', 'Kabir, can you fix that this week?');
+    say('Panda007', 'Yep, will do.');
+    say('Panda007', 'Haan, theek hai. Main kal tak index add kar dunga.');
+    await engine.flush();
+
+    expect(llm.calls[0]!.messages[1]!.content).toContain('Aditi Kapil is Riya');
+    expect(events[0]!.notes.action_items).toEqual([
+      { text: 'Build the refresh token flow', segmentIds: ['s2'], owner: 'Riya', due: { phrase: 'by friday', date: '2026-12-04' } },
+      { text: 'Fix the Nginx timeout', segmentIds: ['s3', 's4'], owner: 'Kabir', due: { phrase: 'this week', date: '2026-12-04' } },
+      { text: 'Add the index and the Redis cache', segmentIds: ['s5'], owner: 'Kabir', due: { phrase: 'kal tak', date: '2026-12-02' } },
+    ]);
+  });
+});

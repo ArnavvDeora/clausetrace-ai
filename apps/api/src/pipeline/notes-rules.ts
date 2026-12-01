@@ -110,6 +110,35 @@ export function restsOnNoise(bullet: { segmentIds: string[] }, lineText: (id: st
   return texts.length > 0 && texts.every((t) => words(t) < 3);
 }
 
+/** Words that open a sentence with a comma but are not a name ("Okay, can you…"). */
+const NOT_NAMES = new Set([
+  'okay', 'ok', 'so', 'yeah', 'yes', 'no', 'right', 'cool', 'well', 'hmm', 'umm', 'and', 'also', 'but',
+  'wait', 'sure', 'nice', 'thanks', 'great', 'alright', 'guys', 'everyone', 'please', 'then', 'now',
+]);
+
+/** "Riya, can you take that?" → "Riya": the person a line addresses by name. */
+export function addressedName(text: string): string | null {
+  const m = /(?:^|[.?!]\s+)([A-Z][a-z]{1,20}),\s+(?:can|could|will|would|you|please|do|are)\b/.exec(text);
+  if (!m || NOT_NAMES.has(m[1]!.toLowerCase())) return null;
+  return m[1]!;
+}
+
+/** "I'll do it", "I can bump it", "Main … kar dunga": the speaker takes the item. */
+export function selfAssigns(text: string): boolean {
+  // Any sentence of the line: "Haan, theek hai. Main kal tak index add kar dunga."
+  return text
+    .split(/(?<=[.!?])\s+/)
+    .some((s) => /^(?:(?:yeah|yep|yes|sure|okay|ok|haan)[,.!]?\s+)*(?:i'll|i will|i can|i'm going to|main\b)/i.test(s.trim()));
+}
+
+const DUE_PHRASE =
+  /\b(?:by (?:today|tonight|tomorrow|(?:this |next )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|end of (?:the )?(?:day|week|month)|eod|eow|next week|the \d{1,2}(?:st|nd|rd|th))|kal tak|this week|next week|end of (?:the )?(?:day|week|month)|tomorrow)\b/gi;
+
+/** The deadlines said in a line, for an action item the model gave none. */
+export function findDuePhrases(text: string): string[] {
+  return [...text.matchAll(DUE_PHRASE)].map((m) => m[0].toLowerCase());
+}
+
 /** The platform's placeholder ("Google Meet meeting", "Zoom meeting 8123…"): replaceable once. */
 export function isDefaultTitle(title: string): boolean {
   return /^(?:google meet|meet|microsoft teams|teams|zoom|discord|webex|untitled)(?: meeting)?(?: \d+)?$|^meeting$/i.test(

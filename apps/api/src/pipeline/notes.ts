@@ -15,6 +15,9 @@ import {
   type TranscriptSegmentEvent,
 } from '@clausetrace/shared';
 import {
+  addressedName,
+  findDuePhrases,
+  selfAssigns,
   cleanTitle,
   commandTarget,
   DURABLE_SECTIONS,
@@ -254,10 +257,51 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
   let running: Promise<void> | null = null;
   let titled = false;
 
+  const lineSpeaker = new Map<string, string>();
+  /** Display name → the name people call them in speech ("Panda007" → "Kabir"). */
+  const aliases = new Map<string, string>();
+  let lastAddress: { name: string; by: string } | null = null;
+
   function remember(segment: TranscriptSegmentEvent): void {
+    if (known.has(segment.segmentId)) return;
     known.add(segment.segmentId);
     lineText.set(segment.segmentId, segment.text);
-    if (segment.speaker) speakers.add(segment.speaker);
+    const speaker = segment.speaker;
+    if (!speaker) return;
+    speakers.add(speaker);
+    lineSpeaker.set(segment.segmentId, speaker);
+    // "Riya, can you take that?" answered by Aditi Kapil: in this room, Aditi Kapil is Riya.
+    if (lastAddress !== null && lastAddress.by !== speaker) {
+      if (!speaker.toLowerCase().includes(lastAddress.name.toLowerCase())) aliases.set(speaker, lastAddress.name);
+      lastAddress = null;
+    }
+    const named = addressedName(segment.text);
+    if (named !== null) lastAddress = { name: named, by: speaker };
+  }
+
+  const spokenName = (speaker: string): string => aliases.get(speaker) ?? speaker;
+
+  /** The owner as said; failing that, who was addressed or who took it, in the cited lines. */
+  function ownerOf(raw: string | null | undefined, segmentIds: string[]): string | null {
+    const owner = normalizeOwner(raw);
+    if (owner !== null) return aliases.get(owner) ?? owner;
+    for (const id of segmentIds) {
+      const named = addressedName(lineText.get(id) ?? '');
+      if (named !== null) return named;
+    }
+    for (const id of segmentIds) {
+      const speaker = lineSpeaker.get(id);
+      if (speaker && selfAssigns(lineText.get(id) ?? '')) return spokenName(speaker);
+    }
+    return null;
+  }
+
+  /** The due date as the model gave it; failing that, the one deadline the cited lines say. */
+  function dueOf(raw: BulletAnswer['due'], segmentIds: string[]): NoteBullet['due'] | undefined {
+    const given = normalizeDue(raw, meetingDay);
+    if (given !== undefined) return given;
+    const phrases = new Set(segmentIds.flatMap((id) => findDuePhrases(lineText.get(id) ?? '')));
+    return phrases.size === 1 ? normalizeDue([...phrases][0]!, meetingDay) : undefined;
   }
 
   function requestTicket(item: { text: string; owner: string | null; segmentIds: string[] }): void {
@@ -291,8 +335,8 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       // The ticket flag is a request to file, not part of the notes people read.
       const bullet: NoteBullet = { text: b.text, segmentIds };
       if (sectionKey === 'action_items') {
-        if (b.owner !== undefined) bullet.owner = normalizeOwner(b.owner);
-        const due = normalizeDue(b.due, meetingDay);
+        bullet.owner = ownerOf(b.owner, segmentIds);
+        const due = dueOf(b.due, segmentIds);
         if (due !== undefined) bullet.due = due;
       } else if (b.owner !== undefined) {
         bullet.owner = b.owner;
@@ -349,7 +393,10 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
               content:
                 `Meeting date: ${meetingDay.slice(0, 10)}\n` +
                 (speakers.size > 0
-                  ? `Participants (display names in the call; people may be called by other names in speech): ${[...speakers].join(', ')}\n\n`
+                  ? `Participants (display names in the call; people may be called by other names in speech): ${[...speakers].join(', ')}\n` +
+                    (aliases.size > 0
+                      ? `Called in speech: ${[...aliases].map(([d, n]) => `${d} is ${n}`).join('; ')}. Use the spoken names for owners.\n\n`
+                      : '\n')
                   : '\n') +
                 `Current notes:\n${JSON.stringify(notes)}\n\n` +
                 (agenda.length > 0
@@ -374,7 +421,8 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       }
       for (const t of value.tickets ?? []) {
         const segmentIds = t.segmentIds.filter((id) => known.has(id));
-        if (segmentIds.length > 0) requestTicket({ text: t.text, owner: null, segmentIds });
+        const text = isTicketCommand(t.text) ? (commandTarget(t.text) ?? t.text) : t.text;
+        if (segmentIds.length > 0) requestTicket({ text, owner: null, segmentIds });
       }
       // Additive in code: a decision or action item the model dropped without a reason
       // comes back (CT-02).
@@ -578,7 +626,8 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       }
       for (const t of value.tickets ?? []) {
         const segmentIds = t.segmentIds.filter((id) => known.has(id));
-        if (segmentIds.length > 0) requestTicket({ text: t.text, owner: null, segmentIds });
+        const text = isTicketCommand(t.text) ? (commandTarget(t.text) ?? t.text) : t.text;
+        if (segmentIds.length > 0) requestTicket({ text, owner: null, segmentIds });
       }
       notes = next;
     }
