@@ -14,7 +14,8 @@ import {
   type ServerEvent,
 } from '@clausetrace/shared';
 import { verifyJwt } from './auth/jwt.js';
-import { getMeeting, setMeetingType } from './db/meetings.js';
+import { getMeeting, setMeetingType, setTitleIfUnchanged } from './db/meetings.js';
+import { readSegmentsAfter } from './db/segments.js';
 import { readNotes, saveNotes, saveOutcomes } from './db/notes.js';
 import { getPlaybook } from '@clausetrace/playbooks';
 import { chooseLlm, llmProviderNames } from './llm.js';
@@ -183,11 +184,18 @@ function consume(meetingId: string): void {
   if (llm !== null) {
     notesEngines.set(
       meetingId,
-      readNotes(pool, meetingId).then((initial) =>
+      Promise.all([readNotes(pool, meetingId), getMeeting(pool, meetingId)]).then(([initial, meeting]) =>
         createNotesEngine({
           meetingId,
           llm,
           initial,
+          ...(meeting ? { startedAt: meeting.createdAt } : {}),
+          // "Google Meet meeting" becomes what the meeting is about, once (CT-16).
+          title: {
+            read: async () => (await getMeeting(pool, meetingId))?.title ?? '',
+            save: (from, to) => setTitleIfUnchanged(pool, meetingId, from, to),
+            emit: broadcast,
+          },
           playbook: async () =>
             getPlaybook((await getMeeting(pool, meetingId))?.type ?? 'brainstorm'),
           save: (version, notes) => saveNotes(pool, meetingId, version, notes),
@@ -340,6 +348,24 @@ async function briefMeeting(meetingId: string): Promise<void> {
 
 const platforms = platformsFromEnv(process.env);
 
+async function closePass(engine: NotesEngine, meetingId: string): Promise<void> {
+  const rows = await readSegmentsAfter(pool, meetingId, null, 5000);
+  await engine.closePass(
+    rows
+      .filter((r) => r.isFinal)
+      .map((r) => ({
+        type: 'transcript:segment' as const,
+        meetingId,
+        seq: r.seq,
+        segmentId: r.externalId,
+        speaker: r.speaker,
+        text: r.text,
+        isFinal: true,
+        ts: r.ts,
+      })),
+  );
+}
+
 async function glossaryFor(meetingId: string): Promise<string[]> {
   const meeting = await getMeeting(pool, meetingId);
   if (meeting === null) return [];
@@ -366,7 +392,15 @@ function meetingClosed(
   notesEngines.delete(meetingId);
   classifiers.delete(meetingId);
   checkers.delete(meetingId);
-  void (engine === undefined ? Promise.resolve() : engine.then((e) => e.flush()))
+  // Then one pass over the whole final transcript adds what the rolling notes missed
+  // (CT-02): the only model calls made at close beyond the summary.
+  void (engine === undefined ? Promise.resolve() : engine.then((e) =>
+        e.flush().then(() =>
+          closePass(e, meetingId).catch((err: unknown) =>
+            console.error(JSON.stringify({ msg: 'notes close pass failed', meetingId }), err),
+          ),
+        ),
+      ))
     .then(() => saveOutcomes(pool, meetingId))
     .then((saved) =>
       console.log(JSON.stringify({ msg: 'outcomes saved', meetingId, ...saved })),

@@ -222,3 +222,16 @@ export async function listMeetings(
     speakers: (r.speakers as string[] | null) ?? [],
   }));
 }
+
+/**
+ * Replaces the title only if it is still `from`: a person who renamed the meeting while
+ * the notes were thinking keeps their name for it.
+ */
+export async function setTitleIfUnchanged(pool: Pool, meetingId: string, from: string, to: string): Promise<boolean> {
+  const { rowCount } = await pool.query('update meetings set title = $3 where id = $1 and title = $2', [
+    meetingId,
+    from,
+    to,
+  ]);
+  return (rowCount ?? 0) > 0;
+}

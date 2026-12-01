@@ -1,0 +1,118 @@
+import type { MeetingNotes, NoteBullet } from '@clausetrace/shared';
+import { resolveDue } from './due.js';
+import { sameItem } from './similar.js';
+
+/**
+ * The rules the notes engine enforces in code, whatever the model returns (Call 1:
+ * CT-02, 05, 06, 07). Pure, so the eval script and the tests run them without a model.
+ */
+
+/** Sections whose bullets survive an update unless the model removes them with a reason. */
+export const DURABLE_SECTIONS = ['decisions', 'action_items'] as const;
+
+export interface Removal {
+  text: string;
+  reason: string;
+}
+
+export interface MergeResult {
+  notes: MeetingNotes;
+  /** Bullets the model dropped silently and the code put back. */
+  restored: number;
+  /** Bullets the model removed with a reason. */
+  removed: number;
+}
+
+/**
+ * Additive by default: a decision or action item in the current notes survives an update
+ * unless the model lists it in `removed` with a reason. One the model reworded or merged
+ * survives as its new wording: a new bullet that shares a cited line or most of its words.
+ */
+export function mergeAdditive(prev: MeetingNotes, next: MeetingNotes, removals: Removal[]): MergeResult {
+  const out: MeetingNotes = { ...next };
+  let restored = 0;
+  let removed = 0;
+  for (const key of DURABLE_SECTIONS) {
+    const before = prev[key] ?? [];
+    if (before.length === 0 || !(key in next)) continue;
+    const after = [...(next[key] ?? [])];
+    for (const old of before) {
+      const kept = after.some(
+        (b) => b.segmentIds.some((id) => old.segmentIds.includes(id)) || sameItem(b.text, old.text),
+      );
+      if (kept) continue;
+      const reason = removals.find((r) => r.reason.trim() !== '' && sameItem(r.text, old.text));
+      if (reason !== undefined) {
+        removed++;
+        continue;
+      }
+      after.push(old);
+      restored++;
+    }
+    out[key] = after;
+  }
+  return { notes: out, restored, removed };
+}
+
+/** "Open an issue for the 502", "make a ticket for that": a command, not an action item. */
+const COMMAND =
+  /^(?:(?:[A-Z][\w-]*|someone|we)\s+(?:to|will|should|must|can)\s+)?(?:please\s+)?(?:open|create|file|raise|make|log|add)\s+(?:an?\s+|the\s+|a\s+new\s+)?(?:github\s+)?(?:issue|ticket|bug(?:\s+report)?)s?\b\s*(?:for|about|on|to track|tracking)?\s*/i;
+
+export function isTicketCommand(text: string): boolean {
+  return COMMAND.test(text.trim());
+}
+
+/** What the command asks to file: "Open an issue for the 502 timeout" → "The 502 timeout". */
+export function commandTarget(text: string): string | null {
+  const rest = text.trim().replace(COMMAND, '').replace(/\s*\(.*\)\s*$/, '').replace(/[.!]+$/, '').trim();
+  if (rest === '' || /^(that|this|it|them)$/i.test(rest)) return null;
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
+
+const NO_OWNER = /^(?:null|none|unknown|unassigned|n\/a|tbd|someone|everyone|the team|team|we|us)$/i;
+
+/** An owner the card can show, or null (shown as Unassigned). */
+export function normalizeOwner(owner: string | null | undefined): string | null {
+  if (owner === undefined || owner === null) return null;
+  const o = owner.trim();
+  return o === '' || NO_OWNER.test(o) ? null : o;
+}
+
+/** The due phrase as said, with its date resolved in code against the meeting day. */
+export function normalizeDue(
+  raw: string | { phrase?: string | null; date?: string | null } | null | undefined,
+  meetingDate: string,
+): NoteBullet['due'] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const phrase = (typeof raw === 'string' ? raw : (raw.phrase ?? '')).trim();
+  if (phrase === '' || /^(null|none|n\/a)$/i.test(phrase)) return undefined;
+  const modelDate = typeof raw === 'string' ? null : (raw.date ?? null);
+  const date =
+    resolveDue(phrase, meetingDate) ?? (modelDate !== null && /^\d{4}-\d{2}-\d{2}$/.test(modelDate) ? modelDate : null);
+  return { phrase, date };
+}
+
+/**
+ * A bullet resting only on lines too short to mean anything ("Cash card?", "Uh, yeah") in a
+ * section that is not a decision or an action: the model turning ASR noise into content.
+ */
+export function restsOnNoise(bullet: { segmentIds: string[] }, lineText: (id: string) => string | undefined): boolean {
+  const words = (t: string) => t.split(/\s+/).filter((w) => /[a-z0-9]/i.test(w)).length;
+  const texts = bullet.segmentIds.map(lineText).filter((t): t is string => t !== undefined);
+  return texts.length > 0 && texts.every((t) => words(t) < 3);
+}
+
+/** The platform's placeholder ("Google Meet meeting", "Zoom meeting 8123…"): replaceable once. */
+export function isDefaultTitle(title: string): boolean {
+  return /^(?:google meet|meet|microsoft teams|teams|zoom|discord|webex|untitled)(?: meeting)?(?: \d+)?$|^meeting$/i.test(
+    title.trim(),
+  );
+}
+
+/** A short title the header can carry: one line, no quotes, at most 60 characters. */
+export function cleanTitle(raw: string | undefined): string | null {
+  if (raw === undefined) return null;
+  const t = raw.replace(/["“”]/g, '').replace(/\s+/g, ' ').trim();
+  if (t.length < 3 || isDefaultTitle(t)) return null;
+  return t.length > 60 ? `${t.slice(0, 57).trimEnd()}…` : t;
+}

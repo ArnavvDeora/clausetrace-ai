@@ -73,7 +73,8 @@ async function line(meetingId: string, externalId: string, minutesAgo: number): 
 describe('the meeting closer', () => {
   it('closes once and tells a Recall bot to leave once, however many paths race', async () => {
     const id = await createMeeting(pool, { orgId, title: 'Race', severity: 'SEV-3' });
-    await linkPlatform(pool, id, 'recall', 'bot-race');
+    const bot = `bot-race-${id}`;
+    await linkPlatform(pool, id, 'recall', bot);
     const left: string[] = [];
     const notified: string[] = [];
     const close = createMeetingCloser({
@@ -94,7 +95,7 @@ describe('the meeting closer', () => {
     expect(results.filter((r) => r !== null)).toHaveLength(1);
     expect(notified).toHaveLength(1);
     await new Promise((r) => setTimeout(r, 10));
-    expect(left).toEqual(['bot-race']);
+    expect(left).toEqual([bot]);
   });
 });
 

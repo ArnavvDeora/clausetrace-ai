@@ -11,6 +11,7 @@ import {
   closeMeeting,
   setMeetingType,
   listMeetings,
+  setTitleIfUnchanged,
 } from '../../src/db/meetings.js';
 import { writeSummary } from '../../src/db/memory.js';
 import { insertSegment } from '../../src/db/segments.js';
@@ -169,5 +170,14 @@ describe('listMeetings', () => {
     await line('s4', 'Ghost', '2026-11-20T10:00:04.000Z', false);
     const [item] = await listMeetings(pool, org);
     expect(item!.speakers).toEqual(['Maya', 'Arjun']);
+  });
+});
+
+describe('setTitleIfUnchanged', () => {
+  it('sets the title only while it is still the one the caller saw', async () => {
+    const id = await createMeeting(pool, { orgId, title: 'Google Meet meeting', severity: 'SEV-3' });
+    expect(await setTitleIfUnchanged(pool, id, 'Google Meet meeting', 'Sprint planning')).toBe(true);
+    expect(await setTitleIfUnchanged(pool, id, 'Google Meet meeting', 'Other')).toBe(false);
+    expect((await getMeeting(pool, id))!.title).toBe('Sprint planning');
   });
 });
