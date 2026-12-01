@@ -9,9 +9,9 @@ describe('the entity vocabulary', () => {
     expect([...ENTITY_TYPES].sort()).toEqual([...EntityTypeSchema.options].sort());
   });
 
-  it('no longer extracts VERSION, which is not in the spec', () => {
+  it('extracts VERSION again, as a release number said in a planning call', () => {
     const types = extractEntities('rolled back to v2.14.3').map((e) => e.type);
-    expect(types).not.toContain('VERSION');
+    expect(types).toContain('VERSION');
   });
 });
 

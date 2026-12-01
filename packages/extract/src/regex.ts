@@ -1,4 +1,10 @@
 import { ENTITY_TYPES, type EntityType, type ExtractedEntity } from './types.js';
+import {
+  AUDIT_COLUMN_RE, BARE_SECONDS_RE, COLUMN_CONTEXT, EXPIRY_CONTEXT, HTTP_STATUS_NOUN_RE,
+  HTTP_STATUS_RE, INSTANCE_RE, INSTANCE_SPOKEN_RE, METRIC_RE, QUANTITY_DIGITS_RE,
+  QUANTITY_PERCENT_RE, QUANTITY_WORDS_RE, SPOKEN_ID_RE, TECH_RE, acceptQuantity,
+  canonicalIdentifier, canonicalMetric, canonicalQuantity, canonicalTech,
+} from './vocabulary.js';
 
 /**
  * Only real source and config extensions. Without this, "was slow/stopping. If we…"
@@ -13,7 +19,12 @@ const SOURCE_EXTENSIONS = [
 ];
 
 /** Ordered: earlier patterns win a contested span, so an endpoint beats a bare path. */
-const PATTERNS: ReadonlyArray<{ type: EntityType; re: RegExp }> = [
+const PATTERNS: ReadonlyArray<{
+  type: EntityType;
+  re: RegExp;
+  /** Extra gate on a match, given the whole text; used where context decides. */
+  accept?: (m: RegExpMatchArray, text: string) => boolean;
+}> = [
   // Frames first: a frame contains a file path, and the frame is the better unit.
   // Java and Node: `com.foo.Bar.baz(Bar.java:214)`, `Object.connect (/app/pool.js:42:15)`
   { type: 'STACK_TRACE', re: /\b[\w.$]+\s*\((?:[\w./\\-]+):\d+(?::\d+)?\)/g },
@@ -23,7 +34,26 @@ const PATTERNS: ReadonlyArray<{ type: EntityType; re: RegExp }> = [
   { type: 'ERROR_CODE', re: /\b(?:ERR|ERROR|SQLSTATE|E)[-_][A-Z0-9]{2,}\b/gi },
   { type: 'ERROR_CODE', re: /\bHTTP[\s-]?(\d{3})\b/gi },
   { type: 'FILE_PATH', re: new RegExp(String.raw`\b[\w.-]+(?:\/[\w.-]+)+\.(?:${SOURCE_EXTENSIONS.join('|')})\b`, 'g') },
+  // Call 1 additions. Shaped patterns (instances, versions, statuses, quantities) go
+  // before the vaguer ones; hyphenated infra names stay ahead of the glossary so
+  // "redis-cache" is one service, not "Redis" plus noise.
+  { type: 'INSTANCE', re: INSTANCE_RE },
+  { type: 'INSTANCE', re: INSTANCE_SPOKEN_RE },
+  { type: 'VERSION', re: /(?<![\w.])v\d+(?:\.\d+){1,2}(?!\w|\.\d)/gi },
+  { type: 'VERSION', re: /(?<![\w.])\d+\.\d+\.\d+(?!\w|\.\d)/g },
+  { type: 'HTTP_STATUS', re: HTTP_STATUS_RE },
+  { type: 'HTTP_STATUS', re: HTTP_STATUS_NOUN_RE },
+  { type: 'QUANTITY', re: QUANTITY_DIGITS_RE, accept: acceptQuantity },
+  { type: 'QUANTITY', re: QUANTITY_PERCENT_RE },
+  { type: 'QUANTITY', re: QUANTITY_WORDS_RE, accept: acceptQuantity },
+  { type: 'QUANTITY', re: BARE_SECONDS_RE, accept: (_m, text) => EXPIRY_CONTEXT.test(text) },
+  { type: 'METRIC', re: METRIC_RE },
   { type: 'SERVICE_NAME', re: /\b[a-z][a-z0-9]*(?:-[a-z0-9]+)+\b/g },
+  { type: 'TECH', re: TECH_RE },
+  { type: 'IDENTIFIER', re: /\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g },
+  { type: 'IDENTIFIER', re: /\b[a-z]{2,}(?:[A-Z][a-z0-9]+)+\b/g },
+  { type: 'IDENTIFIER', re: SPOKEN_ID_RE },
+  { type: 'IDENTIFIER', re: AUDIT_COLUMN_RE, accept: (_m, text) => COLUMN_CONTEXT.test(text) },
 ];
 
 /**
@@ -89,6 +119,20 @@ export function canonicalise(type: EntityType, raw: string): string {
     }
     case 'FILE_PATH':
       return raw.trim();
+    case 'TECH':
+      return canonicalTech(raw);
+    case 'IDENTIFIER':
+      return canonicalIdentifier(raw);
+    case 'METRIC':
+      return canonicalMetric(raw);
+    case 'QUANTITY':
+      return canonicalQuantity(raw);
+    case 'VERSION':
+      return raw.trim().toLowerCase();
+    case 'INSTANCE':
+      return raw.trim().toLowerCase().replace(/\s+/g, '.');
+    case 'HTTP_STATUS':
+      return raw.trim().toLowerCase();
   }
 }
 
@@ -97,7 +141,7 @@ export function extractEntities(text: string): ExtractedEntity[] {
   const claimed: Array<[number, number]> = [];
   const seen = new Set<string>();
 
-  for (const { type, re } of PATTERNS) {
+  for (const { type, re, accept } of PATTERNS) {
     for (const m of text.matchAll(re)) {
       const start = m.index ?? 0;
       const end = start + m[0].length;
@@ -105,6 +149,8 @@ export function extractEntities(text: string): ExtractedEntity[] {
       // A span already claimed by an earlier, more specific pattern is skipped —
       // "POST /api/checkout" must not also register as a file path.
       if (claimed.some(([s, e]) => start < e && end > s)) continue;
+
+      if (accept && !accept(m, text)) continue;
 
       // Precision filter for the noisiest type; see INFRA_WORDS.
       if (type === 'SERVICE_NAME' && !isServiceName(m[0])) continue;
