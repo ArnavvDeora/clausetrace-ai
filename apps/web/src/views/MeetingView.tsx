@@ -25,7 +25,7 @@ import {
   setAgenda,
   type OpenActionItem,
 } from '../api.js';
-import type { Theme } from '../theme.js';
+import { MeetingColumns, type Column } from '../components/MeetingColumns.js';
 
 /** A segmented control, the design's way of keeping a column to one thing at a time. */
 function Tabs<T extends string>({
@@ -84,17 +84,7 @@ function SectionLabel({ icon, children }: { icon: ReactNode; children: ReactNode
 /** The meeting whose events the store holds, so switching meetings knows to clear it. */
 let shownMeetingId: string | null = null;
 
-export function MeetingView({
-  apiUrl,
-  meetingId,
-  theme,
-  onToggleTheme,
-}: {
-  apiUrl: string;
-  meetingId: string;
-  theme?: Theme;
-  onToggleTheme?: () => void;
-}): JSX.Element {
+export function MeetingView({ apiUrl, meetingId }: { apiUrl: string; meetingId: string }): JSX.Element {
   // Each meeting starts from nothing: what the last room said must not leak into this one.
   // Only a different meeting starts from nothing; resetting on every mount would
   // throw away what StrictMode's second mount, a test or a harness set first. A layout
@@ -107,13 +97,10 @@ export function MeetingView({
 
   // Memory belongs to the team, so it waits for the meeting to say which team that is.
   const orgId = useMeetingStore((s) => s.meeting?.orgId);
-  // Error codes, paths and services are what an incident is made of; in any other
-  // meeting the bar would sit empty, so it shows only once something has been named.
-  // Shown until the type is known, so an incident never loses it mid-snapshot.
+  // Incident-only affordances (lifecycle, severity) stay until the type is known, so an
+  // incident never loses them mid-snapshot. The entity tag bar is for every meeting.
   const meetingType = useMeetingStore((s) => s.meetingType);
-  const entityCount = useMeetingStore((s) => s.entities.length);
   const isIncident = meetingType === null || meetingType.type === 'incident';
-  const showEntities = isIncident || entityCount > 0;
   const brief = useMeetingStore((s) => s.brief);
   const agenda = useMeetingStore((s) => s.agenda);
   const meeting = useMeetingStore((s) => s.meeting);
@@ -147,147 +134,152 @@ export function MeetingView({
   const recommendations = useMeetingStore((s) => s.recommendations);
   const dismissed = useMeetingStore((s) => s.dismissedRecommendations);
   const advice = recommendations.filter((r) => !dismissed.includes(r.id)).length;
+  const notes = useMeetingStore((s) => s.notes);
+  const noteCount = (notes?.sections.decisions?.length ?? 0) + (notes?.sections.action_items?.length ?? 0);
   const liveCount = advice + (brief !== null ? 1 : 0) + openItems.length;
+
+  const transcriptNode = (
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <EntityTagBar />
+      <div className="min-h-0 flex-1">
+        <TranscriptPanel />
+      </div>
+    </div>
+  );
+  const notesNode = (
+    <Card className="min-h-0 flex-1">
+      <div className="flex flex-none items-center justify-between gap-2 border-b border-edge p-2.5">
+        <Tabs
+          label="Meeting record"
+          value={middleTab}
+          onChange={setMiddleTab}
+          tabs={[
+            { id: 'notes', label: 'Notes & actions' },
+            { id: 'agenda', label: isIncident ? 'Agenda & state' : 'Agenda' },
+          ]}
+        />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {middleTab === 'notes' ? (
+          <NotesPanel
+            bare
+            {...(github
+              ? {
+                  fileTicket: (b) => fileTicket(apiUrl, meetingId, b),
+                  fileAll: () => fileAllTickets(apiUrl, meetingId),
+                }
+              : {})}
+          />
+        ) : (
+          <div className="flex flex-col gap-6 p-4">
+            <AgendaPanel
+              items={agenda}
+              onChange={(items) => setAgenda(apiUrl, meetingId, items)}
+              onHighlight={highlightSegments}
+            />
+            {isIncident && meeting !== null && (
+              <section aria-label="Incident lifecycle">
+                <h2 className="mb-2.5 text-[11px] font-semibold uppercase tracking-label text-fg-faint">
+                  Incident lifecycle
+                </h2>
+                <StateStepper
+                  current={meeting.state}
+                  pending={pendingState}
+                  onSelect={(state) => requestIncidentState(state)}
+                />
+              </section>
+            )}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+  const copilotNode = (
+    <Card className="min-h-0 flex-1">
+      <div className="flex flex-none items-center justify-between gap-2 border-b border-edge px-3.5 py-2.5">
+        <span className="flex items-center gap-1.5 text-xs font-semibold text-fg-bright">
+          <Sparkles className="size-4 text-signal-info" aria-hidden="true" />
+          AI Copilot
+        </span>
+        <Tabs
+          small
+          label="Copilot"
+          value={rightTab}
+          onChange={setRightTab}
+          tabs={[
+            { id: 'memory', label: 'Memory', badge: matchCount },
+            { id: 'live', label: 'Live AI', badge: liveCount },
+          ]}
+        />
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+        <Contradictions />
+        {rightTab === 'memory' ? (
+          <div className="-mx-3 flex min-h-[12rem] flex-1 flex-col">
+            <div className="px-3">
+              <SectionLabel icon={<History className="size-3.5" aria-hidden="true" />}>
+                Seen before
+              </SectionLabel>
+            </div>
+            <div className="min-h-0 flex-1">
+              <MatchesPanel bare />
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <SectionLabel icon={<Lightbulb className="size-3.5" aria-hidden="true" />}>
+              For this meeting
+            </SectionLabel>
+            <Recommendations
+              onAddAgenda={(item) =>
+                setAgenda(apiUrl, meetingId, [
+                  // The latest list, read at the click: the api keeps the progress of every
+                  // item it already has, so only the new one starts from "not yet".
+                  ...useMeetingStore.getState().agenda.map((a) => a.text),
+                  item,
+                ])
+              }
+              {...(isIncident ? { onSetState: (state) => requestIncidentState(state) } : {})}
+              {...(github ? { onFileAll: () => fileAllTickets(apiUrl, meetingId) } : {})}
+            />
+            <TicketsFeed />
+            {brief !== null && (
+              <BriefCard
+                brief={brief}
+                hasAgenda={agenda.length > 0}
+                onUseAgenda={(items) => setAgenda(apiUrl, meetingId, items)}
+              />
+            )}
+            <OpenItems items={openItems} onDone={(id) => markItemDone(apiUrl, id, meetingId)} />
+            {brief === null && openItems.length === 0 && advice === 0 && (
+              <p className="text-xs text-fg-faint">
+                Recommendations, the brief, open items from earlier meetings and filed tickets appear here as the meeting talks.
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+
+      {orgId !== undefined && (
+        <div className="flex-none border-t border-edge p-3">
+          <AskBox pinned ask={(question) => askMemory(apiUrl, { orgId, question, meetingId })} />
+        </div>
+      )}
+    </Card>
+  );
+  const columns: Column[] = [
+    { id: 'transcript', label: 'Transcript', content: transcriptNode },
+    { id: 'notes', label: 'Notes', badge: noteCount, content: notesNode },
+    { id: 'copilot', label: 'Copilot', badge: matchCount + liveCount, content: copilotNode },
+  ];
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <MeetingHeader
-        apiUrl={apiUrl}
-        meetingId={meetingId}
-        {...(theme !== undefined ? { theme } : {})}
-        {...(onToggleTheme !== undefined ? { onToggleTheme } : {})}
-      />
+      <MeetingHeader apiUrl={apiUrl} meetingId={meetingId} />
 
-      <main className="grid min-h-0 flex-1 grid-cols-1 gap-4 overflow-y-auto p-4 lg:grid-cols-12 lg:overflow-hidden">
-        {/* What is being said, and what it is made of. */}
-        <div className="flex min-h-[28rem] flex-col gap-3 lg:col-span-5 lg:min-h-0">
-          {showEntities && <EntityTagBar />}
-          <div className="min-h-0 flex-1">
-            <TranscriptPanel />
-          </div>
-        </div>
-
-        {/* What it amounts to. */}
-        <Card className="min-h-[28rem] lg:col-span-4 lg:min-h-0">
-          <div className="flex flex-none items-center justify-between gap-2 border-b border-edge p-2.5">
-            <Tabs
-              label="Meeting record"
-              value={middleTab}
-              onChange={setMiddleTab}
-              tabs={[
-                { id: 'notes', label: 'Notes & actions' },
-                { id: 'agenda', label: isIncident ? 'Agenda & state' : 'Agenda' },
-              ]}
-            />
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {middleTab === 'notes' ? (
-              <NotesPanel
-                bare
-                {...(github
-                  ? {
-                      fileTicket: (b) => fileTicket(apiUrl, meetingId, b),
-                      fileAll: () => fileAllTickets(apiUrl, meetingId),
-                    }
-                  : {})}
-              />
-            ) : (
-              <div className="flex flex-col gap-6 p-4">
-                <AgendaPanel
-                  items={agenda}
-                  onChange={(items) => setAgenda(apiUrl, meetingId, items)}
-                  onHighlight={highlightSegments}
-                />
-                {isIncident && meeting !== null && (
-                  <section aria-label="Incident lifecycle">
-                    <h2 className="mb-2.5 text-[11px] font-semibold uppercase tracking-label text-fg-faint">
-                      Incident lifecycle
-                    </h2>
-                    <StateStepper
-                      current={meeting.state}
-                      pending={pendingState}
-                      onSelect={(state) => requestIncidentState(state)}
-                    />
-                  </section>
-                )}
-              </div>
-            )}
-          </div>
-        </Card>
-
-        {/* What the team already knows about it. */}
-        <Card className="min-h-[32rem] lg:col-span-3 lg:min-h-0">
-          <div className="flex flex-none items-center justify-between gap-2 border-b border-edge px-3.5 py-2.5">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-fg-bright">
-              <Sparkles className="size-4 text-signal-info" aria-hidden="true" />
-              AI Copilot
-            </span>
-            <Tabs
-              small
-              label="Copilot"
-              value={rightTab}
-              onChange={setRightTab}
-              tabs={[
-                { id: 'memory', label: 'Memory', badge: matchCount },
-                { id: 'live', label: 'Live AI', badge: liveCount },
-              ]}
-            />
-          </div>
-
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
-            <Contradictions />
-            {rightTab === 'memory' ? (
-              <div className="-mx-3 flex min-h-[12rem] flex-1 flex-col">
-                <div className="px-3">
-                  <SectionLabel icon={<History className="size-3.5" aria-hidden="true" />}>
-                    Seen before
-                  </SectionLabel>
-                </div>
-                <div className="min-h-0 flex-1">
-                  <MatchesPanel bare />
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-3">
-                <SectionLabel icon={<Lightbulb className="size-3.5" aria-hidden="true" />}>
-                  For this meeting
-                </SectionLabel>
-                <Recommendations
-                  onAddAgenda={(item) =>
-                    setAgenda(apiUrl, meetingId, [
-                      // The latest list, read at the click: the api keeps the progress of every
-                      // item it already has, so only the new one starts from "not yet".
-                      ...useMeetingStore.getState().agenda.map((a) => a.text),
-                      item,
-                    ])
-                  }
-                  {...(isIncident ? { onSetState: (state) => requestIncidentState(state) } : {})}
-                  {...(github ? { onFileAll: () => fileAllTickets(apiUrl, meetingId) } : {})}
-                />
-                <TicketsFeed />
-                {brief !== null && (
-                  <BriefCard
-                    brief={brief}
-                    hasAgenda={agenda.length > 0}
-                    onUseAgenda={(items) => setAgenda(apiUrl, meetingId, items)}
-                  />
-                )}
-                <OpenItems items={openItems} onDone={(id) => markItemDone(apiUrl, id, meetingId)} />
-                {brief === null && openItems.length === 0 && advice === 0 && (
-                  <p className="text-xs text-fg-faint">
-                    Recommendations, the brief, open items from earlier meetings and filed tickets appear here as the meeting talks.
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-
-          {orgId !== undefined && (
-            <div className="flex-none border-t border-edge p-3">
-              <AskBox pinned ask={(question) => askMemory(apiUrl, { orgId, question, meetingId })} />
-            </div>
-          )}
-        </Card>
+      <main className="flex min-h-0 flex-1 flex-col">
+        <MeetingColumns columns={columns} />
       </main>
     </div>
   );
