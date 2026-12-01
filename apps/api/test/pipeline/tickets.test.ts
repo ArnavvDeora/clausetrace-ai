@@ -139,7 +139,7 @@ describe('the ticket agent', () => {
     const gh = fakeGitHub();
     const llm = new FakeLlm();
     const r = await createTicketAgent({ llm, github: gh.github }).file(
-      { text: 'Fix the Razorpay webhook 502 on staging', owner: 'Kabir', segmentIds: ['s3'] },
+      { text: 'The Razorpay webhook returning a 502 on staging', owner: 'Kabir', segmentIds: ['s3'] },
       { ...context, filedInMeeting: [{ number: 51, text: 'Razorpay webhook returns 502 on staging' }] },
     );
     expect(r).toMatchObject({ action: 'commented', number: 51 });

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { completeJson, type Llm, type LlmMessage } from '@clausetrace/llm';
 import type { GitHubClient, GitHubIssueRef } from '../integrations/github.js';
-import { sameItem } from './similar.js';
+import { SAME_TICKET, similarity } from './similar.js';
 
 export interface TicketItem {
   text: string;
@@ -126,7 +126,7 @@ export function createTicketAgent(deps: {
     async file(item, ctx) {
       const filed = ctx.filedInMeeting ?? [];
       // The same work, filed earlier in this meeting: a comment, never a second issue.
-      const twin = filed.find((f) => sameItem(f.text, item.text));
+      const twin = filed.find((f) => similarity(f.text, item.text) >= SAME_TICKET);
       if (twin !== undefined) {
         const c = await comment(item, ctx, twin.number, 'Raised again later in the same meeting.');
         return { action: 'commented', number: twin.number, url: c.url, steps: 0, decidedBy: 'fallback' };
