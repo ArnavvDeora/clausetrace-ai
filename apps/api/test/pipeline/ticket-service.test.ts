@@ -68,6 +68,22 @@ describe('the ticket service', () => {
     expect(again).toMatchObject({ action: 'created', number: 42 });
   });
 
+  it('tells the agent what this meeting already filed, one filing at a time (CT-07)', async () => {
+    const m = await createMeeting(pool, { orgId, title: 'Near duplicates', severity: 'SEV-3' });
+    const { agent, filed } = recordingAgent();
+    const service = createTicketService({ pool, agent, emit: () => undefined });
+    await Promise.all([
+      service.file(m, { text: 'Open an issue for the 502 on the Razorpay webhook', owner: null, segmentIds: [] }),
+      service.file(m, { text: 'Fix the Razorpay webhook 502', owner: 'Kabir', segmentIds: [] }),
+    ]);
+    expect(filed).toHaveLength(2);
+    expect(filed[0]!.ctx.filedInMeeting).toEqual([]);
+    // The second saw the first's issue, because they ran one after the other.
+    expect(filed[1]!.ctx.filedInMeeting).toEqual([
+      { number: 42, text: 'Open an issue for the 502 on the Razorpay webhook' },
+    ]);
+  });
+
   it('files two requests for the same item made at once only once', async () => {
     const m = await createMeeting(pool, { orgId, title: 'Racing', severity: 'SEV-3' });
     const { agent, filed } = recordingAgent();
