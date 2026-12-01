@@ -829,3 +829,31 @@ describe('close pass pacing (I2, M4)', () => {
     expect(rateLimitWait(new Error('groq 400 json_validate_failed'))).toBeNull();
   });
 });
+
+describe('owners written before the room named them (C1 follow-up)', () => {
+  it('a display name, or the model shortening it, becomes the spoken name once it is learned', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply(
+      'notes',
+      { sections: { action_items: [{ text: 'Add the composite index by tomorrow', segmentIds: ['s1'], owner: 'Panda' }] } },
+      { sections: { action_items: [{ text: 'Add the composite index by tomorrow', segmentIds: ['s1'], owner: 'Panda' }] } },
+    );
+    const events: NotesUpdateEvent[] = [];
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      playbook: async () => PLAYBOOKS.planning,
+      save: async () => undefined,
+      emit: (e) => events.push(e),
+      log: () => undefined,
+    });
+    const say = (speaker: string, text: string) => engine.add({ ...seg(text), speaker });
+    say('Panda007', 'Main kal tak index add kar dunga.');
+    await engine.flush();
+    expect(events[0]!.notes.action_items![0]!.owner).toBe('Panda');
+    say('Arnav', 'Kabir, can you fix that this week?');
+    say('Panda007', 'Yep, will do.');
+    await engine.flush();
+    expect(events[1]!.notes.action_items![0]!.owner).toBe('Kabir');
+  });
+});

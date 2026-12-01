@@ -323,9 +323,33 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
   const spokenName = (speaker: string): string => aliases.get(speaker) ?? speaker;
 
   /** The owner as said; failing that, who was addressed or who took it, in the cited lines. */
+  /**
+   * A display name, or a model's shortening of one ("Panda" for "Panda007"), becomes
+   * the name the room calls that person, once it is known.
+   */
+  function spokenOwner(owner: string): string {
+    const o = owner.toLowerCase();
+    for (const speaker of speakers) {
+      const sp = speaker.toLowerCase();
+      const same = sp === o || (o.length >= 3 && (sp.startsWith(o) || sp.split(/\s+/).includes(o)));
+      if (same) return aliases.get(speaker) ?? owner;
+    }
+    return owner;
+  }
+
+  /** Aliases learned late fix the owners of bullets written before (review C1 follow-up). */
+  function respeak(n: MeetingNotes): MeetingNotes {
+    const items = n.action_items;
+    if (items === undefined || aliases.size === 0) return n;
+    return {
+      ...n,
+      action_items: items.map((b) => (b.owner ? { ...b, owner: spokenOwner(b.owner) } : b)),
+    };
+  }
+
   function ownerOf(raw: string | null | undefined, segmentIds: string[]): string | null {
     const owner = normalizeOwner(raw);
-    if (owner !== null) return aliases.get(owner) ?? owner;
+    if (owner !== null) return spokenOwner(owner);
     for (const id of segmentIds) {
       const named = addressedName(lineText.get(id) ?? '');
       if (named !== null) return named;
@@ -469,7 +493,7 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       // comes back (CT-02).
       const removals: Removal[] = value.removed ?? [];
       const merged = mergeAdditive(notes, proposed, removals);
-      const next = merged.notes;
+      const next = respeak(merged.notes);
       log({
         msg: 'notes update',
         meetingId: deps.meetingId,
@@ -719,6 +743,7 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       notes = next;
     }
 
+    notes = respeak(notes);
     if (stopped !== null) {
       // The live notes stand; whatever the finished parts added is kept.
       log({ msg: 'notes close pass stopped early', meetingId: deps.meetingId, why: stopped, done, of: parts.length });
