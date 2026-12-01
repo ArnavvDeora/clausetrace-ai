@@ -68,7 +68,7 @@ describe('EntityExtractedEventSchema', () => {
   });
 
   it('rejects an entity type outside the vocabulary', () => {
-    expect(() => EntityExtractedEventSchema.parse({ ...entityEvent, entityType: 'VERSION' })).toThrow();
+    expect(() => EntityExtractedEventSchema.parse({ ...entityEvent, entityType: 'PHONE_NUMBER' })).toThrow();
   });
 
   it('rejects a mention with a negative offset', () => {
