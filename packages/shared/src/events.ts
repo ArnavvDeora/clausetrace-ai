@@ -7,6 +7,14 @@ export const EntityTypeSchema = z.enum([
   'FILE_PATH',
   'API_ENDPOINT',
   'SERVICE_NAME',
+  // Call 1 additions: what a planning call is made of (see db/migrations/017).
+  'TECH',
+  'IDENTIFIER',
+  'METRIC',
+  'QUANTITY',
+  'VERSION',
+  'INSTANCE',
+  'HTTP_STATUS',
 ]);
 export type EntityType = z.infer<typeof EntityTypeSchema>;
 

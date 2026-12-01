@@ -192,3 +192,22 @@ describe('parts of speech', () => {
     useMeetingStore.getState().togglePos();
   });
 });
+
+describe('EntityTagBar: Call 1 types', () => {
+  it('shows a plural pill with its own glyph for every new type', () => {
+    const events: ServerEvent[] = [
+      seg('s1', '1-0', 'Arnav', 'JWT p95 300 seconds user_id v2.4 t3.medium 502'),
+      entity('TECH', 'JWT', [['s1', 0]]),
+      entity('METRIC', 'p95', [['s1', 4]]),
+      entity('QUANTITY', '300 seconds', [['s1', 8]]),
+      entity('IDENTIFIER', 'user_id', [['s1', 20]]),
+      entity('VERSION', 'v2.4', [['s1', 28]]),
+      entity('INSTANCE', 't3.medium', [['s1', 33]]),
+      entity('HTTP_STATUS', '502', [['s1', 43]]),
+    ];
+    useMeetingStore.setState(events.reduce(applyEvent, useMeetingStore.getState()));
+    render(<EntityTagBar />);
+    const labels = screen.getAllByTestId('entity-tag').map((p) => p.textContent?.replace(/\d.*$/, ''));
+    expect(labels).toEqual(['⚙Tech', '_Identifiers', '≈Metrics', '#Quantities', 'vVersions', '▣Instances', '⇄HTTP statuses']);
+  });
+});

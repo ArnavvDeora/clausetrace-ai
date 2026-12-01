@@ -11,6 +11,13 @@ const PLURAL: Record<EntityType, string> = {
   FILE_PATH: 'Files',
   API_ENDPOINT: 'Endpoints',
   SERVICE_NAME: 'Services',
+  TECH: 'Tech',
+  IDENTIFIER: 'Identifiers',
+  METRIC: 'Metrics',
+  QUANTITY: 'Quantities',
+  VERSION: 'Versions',
+  INSTANCE: 'Instances',
+  HTTP_STATUS: 'HTTP statuses',
 };
 
 /**

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TranscriptSegmentEvent } from '@clausetrace/shared';
 import { useMeetingStore } from '../src/store/meetingStore.js';
@@ -282,5 +282,122 @@ describe('TranscriptPanel follows the conversation', () => {
     useMeetingStore.getState().flush();
     rerender(<TranscriptPanel />);
     expect(scroller.scrollTop).toBe(100);
+  });
+});
+
+const evAt = (
+  segmentId: string,
+  seq: string,
+  text: string,
+  speaker: string,
+  sec: number,
+): TranscriptSegmentEvent => ({
+  ...ev(segmentId, seq, text, true),
+  speaker,
+  ts: new Date(Date.UTC(2026, 11, 1, 10, 0, sec)).toISOString(),
+});
+
+function load(events: TranscriptSegmentEvent[]): void {
+  for (const e of events) useMeetingStore.getState().enqueue(e);
+  useMeetingStore.getState().flush();
+}
+
+describe('TranscriptPanel: line tags (CT-09)', () => {
+  const lines = [
+    evAt('a', '1-0', 'Should we also put Redis in front of it?', 'Arnav', 0),
+    evAt('b', '2-0', "Let's decide: one hour for access tokens.", 'Riya', 20),
+    evAt('c', '3-0', "I'll do the refresh token flow by Friday.", 'Riya', 40),
+    evAt('d', '4-0', 'the checkout is really slow', 'Kabir', 60),
+    evAt('e', '5-0', 'Okay, hi everyone', 'Arnav', 80),
+  ];
+
+  it('shows a pill with text, not colour alone, on tagged lines and none on plain info', () => {
+    load(lines);
+    render(<TranscriptPanel />);
+    const pills = screen.getAllByTestId('line-tag').map((n) => n.textContent);
+    expect(pills).toEqual(['Question', 'Decision', 'Action', 'Issue']);
+  });
+
+  it('filters the transcript to one kind and back to all', async () => {
+    load(lines);
+    render(<TranscriptPanel />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /^Decisions/ }));
+    expect(screen.getAllByTestId('segment-text').map((n) => n.textContent)).toHaveLength(1);
+    expect(screen.getByText(/one hour for access tokens/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'All' }));
+    expect(screen.getAllByTestId('segment-text')).toHaveLength(5);
+  });
+
+  it('counts each kind on its filter button', () => {
+    load(lines);
+    render(<TranscriptPanel />);
+    expect(screen.getByRole('button', { name: /^Questions\s*1$/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Fixes\s*0$/ })).toBeInTheDocument();
+  });
+});
+
+describe('TranscriptPanel: merged cards and time (CT-14)', () => {
+  it('merges same-speaker final lines within 5 s into one card, keeping a row per line', () => {
+    load([
+      evAt('a', '1-0', 'first thought', 'Riya', 0),
+      evAt('b', '2-0', 'second thought', 'Riya', 3),
+      evAt('c', '3-0', 'someone else', 'Kabir', 4),
+    ]);
+    render(<TranscriptPanel />);
+    expect(screen.getAllByTestId('segment-card')).toHaveLength(2);
+    expect(screen.getAllByTestId('segment-row')).toHaveLength(3);
+  });
+
+  it('prints the time only when it moves by more than a minute, with the full time on hover', () => {
+    load([
+      evAt('a', '1-0', 'one', 'Riya', 0),
+      evAt('b', '2-0', 'two', 'Kabir', 30),
+      evAt('c', '3-0', 'three', 'Riya', 90),
+    ]);
+    const { container } = render(<TranscriptPanel />);
+    const times = container.querySelectorAll('time');
+    expect(times).toHaveLength(2);
+    expect(times[0]?.getAttribute('title')).toMatch(/\d{1,2}:\d{2}:\d{2}/);
+  });
+});
+
+describe('TranscriptPanel: Jump to live (CT-14)', () => {
+  it('appears after scrolling up and returns the reader to the newest line', () => {
+    load([evAt('a', '1-0', 'one', 'Riya', 0), evAt('b', '2-0', 'two', 'Kabir', 30)]);
+    render(<TranscriptPanel />);
+    expect(screen.queryByRole('button', { name: /jump to live/i })).not.toBeInTheDocument();
+
+    const scroller = screen.getByRole('log').parentElement as HTMLElement;
+    Object.defineProperty(scroller, 'scrollHeight', { configurable: true, value: 2000 });
+    Object.defineProperty(scroller, 'clientHeight', { configurable: true, value: 400 });
+    scroller.scrollTop = 100;
+    fireEvent.scroll(scroller);
+
+    const button = screen.getByRole('button', { name: /jump to live/i });
+    fireEvent.click(button);
+    expect(screen.queryByRole('button', { name: /jump to live/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('TranscriptPanel: filters and citations', () => {
+  it('resets the line filter when a note cites a line, so the line is visible', async () => {
+    load([
+      evAt('a', '1-0', 'Should we use Redis?', 'Arnav', 0),
+      evAt('b', '2-0', 'Okay, hi everyone', 'Riya', 30),
+    ]);
+    render(<TranscriptPanel />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /^Questions/ }));
+    expect(screen.queryByText('Okay, hi everyone')).not.toBeInTheDocument();
+    act(() => useMeetingStore.getState().highlightSegments(['b']));
+    expect(await screen.findByText('Okay, hi everyone')).toBeInTheDocument();
+  });
+
+  it('does not count an interim line in the tag counts', () => {
+    useMeetingStore.getState().enqueue({ ...evAt('a', '1-0', 'Should we use Redis?', 'Arnav', 0), isFinal: false });
+    useMeetingStore.getState().flush();
+    render(<TranscriptPanel />);
+    expect(screen.getByRole('button', { name: /^Questions\s*0$/ })).toBeInTheDocument();
   });
 });

@@ -34,8 +34,15 @@ describe('the entity_type enum', () => {
     expect(rows[0].t).toBe('STACK_TRACE');
   });
 
-  it('rejects VERSION, which has left the vocabulary', async () => {
-    await expect(pool.query(`select 'VERSION'::entity_type`)).rejects.toThrow();
+  it('accepts every Call 1 type, VERSION included (re-added by migration 017)', async () => {
+    for (const t of ['TECH', 'IDENTIFIER', 'METRIC', 'QUANTITY', 'VERSION', 'INSTANCE', 'HTTP_STATUS']) {
+      const { rows } = await pool.query(`select $1::entity_type as t`, [t]);
+      expect(rows[0].t).toBe(t);
+    }
+  });
+
+  it('still rejects a type that is not in the vocabulary', async () => {
+    await expect(pool.query(`select 'NOT_A_TYPE'::entity_type`)).rejects.toThrow();
   });
 
   it('is stable when the migrations run again', async () => {
