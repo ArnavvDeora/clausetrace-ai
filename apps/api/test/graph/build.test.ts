@@ -38,7 +38,7 @@ describe('buildGraph', () => {
     expect(ids(g)).toEqual(
       [
         'action:a1', 'decision:d1', 'decision:d2', 'document:doc1', 'meeting:m1', 'meeting:m2',
-        'person:arjun', 'person:priya', 'topic:SERVICE_NAME:log-shipper',
+        'person:arjun', 'person:priya', 'topic:SERVICE_NAME:billing-api', 'topic:SERVICE_NAME:log-shipper',
       ].sort(),
     );
     expect(g.truncated).toBe(false);
@@ -58,8 +58,19 @@ describe('buildGraph', () => {
     expect(edge(g, 'person:arjun', 'action:a1')?.type).toBe('owns');
   });
 
-  it('drops a topic that links only one thing', () => {
-    expect(ids(buildGraph(rows()))).not.toContain('topic:SERVICE_NAME:billing-api');
+  it('keeps a topic that links only one thing while the graph is small (under 15 nodes)', () => {
+    expect(ids(buildGraph(rows()))).toContain('topic:SERVICE_NAME:billing-api');
+  });
+
+  it('drops a topic that links only one thing once the graph is large enough to be noisy', () => {
+    const r = rows();
+    for (let i = 0; i < 12; i++) {
+      r.decisions.push({ id: `x${i}`, meetingId: 'm1', text: `Decision ${i}`, createdAt: '2026-11-02T10:00:00Z', lines: [] });
+    }
+    const g = buildGraph(r);
+    expect(g.nodes.length).toBeGreaterThanOrEqual(15);
+    expect(ids(g)).not.toContain('topic:SERVICE_NAME:billing-api');
+    expect(ids(g)).toContain('topic:SERVICE_NAME:log-shipper');
   });
 
   it('draws conflicts to the earlier decision and to the document, with their reasons', () => {
@@ -105,6 +116,6 @@ describe('buildGraph', () => {
 
   it('with a focus, returns that node and its neighbours two hops out', () => {
     const g = buildGraph(rows(), { focus: 'action:a1' });
-    expect(ids(g)).toEqual(['action:a1', 'decision:d2', 'meeting:m2', 'person:arjun', 'person:priya'].sort());
+    expect(ids(g)).toEqual(['action:a1', 'decision:d2', 'meeting:m2', 'person:arjun', 'person:priya', 'topic:SERVICE_NAME:billing-api'].sort());
   });
 });

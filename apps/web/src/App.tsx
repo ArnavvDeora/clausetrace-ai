@@ -124,8 +124,6 @@ function Shell(): JSX.Element {
               key={route.meetingId}
               apiUrl={API_URL}
               meetingId={route.meetingId}
-              theme={theme}
-              onToggleTheme={toggleTheme}
             />
           ) : route.view === 'graph' ? (
             orgId === null ? (

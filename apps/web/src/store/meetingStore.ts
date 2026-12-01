@@ -32,6 +32,8 @@ export interface MeetingMeta {
   severity: string;
   state: IncidentLifecycleState;
   createdAt: string;
+  /** When the meeting ended; null while it is live. The api sends it on every meeting fetch. */
+  closedAt?: string | null;
 }
 
 /**
@@ -82,6 +84,10 @@ export interface IncidentState {
   } | null;
   /** A non-incident meeting's summary exists; the header fetches it when this flips. */
   summaryReady: boolean;
+  /** When the server closed the meeting, from the meeting:closed channel; null while live. */
+  closedAt: string | null;
+  /** A title the server set after the meeting began (the notes name an untitled meeting). */
+  liveTitle: string | null;
   /** Decisions this meeting made that conflict with, or revise, the team's earlier ones. */
   contradictions: ContradictionEvent[];
   /** Where the team left off, written as the meeting opened. */
@@ -117,6 +123,8 @@ export function emptyState(): IncidentState {
     notes: null,
     meetingType: null,
     summaryReady: false,
+    closedAt: null,
+    liveTitle: null,
     contradictions: [],
     brief: null,
     agenda: [],
@@ -249,6 +257,10 @@ interface MeetingStore extends IncidentState {
   flush(): void;
   setConnection(status: ConnectionStatus): void;
   setMeeting(meta: MeetingMeta): void;
+  /** meeting:closed — the earliest close time wins, so a replay never moves it. */
+  setClosed(closedAt: string): void;
+  /** meeting:title — the server's latest title for the meeting. */
+  setLiveTitle(title: string): void;
   markPending(state: IncidentLifecycleState): void;
   dismissSuggestion(): void;
   focusEntity(entityId: string | null): void;
@@ -277,6 +289,14 @@ export const useMeetingStore = create<MeetingStore>((set) => ({
 
   setConnection(status) {
     set({ connection: status });
+  },
+
+  setClosed(closedAt) {
+    set((state) => (state.closedAt !== null && state.closedAt <= closedAt ? state : { closedAt }));
+  },
+
+  setLiveTitle(title) {
+    set({ liveTitle: title });
   },
 
   setMeeting(meta) {

@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type JSX } from 'react';
-import { Moon, Sun } from 'lucide-react';
 import { useMeetingStore } from '../store/meetingStore.js';
 import {
   closeMeeting,
@@ -18,7 +17,6 @@ import { SuggestionBar } from './SuggestionBar.js';
 import { requestIncidentState } from '../socket/client.js';
 import { PostmortemDialog } from './PostmortemDialog.js';
 import { initials, speakerAvatar, speakerOrder } from '../speakers.js';
-import type { Theme } from '../theme.js';
 
 /**
  * One line: what the meeting is, who is in it, and what can be done to it. The
@@ -27,13 +25,9 @@ import type { Theme } from '../theme.js';
 export function MeetingHeader({
   apiUrl,
   meetingId,
-  theme,
-  onToggleTheme,
 }: {
   apiUrl: string;
   meetingId: string;
-  theme?: Theme;
-  onToggleTheme?: () => void;
 }): JSX.Element {
   const meeting = useMeetingStore((s) => s.meeting);
   const connection = useMeetingStore((s) => s.connection);
@@ -64,19 +58,36 @@ export function MeetingHeader({
   const people = useMemo(() => speakerOrder(segments), [segments]);
   const lastSpeaker = segments.at(-1)?.speaker ?? null;
 
+  // The meeting row is the source of truth for the title and for when it ended: the api
+  // sends no event for the close itself, only the summary or post-mortem that follows
+  // minutes later. So the row is read on load, when a closure event lands, and every 10 s
+  // while the meeting looks live. A close that arrived by
+  // webhook is seen at the next poll, and a retitle (the notes name the meeting) as well.
+  const socketClosedAt = useMeetingStore((s) => s.closedAt);
+  const liveTitle = useMeetingStore((s) => s.liveTitle);
+  const closedAt = socketClosedAt ?? meeting?.closedAt ?? null;
   useEffect(() => {
     let cancelled = false;
-    void fetchMeeting(apiUrl, meetingId)
-      .then((meta) => {
-        if (!cancelled) setMeeting(meta);
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
+    const load = (): void => {
+      void fetchMeeting(apiUrl, meetingId)
+        .then((meta) => {
+          if (cancelled) return;
+          setMeeting(meta);
+          // A transient failure on the first fetch is not the meeting's verdict.
+          setFailed(false);
+        })
+        .catch(() => {
+          if (!cancelled && useMeetingStore.getState().meeting === null) setFailed(true);
+        });
+    };
+    load();
+    if (closedAt !== null) return () => { cancelled = true; };
+    const id = setInterval(load, 10_000);
     return () => {
       cancelled = true;
+      clearInterval(id);
     };
-  }, [apiUrl, meetingId, setMeeting]);
+  }, [apiUrl, meetingId, setMeeting, closedAt, summaryReady, postmortemId]);
 
   // Re-fetched when postmortemId changes, because closure finishes minutes after the
   // page loaded and the socket is what says so — one fetch at mount would miss it.
@@ -108,10 +119,12 @@ export function MeetingHeader({
 
   // One-second tick for the clock only. Nothing else subscribes to it, so the
   // transcript's re-render budget is untouched.
+  const stopped = closedAt !== null;
   useEffect(() => {
+    if (stopped) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [stopped]);
 
   if (failed) {
     return (
@@ -124,7 +137,7 @@ export function MeetingHeader({
     );
   }
 
-  const ended = closed || postmortem !== null || summary !== null;
+  const ended = closed || closedAt !== null || postmortem !== null || summary !== null;
 
   return (
     <>
@@ -138,7 +151,7 @@ export function MeetingHeader({
           <div className="flex min-w-0 flex-col">
             {/* The id stays one hover away for whoever needs it; a room reads the time. */}
             <h1 title={meetingId} className="truncate text-[15px] font-semibold text-fg-bright md:text-base">
-              {meeting?.title ?? 'Loading…'}
+              {liveTitle ?? meeting?.title ?? 'Loading…'}
             </h1>
             {meeting !== null && (
               <span className="flex gap-1.5 truncate text-[11px] text-fg-faint">
@@ -150,8 +163,8 @@ export function MeetingHeader({
                   })}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span data-testid="elapsed" title="Elapsed" className="font-mono tabular-nums">
-                  {elapsedLabel(meeting.createdAt, now)}
+                <span data-testid="elapsed" title={closedAt !== null ? 'Meeting length' : 'Elapsed'} className="font-mono tabular-nums">
+                  {elapsedLabel(meeting.createdAt, closedAt !== null ? Date.parse(closedAt) : now)}
                 </span>
               </span>
             )}
@@ -163,7 +176,7 @@ export function MeetingHeader({
               onChange={(t) => void setMeetingType(apiUrl, meetingId, t).catch(() => undefined)}
             />
           )}
-          <StatusPill connection={connection} health={health} />
+          <StatusPill connection={connection} health={health} ended={ended} />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -200,21 +213,6 @@ export function MeetingHeader({
             </div>
           )}
 
-          {onToggleTheme !== undefined && (
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label="Toggle light or dark theme"
-              className="rounded-full border border-edge bg-ink-panel p-1.5 hover:bg-ink-chip"
-            >
-              {theme === 'dark' ? (
-                <Sun className="size-4 text-amber-300" />
-              ) : (
-                <Moon className="size-4 text-indigo-600" />
-              )}
-            </button>
-          )}
-
           {postmortem !== null && (
             <button
               type="button"
@@ -223,6 +221,11 @@ export function MeetingHeader({
             >
               Open post-mortem
             </button>
+          )}
+          {summary === null && !ended && !isIncident && (
+            <span className="text-[11px] text-fg-faint" data-testid="summary-hint">
+              Summary will be ready when the meeting ends
+            </span>
           )}
           {viewing && postmortem !== null && (
             <PostmortemDialog postmortem={postmortem} onClose={() => setViewing(false)} />
@@ -248,7 +251,16 @@ export function MeetingHeader({
               onClick={() => {
                 setClosing(true);
                 void closeMeeting(apiUrl, meetingId)
-                  .then(() => setClosed(true))
+                  .then(() => {
+                    setClosed(true);
+                    // The row now carries closed_at, which freezes the clock at the real end.
+                    // Ignored if the room has moved to another meeting meanwhile.
+                    void fetchMeeting(apiUrl, meetingId)
+                      .then((m) => {
+                        if (useMeetingStore.getState().meeting?.id === m.id) setMeeting(m);
+                      })
+                      .catch(() => undefined);
+                  })
                   .catch(() => undefined)
                   .finally(() => setClosing(false));
               }}

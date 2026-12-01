@@ -424,7 +424,7 @@ function Mockup(): JSX.Element {
         onToggleTheme={toggle}
       />
       <div className="min-w-0 flex-1">
-        <MeetingView apiUrl="http://localhost:8080" meetingId={MEETING_ID} theme={theme} onToggleTheme={toggle} />
+        <MeetingView apiUrl="http://localhost:8080" meetingId={MEETING_ID} />
       </div>
     </div>
   );

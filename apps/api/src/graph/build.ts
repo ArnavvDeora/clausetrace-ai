@@ -79,7 +79,11 @@ export function buildGraph(rows: GraphRows, opts: { focus?: string; maxNodes?: n
     add({ id: `document:${doc.id}`, type: 'document', label: doc.filename, date: doc.uploadedAt, documentId: doc.id, evidence: doc.passages.map((p) => ({ label: p.locator || doc.filename, text: p.text })) });
   }
 
-  // A topic earns a node only by joining two things; one mention is noise.
+  // A topic earns a node only by joining two things; one mention is noise. A young team's
+  // graph has too few nodes for two meetings to share anything, so below this size a single
+  // mention is enough, or the first meeting would show no topics at all.
+  const MIN_NODES_FOR_STRICT_TOPICS = 15;
+  const minLinks = nodes.size < MIN_NODES_FOR_STRICT_TOPICS ? 1 : 2;
   const topicLinks = new Map<string, Set<string>>();
   for (const m of rows.mentions) {
     const from = `${m.from.kind}:${m.from.id}`;
@@ -88,7 +92,7 @@ export function buildGraph(rows: GraphRows, opts: { focus?: string; maxNodes?: n
     topicLinks.set(id, (topicLinks.get(id) ?? new Set()).add(from));
   }
   for (const [id, froms] of topicLinks) {
-    if (froms.size < 2) continue;
+    if (froms.size < minLinks) continue;
     add({ id, type: 'topic', label: id.split(':').slice(2).join(':'), evidence: [] });
     for (const from of froms) link(from, id, 'mentions');
   }

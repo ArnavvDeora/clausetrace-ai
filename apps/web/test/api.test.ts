@@ -71,8 +71,8 @@ describe('elapsedLabel', () => {
   const start = '2026-08-21T14:30:00.000Z';
   const at = (mins: number, secs = 0): number => Date.parse(start) + mins * 60000 + secs * 1000;
 
-  it('formats minutes and seconds', () => {
-    expect(elapsedLabel(start, at(7, 5))).toBe('07:05');
+  it('formats h:mm:ss', () => {
+    expect(elapsedLabel(start, at(7, 5))).toBe('0:07:05');
   });
 
   it('formats past an hour', () => {
@@ -80,11 +80,11 @@ describe('elapsedLabel', () => {
   });
 
   it('reads zero before any time has passed', () => {
-    expect(elapsedLabel(start, at(0))).toBe('00:00');
+    expect(elapsedLabel(start, at(0))).toBe('0:00:00');
   });
 
   it('does not go negative if a clock is skewed', () => {
-    expect(elapsedLabel(start, at(-5))).toBe('00:00');
+    expect(elapsedLabel(start, at(-5))).toBe('0:00:00');
   });
 });
 

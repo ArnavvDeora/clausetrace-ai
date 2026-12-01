@@ -83,3 +83,10 @@ describe('StatusPill — announced', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Offline');
   });
 });
+
+describe('StatusPill ended', () => {
+  it('says Ended when the meeting is closed, even if the socket is up', () => {
+    render(<StatusPill connection="live" health={null} ended />);
+    expect(screen.getByTestId('status-pill')).toHaveTextContent('Ended');
+  });
+});

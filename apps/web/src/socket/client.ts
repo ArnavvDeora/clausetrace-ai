@@ -3,6 +3,46 @@ import { ServerEventSchema, type IncidentState as IncidentLifecycleState } from 
 import { useMeetingStore, startFlushLoop } from '../store/meetingStore.js';
 import { announceUnauthorised, authToken } from '../auth.js';
 
+/**
+ * Two channels the shared event union does not carry yet: the server closing a meeting,
+ * and renaming one. Until the shared schema has them they are validated here and applied
+ * straight to the store, outside the ordered queue: both are idempotent facts, not a
+ * sequence.
+ */
+export interface MeetingClosedEvent {
+  meetingId: string;
+  closedAt: string;
+}
+export interface MeetingTitleEvent {
+  meetingId: string;
+  title: string;
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+
+export function parseMeetingClosed(raw: unknown): MeetingClosedEvent | null {
+  if (!isObject(raw) || raw.type !== 'meeting:closed') return null;
+  if (typeof raw.meetingId !== 'string' || typeof raw.closedAt !== 'string') return null;
+  return Number.isNaN(Date.parse(raw.closedAt)) ? null : { meetingId: raw.meetingId, closedAt: raw.closedAt };
+}
+
+export function parseMeetingTitle(raw: unknown): MeetingTitleEvent | null {
+  if (!isObject(raw) || raw.type !== 'meeting:title') return null;
+  if (typeof raw.meetingId !== 'string' || typeof raw.title !== 'string' || raw.title.trim() === '') return null;
+  return { meetingId: raw.meetingId, title: raw.title };
+}
+
+/** Applies a payload from either channel; exported so tests drive the same path as the socket. */
+export function applyMeetingFact(meetingId: string, raw: unknown): void {
+  const closed = parseMeetingClosed(raw);
+  if (closed !== null && closed.meetingId === meetingId) {
+    useMeetingStore.getState().setClosed(closed.closedAt);
+    return;
+  }
+  const titled = parseMeetingTitle(raw);
+  if (titled !== null && titled.meetingId === meetingId) useMeetingStore.getState().setLiveTitle(titled.title);
+}
+
 /** Every server->client channel the dashboard listens on (§5.3). */
 const SERVER_EVENTS = [
   'transcript:segment',
@@ -68,6 +108,9 @@ export function connectMeetingSocket(meetingId: string, url: string): () => void
       useMeetingStore.getState().enqueue(parsed.data);
     });
   }
+
+  socket.on('meeting:closed', (raw: unknown) => applyMeetingFact(meetingId, raw));
+  socket.on('meeting:title', (raw: unknown) => applyMeetingFact(meetingId, raw));
 
   setState = (state) => {
     // Marked pending here rather than applied: the change lands through the same

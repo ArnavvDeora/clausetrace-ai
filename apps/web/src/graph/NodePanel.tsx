@@ -45,6 +45,10 @@ export function NodePanel({
           Show in your documents →
         </a>
       )}
+      <h4 className="text-[11px] font-semibold uppercase tracking-label text-fg-faint">Evidence</h4>
+      {node.evidence.length === 0 && (
+        <p className="text-[13px] text-fg-faint">No quoted evidence is stored for this node; its links are below.</p>
+      )}
       {node.evidence.length > 0 && (
         <section className="flex flex-col gap-2">
           {node.evidence.map((e, i) => (

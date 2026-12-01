@@ -46,13 +46,13 @@ export async function setMeetingType(
   await expectOk(res, 'set meeting type');
 }
 
-/** mm:ss under an hour, h:mm:ss beyond it. Clamped at zero against clock skew. */
+/** h:mm:ss always, so the clock never changes width at the hour. Clamped at zero against clock skew. */
 export function elapsedLabel(fromIso: string, nowMs: number): string {
   const total = Math.max(0, Math.floor((nowMs - Date.parse(fromIso)) / 1000));
   const hours = Math.floor(total / 3600);
   const minutes = String(Math.floor((total % 3600) / 60)).padStart(2, '0');
   const seconds = String(total % 60).padStart(2, '0');
-  return hours === 0 ? `${minutes}:${seconds}` : `${hours}:${minutes}:${seconds}`;
+  return `${hours}:${minutes}:${seconds}`;
 }
 
 /** Null when the meeting has not been closed yet — which is not an error. */

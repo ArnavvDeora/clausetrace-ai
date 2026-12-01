@@ -3,12 +3,14 @@ import type { PipelineHealthEvent } from '@clausetrace/shared';
 import type { ConnectionStatus } from '../store/meetingStore.js';
 
 const STYLES = {
+  Ended: 'border-edge bg-ink-chip text-fg-mid',
   Live: 'border-signal-ok/35 bg-signal-ok/5 text-signal-ok',
   Degraded: 'border-signal-warn/35 bg-signal-warn/5 text-signal-warn',
   Offline: 'border-signal-bad/35 bg-signal-bad/5 text-signal-bad',
 } as const;
 
 const DOTS = {
+  Ended: 'bg-fg-faint',
   Live: 'bg-signal-ok animate-pulse',
   Degraded: 'bg-signal-warn',
   Offline: 'bg-signal-bad',
@@ -40,12 +42,16 @@ export function degradedDetail(health: PipelineHealthEvent): string {
 export function StatusPill({
   connection,
   health,
+  ended = false,
 }: {
   connection: ConnectionStatus;
   health: PipelineHealthEvent | null;
+  /** The meeting is closed: nothing is live, whatever the socket says. */
+  ended?: boolean;
 }): JSX.Element {
-  const label: keyof typeof STYLES =
-    connection !== 'live'
+  const label: keyof typeof STYLES = ended
+    ? 'Ended'
+    : connection !== 'live'
       ? 'Offline'
       : health !== null && health.status !== 'OK'
         ? 'Degraded'
