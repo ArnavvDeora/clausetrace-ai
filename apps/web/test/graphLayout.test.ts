@@ -33,3 +33,29 @@ describe('layoutGraph', () => {
     expect([...a.entries()]).toEqual([...b.entries()]);
   });
 });
+
+describe('layout helpers', () => {
+  it('truncates to 24 characters with an ellipsis', async () => {
+    const { truncateLabel } = await import('../src/graph/layout.js');
+    expect(truncateLabel('short')).toBe('short');
+    expect(truncateLabel('x'.repeat(40))).toHaveLength(24);
+    expect(truncateLabel('x'.repeat(40)).endsWith('…')).toBe(true);
+  });
+
+  it('draws busier nodes larger', async () => {
+    const { nodeRadius } = await import('../src/graph/layout.js');
+    expect(nodeRadius('decision', 6)).toBeGreaterThan(nodeRadius('decision', 1));
+  });
+
+  it('keeps long-labelled neighbours apart', () => {
+    const g: Graph = {
+      nodes: Array.from({ length: 6 }, (_, i) => ({ id: `n${i}`, type: 'decision' as const, label: 'A fairly long decision label', evidence: [] })),
+      edges: [],
+      truncated: false,
+    };
+    const pos = [...layoutGraph(g, { width: 960, height: 640 }).values()];
+    for (let i = 0; i < pos.length; i++)
+      for (let j = i + 1; j < pos.length; j++)
+        expect(Math.hypot(pos[i]!.x - pos[j]!.x, pos[i]!.y - pos[j]!.y)).toBeGreaterThan(40);
+  });
+});

@@ -1,10 +1,16 @@
-import { useEffect, useMemo, useState, type JSX } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { select } from 'd3-selection';
+import { zoom as d3Zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from 'd3-zoom';
+import { drag as d3Drag } from 'd3-drag';
+import { Maximize, Minus, Plus, RotateCcw } from 'lucide-react';
 import { fetchGraph, type Graph, type NodeType } from '../api.js';
-import { layoutGraph, NODE_COLOURS } from './layout.js';
+import { degrees, layoutGraph, nodeRadius, NODE_COLOURS, truncateLabel } from './layout.js';
 import { NodePanel } from './NodePanel.js';
 
 const WIDTH = 960;
 const HEIGHT = 640;
+/** Labels of ordinary nodes appear once the picture is zoomed in this far. */
+const LABEL_ZOOM = 1.6;
 const TYPES: Array<{ type: NodeType; label: string }> = [
   { type: 'meeting', label: 'Meetings' },
   { type: 'decision', label: 'Decisions' },
@@ -15,6 +21,45 @@ const TYPES: Array<{ type: NodeType; label: string }> = [
 ];
 const CONFLICT = new Set(['contradicts', 'updates']);
 
+type Point = { x: number; y: number };
+
+/** A distinct outline per type, so the graph and its legend never rely on colour alone. */
+export function shapePath(type: NodeType, r: number): string {
+  switch (type) {
+    case 'meeting': {
+      const pts = Array.from({ length: 6 }, (_, i) => {
+        const a = (Math.PI / 3) * i - Math.PI / 6;
+        return `${(Math.cos(a) * r * 1.1).toFixed(2)},${(Math.sin(a) * r * 1.1).toFixed(2)}`;
+      });
+      return `M${pts.join('L')}Z`;
+    }
+    case 'decision':
+      return `M0,${-r * 1.3}L${r * 1.3},0L0,${r * 1.3}L${-r * 1.3},0Z`;
+    case 'action':
+      return `M${-r},${-r}H${r}V${r}H${-r}Z`;
+    case 'document':
+      return `M0,${-r * 1.2}L${r * 1.15},${r * 0.9}L${-r * 1.15},${r * 0.9}Z`;
+    case 'topic':
+      return `M${-r},0a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0`;
+    case 'person':
+      return `M${-r},0a${r},${r} 0 1,0 ${2 * r},0a${r},${r} 0 1,0 ${-2 * r},0`;
+  }
+}
+
+function ShapeIcon({ type, size = 14 }: { type: NodeType; size?: number }): JSX.Element {
+  const r = size / 2 - 2;
+  return (
+    <svg width={size} height={size} viewBox={`${-size / 2} ${-size / 2} ${size} ${size}`} aria-hidden="true">
+      <path
+        d={shapePath(type, r)}
+        fill={type === 'topic' ? 'none' : NODE_COLOURS[type]}
+        stroke={NODE_COLOURS[type]}
+        strokeWidth={2}
+      />
+    </svg>
+  );
+}
+
 /** The team's memory as one picture: who decided what, where, and what it conflicts with. */
 export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }): JSX.Element {
   const [graph, setGraph] = useState<Graph | null>(null);
@@ -22,6 +67,13 @@ export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
   const [hidden, setHidden] = useState<Set<NodeType>>(new Set());
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  // Nodes the reader has placed by hand. Double-click gives a node back to the layout.
+  const [pinned, setPinned] = useState<Map<string, Point>>(new Map());
+  const [view, setView] = useState<{ x: number; y: number; k: number }>({ x: 0, y: 0, k: 1 });
+  const svgRef = useRef<SVGSVGElement>(null);
+  const worldRef = useRef<SVGGElement>(null);
+  const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -43,37 +95,145 @@ export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
     const ids = new Set(nodes.map((n) => n.id));
     return { ...graph, nodes, edges: graph.edges.filter((e) => ids.has(e.source) && ids.has(e.target)) };
   }, [graph, hidden]);
-  const positions = useMemo(() => (visible ? layoutGraph(visible, { width: WIDTH, height: HEIGHT }) : new Map()), [visible]);
-  // Fitted to the drawing, so a young team's handful of nodes fills the card instead
-  // of floating in the middle of it. Never tighter than a minimum, so two nodes do not
-  // become two giant dots; room on the right for labels.
-  const viewBox = useMemo(() => {
-    const points = [...positions.values()] as Array<{ x: number; y: number }>;
-    if (points.length === 0) return `0 0 ${WIDTH} ${HEIGHT}`;
-    const xs = points.map((p) => p.x);
-    const ys = points.map((p) => p.y);
-    const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const w = Math.max(maxX - minX + 220, 420);
-    const h = Math.max(maxY - minY + 80, 280);
-    const cx = (minX + maxX) / 2 + 70;
-    const cy = (minY + maxY) / 2;
-    return `${cx - w / 2} ${cy - h / 2} ${w} ${h}`;
-  }, [positions]);
+  const laidOut = useMemo(
+    () => (visible ? layoutGraph(visible, { width: WIDTH, height: HEIGHT }) : new Map<string, Point>()),
+    [visible],
+  );
+  const where = useCallback((id: string): Point | undefined => pinned.get(id) ?? laidOut.get(id), [pinned, laidOut]);
+  const degree = useMemo(() => (visible ? degrees(visible) : new Map<string, number>()), [visible]);
   const byId = useMemo(() => new Map((graph?.nodes ?? []).map((n) => [n.id, n])), [graph]);
   const q = query.trim().toLowerCase();
+
+  // What is one hop from the node in focus (selected, else hovered): they keep their labels
+  // and full strength; with a selection, everything else steps back.
+  const focus = selected ?? hovered;
+  const near = useMemo(() => {
+    const s = new Set<string>();
+    if (focus === null || visible === null) return s;
+    s.add(focus);
+    for (const e of visible.edges) {
+      if (e.source === focus) s.add(e.target);
+      if (e.target === focus) s.add(e.source);
+    }
+    return s;
+  }, [focus, visible]);
+
+  const applyTransform = useCallback((t: ZoomTransform): void => {
+    const svg = svgRef.current;
+    const z = zoomRef.current;
+    if (svg === null || z === null) return;
+    select(svg).call(z.transform, t);
+  }, []);
+
+  /** The transform that frames the given points inside the canvas. */
+  const fitTo = useCallback(
+    (points: Point[]): ZoomTransform => {
+      if (points.length === 0) return zoomIdentity;
+      const xs = points.map((p) => p.x);
+      const ys = points.map((p) => p.y);
+      const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const pad = 70;
+      const k = Math.min(1.5, Math.max(0.3, Math.min((WIDTH - 2 * pad) / Math.max(maxX - minX, 1), (HEIGHT - 2 * pad) / Math.max(maxY - minY, 1))));
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+      return zoomIdentity.translate(WIDTH / 2 - cx * k, HEIGHT / 2 - cy * k).scale(k);
+    },
+    [],
+  );
+  const fit = useCallback(() => {
+    const pts = (visible?.nodes ?? []).map((n) => where(n.id)).filter((p): p is Point => p !== undefined);
+    applyTransform(fitTo(pts));
+  }, [visible, where, applyTransform, fitTo]);
+
+  const ready = visible !== null && visible.nodes.length > 0;
+
+  // Zoom and pan. Pressing on a node is the drag's, so the zoom stays out of its way; a
+  // double-click unpins a node, so the zoom's own double-click is off.
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (svg === null) return;
+    const z = d3Zoom<SVGSVGElement, unknown>()
+      .extent([
+        [0, 0],
+        [WIDTH, HEIGHT],
+      ])
+      .scaleExtent([0.3, 6])
+      .filter((event: Event) => {
+        const target = event.target as Element | null;
+        if (target?.closest?.('[data-node-id]')) return false;
+        return event.type === 'wheel' || !(event as MouseEvent).button;
+      })
+      .on('zoom', (event: { transform: ZoomTransform }) => {
+        const t = event.transform;
+        setView({ x: t.x, y: t.y, k: t.k });
+      });
+    zoomRef.current = z;
+    select(svg).call(z).on('dblclick.zoom', null);
+    return () => {
+      select(svg).on('.zoom', null);
+      zoomRef.current = null;
+    };
+  }, [ready]);
+
+  // Frame the drawing whenever the set of nodes changes.
+  useEffect(() => {
+    if (ready) fit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-frame on the nodes, not on every drag
+  }, [laidOut]);
+
+  // Dragging a node pins it where it is dropped.
+  useEffect(() => {
+    const svg = svgRef.current;
+    const world = worldRef.current;
+    if (svg === null || world === null) return;
+    const behaviour = d3Drag<SVGGElement, unknown>()
+      .container(world)
+      .clickDistance(4)
+      // Synthetic mouse events carry no window (tests, some assistive tech); d3 would throw on them.
+      .filter((event: MouseEvent) => event.view !== null && !event.ctrlKey && !event.button)
+      .on('drag', function (event: { x: number; y: number }) {
+        const id = (this as SVGGElement).getAttribute('data-node-id');
+        if (id === null) return;
+        setPinned((m) => new Map(m).set(id, { x: event.x, y: event.y }));
+      });
+    select(svg).selectAll<SVGGElement, unknown>('g[data-node-id]').call(behaviour);
+  }, [visible]);
+
+  // Searching brings the first match to the middle of the canvas.
+  useEffect(() => {
+    if (q === '' || visible === null) return;
+    const hit = visible.nodes.find((n) => n.label.toLowerCase().includes(q));
+    const p = hit ? where(hit.id) : undefined;
+    if (!p) return;
+    const k = Math.max(view.k, 1.4);
+    applyTransform(zoomIdentity.translate(WIDTH / 2 - p.x * k, HEIGHT / 2 - p.y * k).scale(k));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- centre when the search changes, not on every zoom
+  }, [q]);
 
   if (failed) return <p className="p-6 text-fg-mid">The graph could not be loaded.</p>;
   if (visible === null) return <p className="p-6 text-fg-faint">Drawing your team’s memory…</p>;
 
   const node = selected ? byId.get(selected) : undefined;
+  const zoomBy = (factor: number): void => {
+    const svg = svgRef.current;
+    const z = zoomRef.current;
+    if (svg !== null && z !== null) select(svg).call(z.scaleBy, factor);
+  };
+  const nudge = (id: string, dx: number, dy: number): void => {
+    const p = where(id);
+    if (p) setPinned((m) => new Map(m).set(id, { x: p.x + dx, y: p.y + dy }));
+  };
+  const counts = new Map<NodeType, number>();
+  for (const n of graph?.nodes ?? []) counts.set(n.type, (counts.get(n.type) ?? 0) + 1);
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-4 p-4 md:p-6">
       <header className="flex flex-col gap-3">
         <div>
           <h1 className="text-xl font-semibold text-fg-bright">Team knowledge graph</h1>
           <p className="mt-0.5 text-xs text-fg-mid">
-            Meetings, decisions, people, topics and documents, with conflicts drawn in red. Choose a node to see
-            what it rests on.
+            Meetings, decisions, people, topics and documents, with conflicts drawn in red. Drag a node to pin it
+            (double-click to release), scroll to zoom, choose a node to see what it rests on.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -88,7 +248,7 @@ export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
           {TYPES.map((t) => (
             <label
               key={t.type}
-              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-edge bg-ink-panel px-2.5 py-1 text-[12px] text-fg-mid has-[:checked]:text-fg"
+              className="flex cursor-pointer items-center gap-1.5 rounded-full border border-edge bg-ink-panel px-2.5 py-1 text-[12px] text-fg-mid has-[:checked]:text-fg has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-signal-info"
             >
               <input
                 type="checkbox"
@@ -103,8 +263,9 @@ export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
                   })
                 }
               />
-              <span aria-hidden="true" style={{ color: NODE_COLOURS[t.type] }}>●</span>
+              <ShapeIcon type={t.type} />
               {t.label}
+              <span className="text-fg-faint">{counts.get(t.type) ?? 0}</span>
             </label>
           ))}
           {graph?.truncated && <span className="text-[12px] text-signal-warn">Showing the most recent 300 items.</span>}
@@ -112,63 +273,176 @@ export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
       </header>
 
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="min-h-[24rem] overflow-hidden rounded-2xl border border-edge bg-ink-panel shadow-sm lg:col-span-8 lg:min-h-0">
+        <div className="relative min-h-[24rem] overflow-hidden rounded-2xl border border-edge bg-ink-panel shadow-sm lg:col-span-8 lg:min-h-0">
           {visible.nodes.length === 0 ? (
             <p className="p-6 text-fg-faint">Nothing yet. Hold a meeting or upload a document, and it appears here.</p>
           ) : (
-            <svg viewBox={viewBox} className="size-full" role="img" aria-label="Knowledge graph">
-              {visible.edges.map((e) => {
-                const a = positions.get(e.source);
-                const b = positions.get(e.target);
-                if (!a || !b) return null;
-                return (
-                  <line
-                    key={`${e.source}-${e.target}-${e.type}`}
-                    x1={a.x}
-                    y1={a.y}
-                    x2={b.x}
-                    y2={b.y}
-                    stroke={
-                      e.type === 'contradicts' ? '#f43f5e' : e.type === 'updates' ? '#f59e0b' : 'rgb(var(--c-edge-btn))'
-                    }
-                    strokeWidth={CONFLICT.has(e.type) ? 2.5 : 1}
-                    strokeDasharray={e.type === 'mentions' ? '3 3' : CONFLICT.has(e.type) ? '6 4' : undefined}
-                  />
-                );
-              })}
-              {visible.nodes.map((n) => {
-                const p = positions.get(n.id);
-                if (!p) return null;
-                const match = q === '' || n.label.toLowerCase().includes(q);
-                const big = n.type === 'meeting' || n.type === 'document';
-                return (
-                  <g
-                    key={n.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`${n.type}: ${n.label}`}
-                    data-match={String(q !== '' && match)}
-                    opacity={match ? 1 : 0.25}
-                    transform={`translate(${p.x},${p.y})`}
-                    onClick={() => setSelected(n.id)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') setSelected(n.id);
-                    }}
-                    className="cursor-pointer"
-                  >
-                    <circle
-                      r={(big ? 9 : 6) + (selected === n.id ? 3 : 0)}
-                      fill={NODE_COLOURS[n.type]}
-                      stroke={selected === n.id ? 'rgb(var(--c-fg-bright))' : 'none'}
-                      strokeWidth={2}
-                    />
-                    <text x={big ? 13 : 10} y={4} fontSize={10} fontWeight={big ? 600 : 400} fill="rgb(var(--c-fg-mid))">
-                      {n.label.length > 32 ? `${n.label.slice(0, 31)}…` : n.label}
-                    </text>
-                  </g>
-                );
-              })}
-            </svg>
+            <>
+              <svg
+                ref={svgRef}
+                viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+                className="size-full cursor-grab touch-none active:cursor-grabbing"
+                role="img"
+                aria-label="Knowledge graph"
+              >
+                <g ref={worldRef} transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
+                  {visible.edges.map((e) => {
+                    const a = where(e.source);
+                    const b = where(e.target);
+                    if (!a || !b) return null;
+                    const touches = focus !== null && (e.source === focus || e.target === focus);
+                    return (
+                      <line
+                        key={`${e.source}-${e.target}-${e.type}`}
+                        x1={a.x}
+                        y1={a.y}
+                        x2={b.x}
+                        y2={b.y}
+                        opacity={selected !== null && !touches ? 0.12 : 1}
+                        stroke={
+                          e.type === 'contradicts' ? '#f43f5e' : e.type === 'updates' ? '#f59e0b' : 'rgb(var(--c-edge-btn))'
+                        }
+                        strokeWidth={(CONFLICT.has(e.type) ? 2.5 : 1) / Math.sqrt(view.k)}
+                        strokeDasharray={e.type === 'mentions' ? '3 3' : CONFLICT.has(e.type) ? '6 4' : undefined}
+                      />
+                    );
+                  })}
+                  {visible.nodes.map((n) => {
+                    const p = where(n.id);
+                    if (!p) return null;
+                    const match = q === '' || n.label.toLowerCase().includes(q);
+                    const isSel = selected === n.id;
+                    const r = nodeRadius(n.type, degree.get(n.id) ?? 0);
+                    const dimmed = selected !== null && !near.has(n.id);
+                    const labelled =
+                      n.type === 'meeting' || near.has(n.id) || view.k >= LABEL_ZOOM || (q !== '' && match);
+                    const isPinned = pinned.has(n.id);
+                    return (
+                      <g
+                        key={n.id}
+                        data-node-id={n.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`${n.type}: ${n.label}`}
+                        aria-pressed={isSel}
+                        data-match={String(q !== '' && match)}
+                        data-pinned={String(isPinned)}
+                        opacity={!match ? 0.25 : dimmed ? 0.2 : 1}
+                        transform={`translate(${p.x},${p.y})`}
+                        onClick={() => setSelected(n.id)}
+                        onDoubleClick={() =>
+                          setPinned((m) => {
+                            const next = new Map(m);
+                            next.delete(n.id);
+                            return next;
+                          })
+                        }
+                        onMouseEnter={() => setHovered(n.id)}
+                        onMouseLeave={() => setHovered((h) => (h === n.id ? null : h))}
+                        onFocus={() => setHovered(n.id)}
+                        onBlur={() => setHovered((h) => (h === n.id ? null : h))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelected(n.id);
+                          } else if (e.key === 'ArrowLeft') nudge(n.id, -12, 0);
+                          else if (e.key === 'ArrowRight') nudge(n.id, 12, 0);
+                          else if (e.key === 'ArrowUp') nudge(n.id, 0, -12);
+                          else if (e.key === 'ArrowDown') nudge(n.id, 0, 12);
+                          else if (e.key === 'Escape') {
+                            setPinned((m) => {
+                              const next = new Map(m);
+                              next.delete(n.id);
+                              return next;
+                            });
+                          } else return;
+                          if (e.key.startsWith('Arrow')) e.preventDefault();
+                        }}
+                        className="cursor-pointer outline-none [&:focus-visible>path]:stroke-[rgb(var(--c-signal-info))]"
+                      >
+                        <title>{n.label}</title>
+                        <path
+                          d={shapePath(n.type, r + (isSel ? 2 : 0))}
+                          fill={n.type === 'topic' ? 'rgb(var(--c-ink-panel))' : NODE_COLOURS[n.type]}
+                          stroke={isSel ? 'rgb(var(--c-fg-bright))' : isPinned ? 'rgb(var(--c-fg-mid))' : NODE_COLOURS[n.type]}
+                          strokeWidth={isSel || isPinned ? 2.5 : 1.5}
+                          strokeDasharray={isPinned && !isSel ? '2 2' : undefined}
+                        />
+                        {labelled && (
+                          <text
+                            x={r + 6}
+                            y={4}
+                            fontSize={10 / Math.sqrt(view.k)}
+                            fontWeight={n.type === 'meeting' ? 600 : 400}
+                            fill="rgb(var(--c-fg-mid))"
+                            stroke="rgb(var(--c-ink-panel))"
+                            strokeWidth={3}
+                            strokeLinejoin="round"
+                            paintOrder="stroke"
+                            pointerEvents="none"
+                          >
+                            {truncateLabel(n.label)}
+                          </text>
+                        )}
+                      </g>
+                    );
+                  })}
+                </g>
+              </svg>
+              <div
+                role="group"
+                aria-label="Graph view controls"
+                className="absolute right-3 top-3 flex items-center gap-1 rounded-xl border border-edge bg-ink-panel/90 p-1 shadow-sm"
+              >
+                <button type="button" aria-label="Zoom in" title="Zoom in" onClick={() => zoomBy(1.4)} className={CTRL}>
+                  <Plus className="size-4" aria-hidden="true" />
+                </button>
+                <button type="button" aria-label="Zoom out" title="Zoom out" onClick={() => zoomBy(1 / 1.4)} className={CTRL}>
+                  <Minus className="size-4" aria-hidden="true" />
+                </button>
+                <button type="button" onClick={fit} title="Fit everything in view" className={`${CTRL} gap-1 px-2 text-[12px]`}>
+                  <Maximize className="size-3.5" aria-hidden="true" />
+                  Fit
+                </button>
+                <button
+                  type="button"
+                  title="Release every pinned node and re-frame"
+                  onClick={() => {
+                    setPinned(new Map());
+                    setSelected(null);
+                    const pts = (visible?.nodes ?? []).map((n) => laidOut.get(n.id)).filter((p): p is Point => p !== undefined);
+                    applyTransform(fitTo(pts));
+                  }}
+                  className={`${CTRL} gap-1 px-2 text-[12px]`}
+                >
+                  <RotateCcw className="size-3.5" aria-hidden="true" />
+                  Reset
+                </button>
+              </div>
+              <ul
+                aria-label="Legend"
+                className="absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] list-none flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-edge bg-ink-panel/90 px-3 py-1.5 text-[11px] text-fg-mid shadow-sm"
+              >
+                {TYPES.map((t) => (
+                  <li key={t.type} className="flex items-center gap-1">
+                    <ShapeIcon type={t.type} size={12} />
+                    {t.label}
+                  </li>
+                ))}
+                <li className="flex items-center gap-1">
+                  <svg width="22" height="8" aria-hidden="true">
+                    <line x1="0" y1="4" x2="22" y2="4" stroke="#f43f5e" strokeWidth="2.5" strokeDasharray="6 4" />
+                  </svg>
+                  Contradicts
+                </li>
+                <li className="flex items-center gap-1">
+                  <svg width="22" height="8" aria-hidden="true">
+                    <line x1="0" y1="4" x2="22" y2="4" stroke="#f59e0b" strokeWidth="2.5" strokeDasharray="6 4" />
+                  </svg>
+                  Updates
+                </li>
+              </ul>
+            </>
           )}
         </div>
         <div className="flex min-h-0 flex-col gap-3 rounded-2xl border border-edge bg-ink-panel p-4 shadow-sm lg:col-span-4">
@@ -179,7 +453,7 @@ export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
               <h2 className="text-sm font-semibold text-fg-bright">Node evidence</h2>
               <p className="text-xs text-fg-mid">
                 Choose any node to see the meeting it came from, the words a decision was made in, or the document
-                passage.
+                passage. Everything one step away stays lit; the rest steps back.
               </p>
             </>
           )}
@@ -188,3 +462,6 @@ export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
     </div>
   );
 }
+
+const CTRL =
+  'inline-flex items-center justify-center rounded-lg p-1.5 text-fg-mid hover:bg-ink-chip hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal-info';
