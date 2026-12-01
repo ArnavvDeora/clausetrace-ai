@@ -30,7 +30,9 @@ export function createMeetingCloser(deps: {
     console.log(JSON.stringify({ msg: 'meeting closed', meetingId: existing.id, reason }));
     deps.onClosed?.(existing.id, existing.channelId, { ...closed, reason });
     const where = await meetingPlatform(deps.pool, existing.id);
-    if (where?.platform === 'recall' && where.externalId && deps.recall) {
+    // Recall said the bot is out (call_ended, done, fatal): asking it to leave only errors.
+    const botAlreadyOut = reason.startsWith('recall:');
+    if (where?.platform === 'recall' && where.externalId && deps.recall && !botAlreadyOut) {
       void deps.recall.leaveCall(where.externalId).catch((err: unknown) =>
         console.error(JSON.stringify({ msg: 'recall leave failed', meetingId: existing.id }), err),
       );

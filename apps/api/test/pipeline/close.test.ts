@@ -89,7 +89,7 @@ describe('the meeting closer', () => {
     });
     const results = await Promise.all([
       close({ id, channelId: null }, 'socket'),
-      close({ id, channelId: null }, 'recall:done'),
+      close({ id, channelId: null }, 'user'),
       close({ id, channelId: null }, 'idle'),
     ]);
     expect(results.filter((r) => r !== null)).toHaveLength(1);
