@@ -66,7 +66,11 @@ describe('Call 1 tag bar checklist', () => {
 
   it('also holds for the script text in the testing guide, when it is available', () => {
     const path = new URL('../../../docs/partner-testing-guide.txt', import.meta.url);
-    if (!existsSync(path)) return;
+    if (!existsSync(path)) {
+      // Embedded lines above are the source of truth; the guide is only an extra check.
+      if (process.env.CT_REQUIRE_GUIDE) throw new Error('docs/partner-testing-guide.txt expected but missing');
+      return;
+    }
     const guide = readFileSync(path, 'utf8');
     const from = guide.indexOf('==== CALL 1');
     const to = guide.indexOf('==== CHECK AFTER CALL 1');
@@ -98,7 +102,7 @@ describe('new entity types', () => {
 
   it('HTTP_STATUS only when said as a status', () => {
     expect(of('it returned a 502 on staging', 'HTTP_STATUS')).toEqual(['502']);
-    expect(of('we keep getting a 404.', 'HTTP_STATUS')).toEqual(['404']);
+    expect(of('the API keeps returning a 404.', 'HTTP_STATUS')).toEqual(['404']);
     expect(of('a 502 error from the gateway', 'HTTP_STATUS')).toEqual(['502']);
     expect(of('status 503', 'HTTP_STATUS')).toEqual(['503']);
     expect(of('under 500 milliseconds', 'HTTP_STATUS')).toEqual([]);
@@ -164,6 +168,11 @@ describe('ordinary sentences produce no chips', () => {
     'We sold 300 shirts and 3600 stickers last year.',
     'The node was far away and the guard was on duty.',
     'Thanks, everyone, that was a good meeting.',
+    'I scored a 450 on the exam.',
+    'We expect a 500.',
+    'I got the 500 from the vendor.',
+    'I have no memory of this, it was three days ago.',
+    'Wait a few seconds, we have 300 users.',
   ];
   for (const s of SENTENCES) {
     it(`"${s.slice(0, 40)}"`, () => expect(found(s)).toEqual([]));

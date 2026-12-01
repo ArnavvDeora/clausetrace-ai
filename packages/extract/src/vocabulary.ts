@@ -26,6 +26,22 @@ export const INSTANCE_SPOKEN_RE = /\bt[234][ag]?\s+(?:nano|micro|small|medium|la
 export const HTTP_STATUS_RE =
   /(?<=\b(?:a|an|the|got|get|gets|getting|with|returns?|returned|returning|throws?|threw|gave|gives?|giving|status|code|http|error|saw|see|seeing)\s+(?:status\s+|code\s+|error\s+)?)[45]\d\d(?=\s*(?:[.,;:!?)\]]|$)|\s+(?:error|errors|status|response|code|on|from|when|after|again|page|instead|but|because|while|every|which)\b)/gi;
 
+/** The status codes HTTP actually defines; "a 450" or "a 500." in small talk is not one. */
+const REAL_STATUS = new Set<number>([
+  ...Array.from({ length: 19 }, (_, i) => 400 + i),
+  ...Array.from({ length: 6 }, (_, i) => 421 + i),
+  428, 429, 431, 451,
+  ...Array.from({ length: 12 }, (_, i) => 500 + i),
+]);
+const HTTP_CONTEXT =
+  /\b(?:http|https|status|error|errors|response|responses|returns?|returned|returning|throws?|threw|webhook|endpoint|api|server|gateway|proxy|time[\s-]?out|timing out|failing|fails|failed|nginx|staging|production|prod|issue|bug|incident|alert)\b/i;
+
+/** A real HTTP status number, in a line that is about requests or failures. */
+export function acceptStatus(m: RegExpMatchArray, text: string): boolean {
+  if (/^[45]xx$/i.test(m[0])) return true;
+  return REAL_STATUS.has(Number(m[0])) && HTTP_CONTEXT.test(text);
+}
+
 /** "502 error", "503 service unavailable", and the class names 4xx / 5xx. */
 export const HTTP_STATUS_NOUN_RE =
   /(?<![\w.])(?:[45]\d\d(?=\s+(?:error|errors|status|response|bad gateway|gateway timeout|not found|internal server error|service unavailable)\b)|[45]xx(?![\w]))/gi;
@@ -53,16 +69,43 @@ export const QUANTITY_WORDS_RE = new RegExp(String.raw`\b(${NUM_PHRASE})[\s-](${
 /** 300 and 3600 are the usual token lifetimes; bare, they only count next to expiry words. */
 export const BARE_SECONDS_RE = /(?<![\w.,$])(?:300|3600)(?![\w]|[.,]\d)/g;
 
-export const EXPIRY_CONTEXT = /\b(?:seconds?|secs?|expir\w*|ttl|time[\s-]?out\w*)\b/i;
+/** Words that make a bare 300 or 3600 a token lifetime. */
+const EXPIRY_WORDS = /\b(?:expir\w*|ttl|time[\s-]?out\w*|tokens?|jwt)\b/i;
+
+/** A few words either side of a match, so context has to be next to the number. */
+function around(m: RegExpMatchArray, text: string, words: number, clause: boolean): string {
+  const start = m.index ?? 0;
+  const end = start + m[0].length;
+  let before = text.slice(0, start);
+  let after = text.slice(end);
+  if (clause) {
+    before = before.split(/[.?!;]/).pop() ?? '';
+    after = after.split(/[.?!;]/)[0] ?? '';
+  }
+  const tail = before.split(/\s+/).filter(Boolean).slice(-words).join(' ');
+  const head = after.split(/\s+/).filter(Boolean).slice(0, words).join(' ');
+  return `${tail} ${head}`;
+}
+
+export function acceptBareSeconds(m: RegExpMatchArray, text: string): boolean {
+  return EXPIRY_WORDS.test(around(m, text, 12, false));
+}
 const TECH_CONTEXT =
-  /\b(?:ttl|expir\w*|time[\s-]?out\w*|tim(?:e|ing)\s+out|tokens?|cache\w*|latenc\w+|p\d{2}|cpu|memory|disk|retention|lifetime|refresh|session|rate[\s-]?limit\w*|throttl\w*|delay\w*|uptime|backoff|interval|response time|load time|sla|slo|qps|rps)\b/i;
+  /\b(?:ttl|expir\w*|time[\s-]?out\w*|tim(?:e|ing)\s+out|tokens?|cache\w*|latenc\w+|p\d{2}|cpu|retention|lifetime|rate[\s-]?limit\w*|throttl\w*|uptime|backoff|response time|load time|sla|slo|qps|rps)\b/i;
 
 const HARD_UNIT_RE = new RegExp(`^(?:${HARD_UNITS})$`, 'i');
 
-/** Accept a quantity when its unit is unambiguous, or the text is technical. */
+/**
+ * Accept a quantity when its unit is unambiguous, or a technical word is right next to
+ * it (same clause, a few words). "three days ago" and "a few seconds, we have 300
+ * users" are everyday talk; "expires in one hour" and "TTL sixty seconds" are not.
+ */
 export function acceptQuantity(m: RegExpMatchArray, text: string): boolean {
   const unit = m[m.length - 1] ?? '';
-  return HARD_UNIT_RE.test(unit) || TECH_CONTEXT.test(text);
+  if (HARD_UNIT_RE.test(unit)) return true;
+  const end = (m.index ?? 0) + m[0].length;
+  if (/^\s*(?:ago|from now|earlier|later)\b/i.test(text.slice(end))) return false;
+  return TECH_CONTEXT.test(around(m, text, 8, true));
 }
 
 const WORD_VALUES: Record<string, number> = {

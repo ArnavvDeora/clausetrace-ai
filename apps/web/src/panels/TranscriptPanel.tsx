@@ -78,8 +78,12 @@ export function TranscriptPanel(): JSX.Element {
   // one click rather than a scroll through the whole call.
   const firstHighlighted = highlighted[0];
   useEffect(() => {
-    if (firstHighlighted !== undefined) scrollToSegment(firstHighlighted);
-  }, [firstHighlighted]);
+    if (firstHighlighted === undefined) return;
+    // A filter could hide the very line the note cites.
+    setLineFilter(null);
+    filterSpeaker(null);
+    scrollToSegment(firstHighlighted);
+  }, [firstHighlighted, filterSpeaker]);
 
   // Following an entity steps through the lines that name it, from the first.
   const followed = entities.find((e) => e.entityId === focusedEntityId) ?? null;
@@ -113,9 +117,13 @@ export function TranscriptPanel(): JSX.Element {
   const tagOf = useMemo(() => new Map(segments.map((s) => [s.segmentId, tagLine(s.text)])), [segments]);
   const tagCounts = useMemo(() => {
     const counts: Record<ShownTag, number> = { issue: 0, fix: 0, decision: 0, action: 0, question: 0 };
-    for (const t of tagOf.values()) if (t !== 'info') counts[t] += 1;
+    // Interim lines are still being said and carry no pill, so they are not counted.
+    for (const s of segments) {
+      const t = tagOf.get(s.segmentId);
+      if (s.isFinal && t !== undefined && t !== 'info') counts[t] += 1;
+    }
     return counts;
-  }, [tagOf]);
+  }, [tagOf, segments]);
 
   const bySpeaker = speakerFilter === null ? segments : segments.filter((s) => s.speaker === speakerFilter);
   const shown = lineFilter === null ? bySpeaker : bySpeaker.filter((s) => tagOf.get(s.segmentId) === lineFilter);

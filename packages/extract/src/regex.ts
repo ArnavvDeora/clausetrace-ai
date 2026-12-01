@@ -1,8 +1,8 @@
 import { ENTITY_TYPES, type EntityType, type ExtractedEntity } from './types.js';
 import {
-  AUDIT_COLUMN_RE, BARE_SECONDS_RE, COLUMN_CONTEXT, EXPIRY_CONTEXT, HTTP_STATUS_NOUN_RE,
+  AUDIT_COLUMN_RE, BARE_SECONDS_RE, COLUMN_CONTEXT, HTTP_STATUS_NOUN_RE,
   HTTP_STATUS_RE, INSTANCE_RE, INSTANCE_SPOKEN_RE, METRIC_RE, QUANTITY_DIGITS_RE,
-  QUANTITY_PERCENT_RE, QUANTITY_WORDS_RE, SPOKEN_ID_RE, TECH_RE, acceptQuantity,
+  QUANTITY_PERCENT_RE, QUANTITY_WORDS_RE, SPOKEN_ID_RE, TECH_RE, acceptBareSeconds, acceptQuantity, acceptStatus,
   canonicalIdentifier, canonicalMetric, canonicalQuantity, canonicalTech,
 } from './vocabulary.js';
 
@@ -41,12 +41,12 @@ const PATTERNS: ReadonlyArray<{
   { type: 'INSTANCE', re: INSTANCE_SPOKEN_RE },
   { type: 'VERSION', re: /(?<![\w.])v\d+(?:\.\d+){1,2}(?!\w|\.\d)/gi },
   { type: 'VERSION', re: /(?<![\w.])\d+\.\d+\.\d+(?!\w|\.\d)/g },
-  { type: 'HTTP_STATUS', re: HTTP_STATUS_RE },
-  { type: 'HTTP_STATUS', re: HTTP_STATUS_NOUN_RE },
+  { type: 'HTTP_STATUS', re: HTTP_STATUS_RE, accept: acceptStatus },
+  { type: 'HTTP_STATUS', re: HTTP_STATUS_NOUN_RE, accept: acceptStatus },
   { type: 'QUANTITY', re: QUANTITY_DIGITS_RE, accept: acceptQuantity },
   { type: 'QUANTITY', re: QUANTITY_PERCENT_RE },
   { type: 'QUANTITY', re: QUANTITY_WORDS_RE, accept: acceptQuantity },
-  { type: 'QUANTITY', re: BARE_SECONDS_RE, accept: (_m, text) => EXPIRY_CONTEXT.test(text) },
+  { type: 'QUANTITY', re: BARE_SECONDS_RE, accept: acceptBareSeconds },
   { type: 'METRIC', re: METRIC_RE },
   { type: 'SERVICE_NAME', re: /\b[a-z][a-z0-9]*(?:-[a-z0-9]+)+\b/g },
   { type: 'TECH', re: TECH_RE },

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TranscriptSegmentEvent } from '@clausetrace/shared';
 import { useMeetingStore } from '../src/store/meetingStore.js';
@@ -377,5 +377,27 @@ describe('TranscriptPanel: Jump to live (CT-14)', () => {
     const button = screen.getByRole('button', { name: /jump to live/i });
     fireEvent.click(button);
     expect(screen.queryByRole('button', { name: /jump to live/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('TranscriptPanel: filters and citations', () => {
+  it('resets the line filter when a note cites a line, so the line is visible', async () => {
+    load([
+      evAt('a', '1-0', 'Should we use Redis?', 'Arnav', 0),
+      evAt('b', '2-0', 'Okay, hi everyone', 'Riya', 30),
+    ]);
+    render(<TranscriptPanel />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /^Questions/ }));
+    expect(screen.queryByText('Okay, hi everyone')).not.toBeInTheDocument();
+    act(() => useMeetingStore.getState().highlightSegments(['b']));
+    expect(await screen.findByText('Okay, hi everyone')).toBeInTheDocument();
+  });
+
+  it('does not count an interim line in the tag counts', () => {
+    useMeetingStore.getState().enqueue({ ...evAt('a', '1-0', 'Should we use Redis?', 'Arnav', 0), isFinal: false });
+    useMeetingStore.getState().flush();
+    render(<TranscriptPanel />);
+    expect(screen.getByRole('button', { name: /^Questions\s*0$/ })).toBeInTheDocument();
   });
 });

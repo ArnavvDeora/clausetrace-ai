@@ -13,21 +13,38 @@ export const LINE_TAGS: readonly LineTag[] = ['issue', 'fix', 'decision', 'actio
 /** A decision being put off is the opposite of a decision. */
 const DEFERRAL = /\b(?:decide|decision)\b[^.?!]*\b(?:next time|later|tomorrow|next week)\b|\bnot sure yet\b/i;
 
+/**
+ * Decision phrasing is deliberately narrow: "let's do a quick intro" and "we stay late"
+ * are not decisions. A decision names itself ("let's decide", "that's final") or points
+ * at the thing chosen ("we stay on Postgres", "let's do both").
+ */
 const DECISION =
-  /\blet'?s decide\b|\bwe stay\b|\bthat'?s final\b|\blet'?s do\b|\bwe(?:'ll| will) go with\b|\bwe(?:'ve| have) decided\b|\bdecided to\b|\bagreed\b/i;
+  /\blet'?s decide\b|\bwe stay on\b|\bthat'?s final\b|\blet'?s do (?:both|it that way|that|this)\b|\bwe(?:'ll| will) go with\b|\bwe(?:'ve| have) decided\b|\bdecided to\b|\bagreed\b/i;
+
+/** A request that hands work over. "Can you see my screen?" does not. */
+const ASSIGN =
+  /\b(?:can|could|would) you (?:please )?(?:take|fix|do|add|open|file|create|make|update|send|write|look|handle|own|set up|deploy|review|bump|ship|prepare|draft|follow|check (?:the|that|this|on))\b/i;
 const ACTION =
-  /\bi'?ll\b|\bi will\b|\bcan you\b|\bcould you\b|\bwill do\b|\bby (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|eod|end of)\b|\baction item\b|\b(?:open|make|file|create) (?:a|an) (?:ticket|issue)\b/i;
+  /\bi'?ll (?!be\b|have\b|say\b|tell\b|think\b|admit\b|try to be\b)|\bi will (?!be\b|have\b|say\b|tell\b|think\b|admit\b)|\bwill do\b|\bby (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|eod|end of)\b|\baction item\b|\b(?:open|make|file|create) (?:a|an) (?:ticket|issue)\b/i;
 const QUESTION = /\?|\bshould we\b|\bdo we\b|\bdoes (?:it|that|this)\b|\bare we\b/i;
-const FIX = /\bfix(?:ed|es)?\b|\badd (?:an? )?(?:composite )?index\b|\bbump\b|\bcache\b|\bpatch\b|\broll ?back\b|\bworkaround\b|\bhotfix\b/i;
-const ISSUE =
-  /\bcrash\w*|\bslow\b|\bfail(?:s|ed|ing|ure)?\b|\berrors?\b|\btime[\s-]?outs?\b|\btim(?:e|ing) out\b|\bbug\b|\bbroken\b|\boutage\b|\bexception\b|\bcomplain\w*|\bdown\b/i;
+/** Verbs that say a fix is being made; these win over problem words in the same line. */
+const FIX_VERB =
+  /\bfix(?:ed|es)?\b|\badd (?:an? )?(?:composite )?index\b|\bbump\b|\bpatch\b|\broll ?back\b|\bworkaround\b|\bhotfix\b/i;
+/** A bare noun like "cache" is only a weak hint of a fix; a problem word outranks it. */
+const FIX_WEAK = /\bcache\b/i;
+const ISSUE_STRONG =
+  /\bcrash\w*|\bslow\b|\bfail(?:s|ed|ing|ure)?\b|\berrors?\b|\bbug\b|\bbroken\b|\boutage\b|\bexception\b|\bcomplain\w*|\b(?:is|was|are|went|goes|gone|keeps going) down\b|\bstale\b/i;
+const ISSUE_WEAK = /\btime[\s-]?outs?\b|\btim(?:e|ing) out\b/i;
 
 export function tagLine(text: string): LineTag {
   if (DECISION.test(text) && !DEFERRAL.test(text)) return 'decision';
-  if (ACTION.test(text)) return 'action';
+  if (ASSIGN.test(text)) return 'action';
   if (QUESTION.test(text)) return 'question';
-  if (FIX.test(text)) return 'fix';
-  if (ISSUE.test(text)) return 'issue';
+  if (ACTION.test(text)) return 'action';
+  if (FIX_VERB.test(text)) return 'fix';
+  if (ISSUE_STRONG.test(text)) return 'issue';
+  if (FIX_WEAK.test(text)) return 'fix';
+  if (ISSUE_WEAK.test(text)) return 'issue';
   return 'info';
 }
 

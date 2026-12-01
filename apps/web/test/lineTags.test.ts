@@ -22,6 +22,18 @@ describe('tagLine', () => {
     ['Cache the cart for a minute.', 'fix'],
     ['Okay, hi, can everyone hear me', 'info'],
     ['Thanks, everyone.', 'info'],
+    ['Can you see my screen?', 'question'],
+    ['Can you hear me?', 'question'],
+    ["I'll be honest, great demo", 'info'],
+    ['Kabir, can you fix that by Friday?', 'action'],
+    ["Let's do a quick intro", 'info'],
+    ['We stay late on Fridays', 'info'],
+    ["Let's do both, index first", 'decision'],
+    ['We stay on Postgres', 'decision'],
+    ['scroll down a bit', 'info'],
+    ['let me break it down', 'info'],
+    ['checkout is down', 'issue'],
+    ['The cache is stale and errors crashing', 'issue'],
   ];
   for (const [text, expected] of CASES) {
     it(`${expected}: ${text}`, () => expect(tag(text)).toBe(expected));
