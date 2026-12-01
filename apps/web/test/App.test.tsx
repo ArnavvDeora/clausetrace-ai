@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { useMeetingStore } from '../src/store/meetingStore.js';
 import { App } from '../src/App.js';
 
@@ -56,12 +56,12 @@ describe('App', () => {
 });
 
 describe('App columns', () => {
-  it('gives notes the whole column outside incidents', () => {
+  it('shows the entity bar in every meeting, not only incidents', () => {
     useMeetingStore.setState({
       meetingType: { type: 'planning', source: 'ai', confidence: 0.9, reason: null },
     });
     render(<App />);
-    expect(screen.queryByLabelText('Entities')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Entities')).toBeInTheDocument();
   });
 
   it('keeps entities in an incident', () => {
@@ -78,13 +78,13 @@ describe('App tabs', () => {
     const userEvent = (await import('@testing-library/user-event')).default;
     render(<App />);
     await screen.findByText('Checkout failures');
-    await userEvent.click(screen.getByRole('tab', { name: /agenda & state/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /agenda & state/i }));
     expect(await screen.findByRole('listitem', { current: 'step' })).toHaveTextContent('DETECTED');
   });
 
   it('opens the copilot on memory, which is the product', () => {
     render(<App />);
-    expect(screen.getByRole('tab', { name: /memory/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /seen before/i })).toHaveAttribute('aria-selected', 'true');
   });
 });
 
@@ -168,9 +168,9 @@ describe('brief and agenda in the room', () => {
     });
     // Each lives behind its tab: the brief with the live AI, the agenda with the notes.
     const userEvent = (await import('@testing-library/user-event')).default;
-    await userEvent.click(screen.getByRole('tab', { name: /live ai/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /suggestions/i }));
     expect(screen.getByText('Sessions are in Redis.')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('tab', { name: /agenda/i }));
+    fireEvent.click(screen.getByRole('tab', { name: /agenda/i }));
     expect(screen.getByRole('button', { name: 'Session store' })).toBeInTheDocument();
   });
 });

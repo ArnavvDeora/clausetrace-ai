@@ -37,3 +37,10 @@ describe('AskBox', () => {
     expect(ask).not.toHaveBeenCalled();
   });
 });
+
+describe('AskBox placeholder', () => {
+  it('is short', () => {
+    render(<AskBox ask={async () => ({ answer: '', citations: [], answeredBy: 'retrieval' })} />);
+    expect(screen.getByPlaceholderText('Ask team memory…')).toBeInTheDocument();
+  });
+});

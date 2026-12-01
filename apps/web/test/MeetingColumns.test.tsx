@@ -14,7 +14,7 @@ function setWidth(w: number): void {
 }
 
 afterEach(() => {
-  setWidth(1024);
+  setWidth(1400);
   vi.restoreAllMocks();
 });
 

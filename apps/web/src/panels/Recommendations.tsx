@@ -53,9 +53,10 @@ function Card({
             aria-label={`Dismiss: ${text}`}
             title="Not now"
             onClick={onDismiss}
-            className="rounded p-0.5 text-fg-faint hover:bg-ink-raised hover:text-fg-mid"
+            className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[11px] text-fg-faint hover:bg-ink-raised hover:text-fg-mid"
           >
-            <X className="size-3.5" />
+            <X className="size-3" aria-hidden="true" />
+            Dismiss
           </button>
         )}
       </div>
@@ -85,7 +86,7 @@ function Card({
             onClick={() => highlight(segmentIds)}
             className="text-[11px] text-signal-info hover:underline"
           >
-            Why? {segmentIds.length === 1 ? '1 line' : `${segmentIds.length} lines`}
+            Why this?
           </button>
         )}
       </div>

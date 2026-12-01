@@ -1,14 +1,32 @@
 import { useState, type JSX } from 'react';
-import { AlertTriangle, GitPullRequest } from 'lucide-react';
+import {
+  AlertTriangle,
+  CalendarClock,
+  ChevronDown,
+  ChevronRight,
+  GitPullRequest,
+  User,
+} from 'lucide-react';
 import type { Playbook } from '@clausetrace/playbooks';
 import type { MeetingNotes, NoteBullet } from '@clausetrace/shared';
 import { useMeetingStore } from '../store/meetingStore.js';
 
+/** Outcomes first, discussion last: what a reader came for, in the order they want it. */
+const ORDER = ['decisions', 'action_items', 'open_questions'];
+function rank(key: string): number {
+  if (key === 'discussion') return 1000;
+  const i = ORDER.indexOf(key);
+  return i === -1 ? 100 : i;
+}
+
+/** The action item's due date, when the notes carry one (added to the shared schema in parallel). */
+type Due = { phrase: string; date: string | null };
+
 /**
  * One rendering for notes wherever they appear — live in the panel, and frozen in a
  * closed meeting's summary — so the two never drift apart. Empty sections are left
- * out: a heading over nothing is noise, not structure. Each bullet is a button that
- * lights up the transcript lines it came from, which is how a reader checks a note.
+ * out. Sections open and close, with their counts on the header; discussion starts
+ * closed. A bullet lights up the transcript lines it came from, and "N cited" lists them.
  */
 export function NotesSections({
   playbook,
@@ -23,72 +41,156 @@ export function NotesSections({
   const tickets = useMeetingStore((s) => s.tickets);
   const highlighted = useMeetingStore((s) => s.highlightedSegmentIds);
   const highlight = useMeetingStore((s) => s.highlightSegments);
+  const segments = useMeetingStore((s) => s.segments);
   const pressedKey = highlighted.join('|');
   // A decision the room is about to regret is marked where it is written down too.
   const contradictions = useMeetingStore((s) => s.contradictions);
   const conflicted = new Set(contradictions.map((c) => c.decision));
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [showCited, setShowCited] = useState<Record<string, boolean>>({});
+  const lineById = new Map(segments.map((seg) => [seg.segmentId, seg]));
+
+  const ordered = [...playbook.sections].sort((a, b) => rank(a.key) - rank(b.key));
 
   return (
-    <div className="flex flex-col gap-5 px-4 py-3">
-      {playbook.sections.map((section) => {
+    <div className="flex flex-col gap-3 px-4 pb-3">
+      {ordered.map((section) => {
         const bullets = sections[section.key] ?? [];
         if (bullets.length === 0) return null;
+        // Discussion is context, not outcome: it stays closed until someone wants it.
+        const expanded = open[section.key] ?? section.key !== 'discussion';
+        const bodyId = `notes-${section.key}`;
         return (
-          <section key={section.key}>
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-label text-fg-faint">
-              {section.title} <span className="font-normal">({bullets.length})</span>
+          <section key={section.key} data-section={section.key}>
+            <h3 className="sticky top-0 z-10 -mx-4 bg-ink-panel px-4 py-1.5">
+              <button
+                type="button"
+                aria-expanded={expanded}
+                aria-controls={bodyId}
+                onClick={() => setOpen((o) => ({ ...o, [section.key]: !expanded }))}
+                className="flex w-full items-center gap-1.5 text-left text-[11px] font-semibold uppercase tracking-label text-fg-faint hover:text-fg-mid focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal-info"
+              >
+                {expanded ? (
+                  <ChevronDown className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="size-3.5" aria-hidden="true" />
+                )}
+                {section.title}
+                <span className="rounded-full bg-ink-chip px-1.5 font-normal normal-case text-fg-mid">
+                  {bullets.length}
+                </span>
+              </button>
             </h3>
-            <ul className={`flex list-none flex-col ${carded(section.key) ? 'gap-2' : 'gap-0.5'}`}>
-              {bullets.map((b) => {
-                const pressed = pressedKey !== '' && pressedKey === b.segmentIds.join('|');
-                const conflict = section.key === 'decisions' && conflicted.has(b.text);
-                return (
-                  <li
-                    key={b.text}
-                    data-segment-ids={b.segmentIds.join(' ')}
-                    data-conflict={conflict ? 'true' : undefined}
-                    className={`flex items-start gap-1 ${
-                      carded(section.key)
-                        ? `rounded-xl border p-1.5 ${
-                            conflict ? 'border-signal-bad/40 bg-signal-bad/10' : 'border-transparent bg-ink-chip'
-                          }`
-                        : ''
-                    }`}
-                  >
-                    <button
-                      type="button"
-                      aria-pressed={pressed}
-                      onClick={() => highlight(b.segmentIds)}
-                      title="Show the lines this rests on"
-                      className={`flex min-w-0 flex-1 gap-2 rounded-lg px-2 py-1 text-left text-[13.5px] leading-snug text-fg-body hover:bg-ink-raised/60 ${
-                        pressed ? 'bg-ink-raised ring-1 ring-signal-info/50' : ''
+            {expanded && (
+              <ul id={bodyId} className={`mt-1 flex list-none flex-col ${carded(section.key) ? 'gap-2' : 'gap-0.5'}`}>
+                {bullets.map((b) => {
+                  const pressed = pressedKey !== '' && pressedKey === b.segmentIds.join('|');
+                  const conflict = section.key === 'decisions' && conflicted.has(b.text);
+                  const isAction = section.key === 'action_items';
+                  const due = (b as { due?: Due }).due;
+                  const citedKey = `${section.key}:${b.text}`;
+                  const citedOpen = showCited[citedKey] === true;
+                  return (
+                    <li
+                      key={b.text}
+                      data-segment-ids={b.segmentIds.join(' ')}
+                      data-conflict={conflict ? 'true' : undefined}
+                      className={`flex flex-col gap-1 ${
+                        carded(section.key)
+                          ? `rounded-xl border p-1.5 ${
+                              conflict ? 'border-signal-bad/40 bg-signal-bad/10' : 'border-transparent bg-ink-chip'
+                            }`
+                          : ''
                       }`}
                     >
-                      {!carded(section.key) && (
-                        <span aria-hidden="true" className="mt-[7px] size-1.5 flex-none rounded-full bg-signal-info" />
+                      <div className="flex items-start gap-1">
+                        <button
+                          type="button"
+                          aria-pressed={pressed}
+                          onClick={() => highlight(b.segmentIds)}
+                          title="Show the lines this rests on"
+                          className={`flex min-w-0 flex-1 gap-2 rounded-lg px-2 py-1 text-left text-[13.5px] leading-snug text-fg-body hover:bg-ink-raised/60 ${
+                            pressed ? 'bg-ink-raised ring-1 ring-signal-info/50' : ''
+                          }`}
+                        >
+                          {!carded(section.key) && (
+                            <span aria-hidden="true" className="mt-[7px] size-1.5 flex-none rounded-full bg-signal-info" />
+                          )}
+                          <span className="min-w-0">{b.text}</span>
+                          {conflict && (
+                            <AlertTriangle
+                              className="mt-0.5 size-4 flex-none text-signal-bad"
+                              aria-label="Conflicts with team memory"
+                            />
+                          )}
+                        </button>
+                        {isAction && (
+                          <IssueControl ticket={tickets[b.text]} file={fileTicket ? () => fileTicket(b) : undefined} />
+                        )}
+                      </div>
+                      {(isAction || b.segmentIds.length > 0) && (
+                        <div className="flex flex-wrap items-center gap-1.5 px-2 pb-0.5">
+                          {isAction && (
+                            <>
+                              <span
+                                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-ink-panel px-2 py-0.5 text-[11px] font-medium ${
+                                  b.owner ? 'text-fg-mid' : 'text-fg-faint'
+                                }`}
+                              >
+                                <User className="size-3" aria-hidden="true" />
+                                {b.owner ? b.owner : 'Unassigned'}
+                              </span>
+                              {due !== undefined && (
+                                <span
+                                  title={due.phrase}
+                                  className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-ink-panel px-2 py-0.5 text-[11px] font-medium text-fg-mid"
+                                >
+                                  <CalendarClock className="size-3" aria-hidden="true" />
+                                  {due.date !== null ? `${due.phrase} · ${due.date}` : due.phrase}
+                                </span>
+                              )}
+                            </>
+                          )}
+                          {b.segmentIds.length > 0 && (
+                            <button
+                              type="button"
+                              aria-expanded={citedOpen}
+                              aria-label={`${b.segmentIds.length} cited ${b.segmentIds.length === 1 ? "line" : "lines"}`}
+                              onClick={() => {
+                                setShowCited((c) => ({ ...c, [citedKey]: !citedOpen }));
+                                if (!citedOpen) highlight(b.segmentIds);
+                              }}
+                              className="whitespace-nowrap rounded font-mono text-[10px] text-signal-info hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal-info"
+                            >
+                              {b.segmentIds.length} cited
+                            </button>
+                          )}
+                        </div>
                       )}
-                      <span className="min-w-0">
-                        {b.text}
-                        {b.owner ? (
-                          <span className="ml-2 whitespace-nowrap rounded-full bg-ink-panel px-2 py-0.5 text-[11px] font-medium text-fg-mid">
-                            {b.owner}
-                          </span>
-                        ) : null}
-                        <span className="ml-1.5 whitespace-nowrap font-mono text-[10px] text-signal-info">
-                          {b.segmentIds.length > 0 ? `${b.segmentIds.length} cited` : ''}
-                        </span>
-                      </span>
-                      {conflict && (
-                        <AlertTriangle className="mt-0.5 size-4 flex-none text-signal-bad" aria-label="Conflicts with team memory" />
+                      {citedOpen && (
+                        <ul className="mx-2 flex list-none flex-col gap-1 border-l-2 border-edge-strong pl-2 text-[12px] text-fg-mid">
+                          {b.segmentIds.map((id) => {
+                            const line = lineById.get(id);
+                            return (
+                              <li key={id}>
+                                {line !== undefined ? (
+                                  <>
+                                    <span className="font-semibold text-fg">{line.speaker ?? 'Unknown'}: </span>
+                                    {line.text}
+                                  </>
+                                ) : (
+                                  <span className="text-fg-faint">That line is not loaded in this view.</span>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
                       )}
-                    </button>
-                    {section.key === 'action_items' && (
-                      <IssueControl ticket={tickets[b.text]} file={fileTicket ? () => fileTicket(b) : undefined} />
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </section>
         );
       })}

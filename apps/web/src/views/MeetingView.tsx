@@ -207,8 +207,8 @@ export function MeetingView({ apiUrl, meetingId }: { apiUrl: string; meetingId: 
           value={rightTab}
           onChange={setRightTab}
           tabs={[
-            { id: 'memory', label: 'Memory', badge: matchCount },
-            { id: 'live', label: 'Live AI', badge: liveCount },
+            { id: 'memory', label: 'Seen before', badge: matchCount },
+            { id: 'live', label: 'Suggestions', badge: liveCount },
           ]}
         />
       </div>

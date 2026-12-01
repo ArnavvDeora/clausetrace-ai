@@ -8,3 +8,6 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
     disconnect(): void {}
   };
 }
+
+// A desktop window: the meeting room shows columns from 1100 px and tabs below it.
+Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1400 });

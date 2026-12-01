@@ -119,9 +119,14 @@ export function DocumentsPanel({
         </p>
       )}
       {docs !== null && docs.length === 0 && (
-        <p className="rounded-2xl border border-dashed border-edge-strong p-8 text-center text-sm text-fg-faint">
-          No documents yet. Upload a policy, runbook or spec, up to 10 MB, and ClauseTrace will hold meetings to it.
-        </p>
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-edge-strong p-10 text-center">
+          <FileText className="size-8 text-signal-info" aria-hidden="true" />
+          <p className="text-sm font-semibold text-fg-bright">Upload a policy document</p>
+          <p className="max-w-md text-sm text-fg-mid">
+            No documents yet. Add a policy, runbook or spec (PDF, Word, Markdown or text, up to 10 MB) and ClauseTrace
+            will hold meetings to it: questions cite it, and a decision that contradicts it is flagged live.
+          </p>
+        </div>
       )}
       <div className="flex flex-col gap-3">
         {docs?.map((d) => (

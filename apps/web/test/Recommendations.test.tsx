@@ -107,7 +107,7 @@ describe('Recommendations', () => {
   it('lights up the lines a recommendation rests on', async () => {
     arrive([ADVICE]);
     render(<Recommendations onAddAgenda={vi.fn()} />);
-    await userEvent.click(screen.getByRole('button', { name: /why\? 2 lines/i }));
+    await userEvent.click(screen.getByRole("button", { name: /why this/i }));
     expect(useMeetingStore.getState().highlightedSegmentIds).toEqual(['s1', 's2']);
   });
 

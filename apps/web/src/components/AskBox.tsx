@@ -70,7 +70,7 @@ export function AskBox({
         aria-label="Ask your team's memory"
         value={question}
         onChange={(e) => setQuestion(e.target.value)}
-        placeholder="Ask team memory — e.g. what did we decide about sessions?"
+        placeholder="Ask team memory…"
         className="min-w-0 flex-1 bg-transparent py-1 text-[13px] text-fg-bright placeholder:text-fg-faint focus:outline-none"
       />
       <button
