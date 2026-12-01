@@ -235,3 +235,34 @@ export async function setTitleIfUnchanged(pool: Pool, meetingId: string, from: s
   ]);
   return (rowCount ?? 0) > 0;
 }
+
+/** Open meetings opened in the last `withinMs`: what a restarted api resumes consuming. */
+export async function openMeetingIds(pool: Pool, withinMs: number): Promise<string[]> {
+  const { rows } = await pool.query<{ id: string }>(
+    `select id from meetings
+      where closed_at is null
+        and created_at > now() - make_interval(secs => $1::double precision / 1000)
+      order by created_at`,
+    [withinMs],
+  );
+  return rows.map((r) => r.id);
+}
+
+/**
+ * Open meetings older than `olderThanMs` with no final line for `quietMs`: left "Live"
+ * by a crash or an old bug. Closed as stale, without a summary.
+ */
+export async function staleMeetings(pool: Pool, olderThanMs: number, quietMs: number): Promise<string[]> {
+  const { rows } = await pool.query<{ id: string }>(
+    `select m.id
+       from meetings m
+       left join transcript_segments s on s.meeting_id = m.id and s.is_final
+      where m.closed_at is null
+        and m.created_at <= now() - make_interval(secs => $1::double precision / 1000)
+      group by m.id
+     having max(s.created_at) is null
+         or max(s.created_at) < now() - make_interval(secs => $2::double precision / 1000)`,
+    [olderThanMs, quietMs],
+  );
+  return rows.map((r) => r.id);
+}

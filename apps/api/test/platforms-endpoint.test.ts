@@ -233,7 +233,8 @@ describe('sending ClauseTrace into a Meet or Teams call', () => {
     expect(infos[0]!.reason).toBe('recall:done');
     expect(Number.isNaN(Date.parse(infos[0]!.closedAt))).toBe(false);
     await new Promise((r) => setTimeout(r, 20));
-    expect(recall.left).toEqual([botId]);
+    // Recall said the bot is out: no leave_call that could only error.
+    expect(recall.left).toEqual([]);
   });
 
   it('matches a webhook by the meeting id in the bot metadata when the bot id is unknown', async () => {

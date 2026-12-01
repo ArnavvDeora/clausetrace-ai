@@ -2,12 +2,14 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { Pool } from 'pg';
 import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
-import { createOrg, createMeeting, getMeeting } from '../../src/db/meetings.js';
+import { createOrg, createMeeting, getMeeting, closeMeeting } from '../../src/db/meetings.js';
 import { linkPlatform } from '../../src/db/platforms.js';
 import {
   createMeetingCloser,
   createSourceEndWatcher,
+  resumeOpenMeetings,
   sweepIdleMeetings,
+  sweepStaleMeetings,
 } from '../../src/pipeline/close.js';
 
 describe('the source-end watcher', () => {
@@ -89,7 +91,7 @@ describe('the meeting closer', () => {
     });
     const results = await Promise.all([
       close({ id, channelId: null }, 'socket'),
-      close({ id, channelId: null }, 'recall:done'),
+      close({ id, channelId: null }, 'user'),
       close({ id, channelId: null }, 'idle'),
     ]);
     expect(results.filter((r) => r !== null)).toHaveLength(1);
@@ -121,4 +123,41 @@ describe('the inactivity sweeper', () => {
     expect((await getMeeting(pool, talking))!.closedAt).toBeNull();
     expect((await getMeeting(pool, quiet))!.closedAt).not.toBeNull();
   }, 60_000); // the sweep also closes other test files' stale meetings in the shared test database
+});
+
+describe('after an api restart (I1, M5)', () => {
+  it('resumes consuming every open, recent meeting, and no closed one', async () => {
+    const open = await createMeeting(pool, { orgId, title: 'Still live', severity: 'SEV-3' });
+    const done = await createMeeting(pool, { orgId, title: 'Over', severity: 'SEV-3' });
+    await closeMeeting(pool, done);
+    const consumed: string[] = [];
+    await resumeOpenMeetings(pool, (id) => consumed.push(id));
+    expect(consumed).toContain(open);
+    expect(consumed).not.toContain(done);
+  });
+
+  it('does not sweep a meeting whose audio still flows, though no line was saved for 10 minutes', async () => {
+    const live = await createMeeting(pool, { orgId, title: 'Unsaved but live', severity: 'SEV-3' });
+    await line(live, 'u-1', 11);
+    const close = createMeetingCloser({ pool });
+    const closed = await sweepIdleMeetings(pool, close, {
+      lastActivityMs: async (id) => (id === live ? Date.now() - 30_000 : null),
+    });
+    expect(closed).not.toContain(live);
+    expect((await getMeeting(pool, live))!.closedAt).toBeNull();
+  }, 60_000);
+
+  it('closes a quiet meeting left open for over 12 hours as stale', async () => {
+    const old = await createMeeting(pool, { orgId, title: 'Left open', severity: 'SEV-3' });
+    await pool.query(`update meetings set created_at = now() - interval '13 hours' where id = $1`, [old]);
+    const oldButLive = await createMeeting(pool, { orgId, title: 'Long call', severity: 'SEV-3' });
+    await pool.query(`update meetings set created_at = now() - interval '13 hours' where id = $1`, [oldButLive]);
+    await line(oldButLive, 'ol-1', 1);
+    const reasons: string[] = [];
+    const close = createMeetingCloser({ pool, onClosed: (id, _c, info) => reasons.push(`${id}:${info.reason}`) });
+    const closed = await sweepStaleMeetings(pool, close);
+    expect(closed).toContain(old);
+    expect(closed).not.toContain(oldButLive);
+    expect(reasons).toContain(`${old}:stale`);
+  }, 60_000);
 });

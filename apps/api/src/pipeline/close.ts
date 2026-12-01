@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import { closeMeeting, getMeeting, idleMeetings } from '../db/meetings.js';
+import { closeMeeting, getMeeting, idleMeetings, openMeetingIds, staleMeetings } from '../db/meetings.js';
 import { meetingPlatform } from '../db/platforms.js';
 import type { RecallClient } from '../integrations/recall.js';
 
@@ -30,7 +30,9 @@ export function createMeetingCloser(deps: {
     console.log(JSON.stringify({ msg: 'meeting closed', meetingId: existing.id, reason }));
     deps.onClosed?.(existing.id, existing.channelId, { ...closed, reason });
     const where = await meetingPlatform(deps.pool, existing.id);
-    if (where?.platform === 'recall' && where.externalId && deps.recall) {
+    // Recall said the bot is out (call_ended, done, fatal): asking it to leave only errors.
+    const botAlreadyOut = reason.startsWith('recall:');
+    if (where?.platform === 'recall' && where.externalId && deps.recall && !botAlreadyOut) {
       void deps.recall.leaveCall(where.externalId).catch((err: unknown) =>
         console.error(JSON.stringify({ msg: 'recall leave failed', meetingId: existing.id }), err),
       );
@@ -112,7 +114,22 @@ export const IDLE_WITHIN_MS = 12 * 60 * 60_000;
  * The safety net: a live meeting with no final transcript line for 10 minutes (or none
  * at all 15 minutes after it opened) is closed, and the log says why.
  */
-export async function sweepIdleMeetings(pool: Pool, close: MeetingCloser): Promise<string[]> {
+export interface SweepOptions {
+  /**
+   * When the worker last published for a meeting (its Redis stream), or null. Saved
+   * lines lag behind it when no api consumer is running (after a restart, say), so a
+   * meeting whose audio still flows is never closed on saved lines alone (review I1).
+   */
+  lastActivityMs?: (meetingId: string) => Promise<number | null>;
+  now?: () => number;
+}
+
+export async function sweepIdleMeetings(
+  pool: Pool,
+  close: MeetingCloser,
+  opts: SweepOptions = {},
+): Promise<string[]> {
+  const now = opts.now ?? Date.now;
   const idle = await idleMeetings(pool, {
     quietMs: IDLE_QUIET_MS,
     emptyMs: IDLE_EMPTY_MS,
@@ -122,6 +139,11 @@ export async function sweepIdleMeetings(pool: Pool, close: MeetingCloser): Promi
   for (const m of idle) {
     const existing = await getMeeting(pool, m.id);
     if (existing === null) continue;
+    const active = await opts.lastActivityMs?.(m.id).catch(() => null);
+    if (active !== undefined && active !== null && now() - active < IDLE_QUIET_MS) {
+      console.log(JSON.stringify({ msg: 'idle by saved lines, but audio still flows: kept open', meetingId: m.id }));
+      continue;
+    }
     console.log(
       JSON.stringify({
         msg: 'closing idle meeting',
@@ -133,4 +155,41 @@ export async function sweepIdleMeetings(pool: Pool, close: MeetingCloser): Promi
     if ((await close(existing, 'idle')) !== null) closed.push(m.id);
   }
   return closed;
+}
+
+/** Older than this and quiet: a meeting left "Live" by a crash or an old bug. */
+export const STALE_AFTER_MS = IDLE_WITHIN_MS;
+
+/**
+ * Open meetings older than 12 hours with no activity are closed as 'stale' (review M5).
+ * The closer's caller skips the summary for that reason: nobody is waiting for one, and
+ * a first boot must not spend the model budget on history.
+ */
+export async function sweepStaleMeetings(
+  pool: Pool,
+  close: MeetingCloser,
+  opts: SweepOptions = {},
+): Promise<string[]> {
+  const now = opts.now ?? Date.now;
+  const closed: string[] = [];
+  for (const id of await staleMeetings(pool, STALE_AFTER_MS, IDLE_QUIET_MS)) {
+    const active = await opts.lastActivityMs?.(id).catch(() => null);
+    if (active !== undefined && active !== null && now() - active < IDLE_QUIET_MS) continue;
+    const existing = await getMeeting(pool, id);
+    if (existing === null) continue;
+    console.log(JSON.stringify({ msg: 'closing stale meeting', meetingId: id }));
+    if ((await close(existing, 'stale')) !== null) closed.push(id);
+  }
+  return closed;
+}
+
+/**
+ * At boot: start consuming every open, recent meeting again, so its lines keep being
+ * saved (and its notes kept) whether or not anyone has the dashboard open (review I1).
+ */
+export async function resumeOpenMeetings(pool: Pool, consume: (meetingId: string) => void): Promise<string[]> {
+  const ids = await openMeetingIds(pool, IDLE_WITHIN_MS);
+  for (const id of ids) consume(id);
+  if (ids.length > 0) console.log(JSON.stringify({ msg: 'resumed open meetings', count: ids.length }));
+  return ids;
 }

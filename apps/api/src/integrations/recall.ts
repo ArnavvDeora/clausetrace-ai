@@ -44,8 +44,8 @@ export const AUTOMATIC_LEAVE = {
   waiting_room_timeout: 600,
   /** In the call, but nobody else ever joined, for 10 minutes. */
   noone_joined_timeout: 600,
-  /** Everyone else left: go after 10 s (Recall's default is 2 s; a dropped tab rejoins). */
-  everyone_left_timeout: { timeout: 10, activate_after: null },
+  /** Everyone else left: go after 90 s, so a reloaded tab or a rejoin through the lobby does not end the meeting. */
+  everyone_left_timeout: { timeout: 90, activate_after: null },
   /** Ten minutes of silence, once the call has run 5 minutes. */
   silence_detection: { timeout: 600, activate_after: 300 },
 } as const;
@@ -127,8 +127,8 @@ export function createRecallClient(opts: {
     },
     async leaveCall(botId) {
       const res = await call(`/api/v1/bot/${encodeURIComponent(botId)}/leave_call/`);
-      // 400: the bot has already left. The outcome the caller wanted.
-      if (!res.ok && res.status !== 400) throw new Error(`Recall refused leave_call (${res.status})`);
+      // 400, 404, 409: the bot has already left or is gone. The outcome the caller wanted.
+      if (!res.ok && ![400, 404, 409].includes(res.status)) throw new Error(`Recall refused leave_call (${res.status})`);
     },
   };
 }

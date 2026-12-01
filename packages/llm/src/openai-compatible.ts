@@ -49,10 +49,12 @@ export class OpenAiCompatibleProvider implements LlmProvider {
     });
     if (!res.ok) {
       const code = await errorCode(res);
+      const retry = retryAfterMs(res.headers.get('retry-after'));
+      // The wait is in the message too: callers above the router see only messages.
       throw new ProviderError(
-        `${this.name} ${res.status}${code ? ` ${code}` : ''}`,
+        `${this.name} ${res.status}${code ? ` ${code}` : ''}${retry !== null ? ` (retry after ${retry} ms)` : ''}`,
         res.status,
-        retryAfterMs(res.headers.get('retry-after')),
+        retry,
       );
     }
     return ChatCompletionSchema.parse(await res.json()).choices[0]!.message.content;

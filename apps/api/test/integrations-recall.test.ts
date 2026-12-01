@@ -37,7 +37,7 @@ describe('the Recall client', () => {
       automatic_leave: {
         waiting_room_timeout: 600,
         noone_joined_timeout: 600,
-        everyone_left_timeout: { timeout: 10, activate_after: null },
+        everyone_left_timeout: { timeout: 90, activate_after: null },
         silence_detection: { timeout: 600, activate_after: 300 },
       },
       metadata: { meeting_id: 'm-1' },
@@ -62,6 +62,10 @@ describe('the Recall client', () => {
       fetchImpl: (async () => new Response('', { status: 400 })) as typeof fetch,
     });
     await expect(client.leaveCall('bot-1')).resolves.toBeUndefined();
+    for (const status of [404, 409]) {
+      const gone = createRecallClient({ apiKey: 'key', fetchImpl: (async () => new Response('', { status })) as typeof fetch });
+      await expect(gone.leaveCall('bot-1')).resolves.toBeUndefined();
+    }
   });
 });
 

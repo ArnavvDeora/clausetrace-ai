@@ -15,6 +15,7 @@ import {
   type TranscriptSegmentEvent,
 } from '@clausetrace/shared';
 import {
+  acceptsTask,
   addressedName,
   findDuePhrases,
   selfAssigns,
@@ -30,6 +31,7 @@ import {
   type Removal,
 } from './notes-rules.js';
 import { sameItem } from './similar.js';
+import { localDay } from './due.js';
 
 export interface NotesEngineDeps {
   meetingId: string;
@@ -74,8 +76,16 @@ export interface NotesEngineDeps {
   everySegments?: number;
   everyMs?: number;
   maxMs?: number;
-  /** Characters of transcript per close-pass call. */
+  /** Characters of transcript per close-pass call (about 2k tokens by default). */
   closeChunkChars?: number;
+  /**
+   * The close pass's pace (review I2): estimated tokens per minute it may spend
+   * (NOTES_CLOSE_TPM, default 6000, under Groq's free 8k), and how long it may take in
+   * all (NOTES_CLOSE_MAX_MS, default 3 minutes) before it stops and keeps the live notes.
+   */
+  closeBudget?: { tokensPerMinute?: number; maxTotalMs?: number; sleep?: (ms: number) => Promise<void> };
+  /** Issues this meeting already filed (stored), so the close pass never asks again. */
+  filedTickets?: () => Promise<string[]>;
   now?: () => number;
   onError?: (err: unknown) => void;
   /** Structured log lines (counts per update). Defaults to console.log. */
@@ -143,6 +153,19 @@ const AnswerSchema = z.object({
   // is dropped instead of costing the room its notes.
   recommendations: z.array(z.unknown()).optional(),
 });
+
+/** Output tokens a close-pass call may use: additions only, so it is short. */
+const CLOSE_MAX_TOKENS = 900;
+
+/** How long a rate-limited provider asked us to wait, or null when it was not a rate limit. */
+export function rateLimitWait(err: unknown): number | null {
+  const text = `${err instanceof Error ? err.message : String(err)} ${
+    (err as { failures?: string[] })?.failures?.join(' ') ?? ''
+  }`;
+  if (!/\b429\b|rate.?limit/i.test(text)) return null;
+  const ms = /retry after (\d+) ms/i.exec(text);
+  return ms ? Math.min(Number(ms[1]) + 250, 60_000) : 20_000;
+}
 
 const RecommendationAnswer = z.object({
   kind: z.enum(['advice', 'agenda', 'state']),
@@ -240,7 +263,10 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
   const everyMs = deps.everyMs ?? 30_000;
   const maxMs = deps.maxMs ?? 60_000;
   const now = deps.now ?? Date.now;
-  const closeChunkChars = deps.closeChunkChars ?? 12_000;
+  const closeChunkChars = deps.closeChunkChars ?? 8_000;
+  const closeTpm = deps.closeBudget?.tokensPerMinute ?? (Number(process.env.NOTES_CLOSE_TPM) || 6_000);
+  const closeMaxMs = deps.closeBudget?.maxTotalMs ?? (Number(process.env.NOTES_CLOSE_MAX_MS) || 180_000);
+  const closeSleep = deps.closeBudget?.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const log = deps.log ?? ((line: Record<string, unknown>) => console.log(JSON.stringify(line)));
   const meetingDay = deps.startedAt ?? new Date(now()).toISOString();
 
@@ -261,6 +287,21 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
   /** Display name → the name people call them in speech ("Panda007" → "Kabir"). */
   const aliases = new Map<string, string>();
   let lastAddress: { name: string; by: string } | null = null;
+  /** How often each speaker accepted a task addressed to each name. */
+  const sightings = new Map<string, Map<string, number>>();
+
+  function learnAlias(speaker: string, name: string): void {
+    // Their own display name already says it ("Riya Sharma" answering "Riya, …").
+    if (speaker.toLowerCase().split(/\s+/).includes(name.toLowerCase())) return;
+    const seen = sightings.get(speaker) ?? new Map<string, number>();
+    seen.set(name, (seen.get(name) ?? 0) + 1);
+    sightings.set(speaker, seen);
+    const current = aliases.get(speaker);
+    // Set once; changed only when another name is seen more often for this speaker.
+    if (current === undefined || (current !== name && seen.get(name)! > (seen.get(current) ?? 0))) {
+      aliases.set(speaker, name);
+    }
+  }
 
   function remember(segment: TranscriptSegmentEvent): void {
     if (known.has(segment.segmentId)) return;
@@ -270,9 +311,9 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
     if (!speaker) return;
     speakers.add(speaker);
     lineSpeaker.set(segment.segmentId, speaker);
-    // "Riya, can you take that?" answered by Aditi Kapil: in this room, Aditi Kapil is Riya.
+    // "Riya, can you take that?" accepted by Aditi Kapil: in this room, Aditi Kapil is Riya.
     if (lastAddress !== null && lastAddress.by !== speaker) {
-      if (!speaker.toLowerCase().includes(lastAddress.name.toLowerCase())) aliases.set(speaker, lastAddress.name);
+      if (acceptsTask(segment.text)) learnAlias(speaker, lastAddress.name);
       lastAddress = null;
     }
     const named = addressedName(segment.text);
@@ -282,9 +323,33 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
   const spokenName = (speaker: string): string => aliases.get(speaker) ?? speaker;
 
   /** The owner as said; failing that, who was addressed or who took it, in the cited lines. */
+  /**
+   * A display name, or a model's shortening of one ("Panda" for "Panda007"), becomes
+   * the name the room calls that person, once it is known.
+   */
+  function spokenOwner(owner: string): string {
+    const o = owner.toLowerCase();
+    for (const speaker of speakers) {
+      const sp = speaker.toLowerCase();
+      const same = sp === o || (o.length >= 3 && (sp.startsWith(o) || sp.split(/\s+/).includes(o)));
+      if (same) return aliases.get(speaker) ?? owner;
+    }
+    return owner;
+  }
+
+  /** Aliases learned late fix the owners of bullets written before (review C1 follow-up). */
+  function respeak(n: MeetingNotes): MeetingNotes {
+    const items = n.action_items;
+    if (items === undefined || aliases.size === 0) return n;
+    return {
+      ...n,
+      action_items: items.map((b) => (b.owner ? { ...b, owner: spokenOwner(b.owner) } : b)),
+    };
+  }
+
   function ownerOf(raw: string | null | undefined, segmentIds: string[]): string | null {
     const owner = normalizeOwner(raw);
-    if (owner !== null) return aliases.get(owner) ?? owner;
+    if (owner !== null) return spokenOwner(owner);
     for (const id of segmentIds) {
       const named = addressedName(lineText.get(id) ?? '');
       if (named !== null) return named;
@@ -391,7 +456,7 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
             {
               role: 'user',
               content:
-                `Meeting date: ${meetingDay.slice(0, 10)}\n` +
+                `Meeting date: ${localDay(meetingDay)}\n` +
                 (speakers.size > 0
                   ? `Participants (display names in the call; people may be called by other names in speech): ${[...speakers].join(', ')}\n` +
                     (aliases.size > 0
@@ -428,7 +493,7 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       // comes back (CT-02).
       const removals: Removal[] = value.removed ?? [];
       const merged = mergeAdditive(notes, proposed, removals);
-      const next = merged.notes;
+      const next = respeak(merged.notes);
       log({
         msg: 'notes update',
         meetingId: deps.meetingId,
@@ -576,34 +641,80 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
     let added = 0;
     let resolved = 0;
 
-    for (const part of chunk(lines)) {
-      const text = part.map((s) => `[${s.segmentId}] ${s.speaker ?? 'Unknown'}: ${s.text}`).join('\n');
-      let value: z.output<typeof CloseAnswerSchema>;
-      try {
-        ({ value } = await completeJson(
-          deps.llm,
-          {
-            tag: 'notes-close',
-            maxTokens: 1500,
-            messages: [
-              { role: 'system', content: closePrompt(playbook) },
-              {
-                role: 'user',
-                content:
-                  `Meeting date: ${meetingDay.slice(0, 10)}\n` +
-                  `Participants: ${[...speakers].join(', ') || 'unknown'}\n\n` +
-                  `Notes so far:\n${JSON.stringify(notes)}\n\n` +
-                  `Transcript part:\n${text}`,
-              },
-            ],
-          },
-          CloseAnswerSchema,
-        ));
-      } catch (err: unknown) {
-        // One part failing costs that part's additions, not the meeting's notes.
-        deps.onError?.(err);
-        continue;
+    // Issues this meeting already filed, so the close pass never asks for them again (M4).
+    const filed = [...ticketed, ...((await deps.filedTickets?.().catch(() => [])) ?? [])];
+    const system = closePrompt(playbook);
+    const parts = chunk(lines);
+    const started = now();
+    const spent: Array<{ at: number; tokens: number }> = [];
+    let done = 0;
+    let stopped: string | null = null;
+
+    /** Waits until this call fits the per-minute budget; false when that would overrun the total time. */
+    async function fits(tokens: number): Promise<boolean> {
+      for (;;) {
+        const t = now();
+        while (spent.length > 0 && t - spent[0]!.at >= 60_000) spent.shift();
+        const used = spent.reduce((n, s) => n + s.tokens, 0);
+        if (spent.length === 0 || used + tokens <= closeTpm) return true;
+        const wait = 60_000 - (t - spent[0]!.at) + 50;
+        if (t + wait - started > closeMaxMs) return false;
+        await closeSleep(wait);
       }
+    }
+
+    for (const part of parts) {
+      const text = part.map((s) => `[${s.segmentId}] ${s.speaker ?? 'Unknown'}: ${s.text}`).join('\n');
+      // The notes as text only: ids and owners cost tokens and the pass does not need them.
+      const brief = Object.fromEntries(
+        [...DURABLE_SECTIONS].map((k) => [k, (notes[k] ?? []).map((b) => b.text)]),
+      );
+      const user =
+        `Meeting date: ${localDay(meetingDay)}\n` +
+        `Participants: ${[...speakers].join(', ') || 'unknown'}\n\n` +
+        `Notes so far:\n${JSON.stringify(brief)}\n\n` +
+        (filed.length > 0 ? `Already filed as tickets (never ask for these again):\n${filed.map((f) => `- ${f}`).join('\n')}\n\n` : '') +
+        `Transcript part:\n${text}`;
+      const tokens = Math.ceil((system.length + user.length) / 4) + CLOSE_MAX_TOKENS;
+
+      let value: z.output<typeof CloseAnswerSchema> | null = null;
+      for (let attempt = 0; attempt < 3 && value === null && stopped === null; attempt++) {
+        if (!(await fits(tokens))) {
+          stopped = 'token budget';
+          break;
+        }
+        spent.push({ at: now(), tokens });
+        try {
+          ({ value } = await completeJson(
+            deps.llm,
+            {
+              tag: 'notes-close',
+              maxTokens: CLOSE_MAX_TOKENS,
+              messages: [
+                { role: 'system', content: system },
+                { role: 'user', content: user },
+              ],
+            },
+            CloseAnswerSchema,
+          ));
+        } catch (err: unknown) {
+          const wait = rateLimitWait(err);
+          if (wait === null) {
+            // One part failing costs that part's additions, not the meeting's notes.
+            deps.onError?.(err);
+            break;
+          }
+          // Rate-limited: nobody is waiting on the close pass, so wait rather than skip.
+          if (now() + wait - started > closeMaxMs) {
+            stopped = 'rate limit outlasted the time budget';
+            break;
+          }
+          await closeSleep(wait);
+        }
+      }
+      if (stopped !== null) break;
+      done++;
+      if (value === null) continue;
 
       const next: MeetingNotes = { ...notes };
       for (const [key, raw] of Object.entries(value.add ?? {})) {
@@ -632,7 +743,12 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       notes = next;
     }
 
-    log({ msg: 'notes close pass', meetingId: deps.meetingId, before, after: count(notes), added, resolved });
+    notes = respeak(notes);
+    if (stopped !== null) {
+      // The live notes stand; whatever the finished parts added is kept.
+      log({ msg: 'notes close pass stopped early', meetingId: deps.meetingId, why: stopped, done, of: parts.length });
+    }
+    log({ msg: 'notes close pass', meetingId: deps.meetingId, before, after: count(notes), added, resolved, parts: parts.length });
     if (added === 0 && resolved === 0) return;
     version += 1;
     await deps.save(version, notes);

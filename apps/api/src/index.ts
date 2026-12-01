@@ -1,5 +1,5 @@
 import { createServer as createHttpServer } from 'node:http';
-import { consumeAsrHealth, consumeSourceStatus, createRedis, publishClosure, publishControl } from '@clausetrace/bus';
+import { consumeAsrHealth, consumeSourceStatus, createRedis, lastEntryMs, publishClosure, publishControl } from '@clausetrace/bus';
 import { createServer } from './server.js';
 import { ingestDocument } from './documents/ingest.js';
 import { platformsFromEnv } from './integrations/config.js';
@@ -37,13 +37,19 @@ import { startConsumer, type ConsumerHandle } from './pipeline/consumer.js';
 import { startEnrichmentQueue } from './pipeline/queue.js';
 import { chooseExtractor, extractorEndpoint } from './pipeline/extractor-factory.js';
 import { asrHealthEvent } from './pipeline/asr-health.js';
-import { createMeetingCloser, createSourceEndWatcher, sweepIdleMeetings } from './pipeline/close.js';
+import {
+  createMeetingCloser,
+  createSourceEndWatcher,
+  resumeOpenMeetings,
+  sweepIdleMeetings,
+  sweepStaleMeetings,
+} from './pipeline/close.js';
 import { createBriefer } from './pipeline/brief.js';
 import { createTicketAgent } from './pipeline/tickets.js';
 import { createTicketService, type TicketService } from './pipeline/ticket-service.js';
 import { createGitHubClient } from './integrations/github.js';
 import { briefMaterial, readAgenda, saveAgenda, saveBrief } from './db/briefs.js';
-import { openActionItems } from './db/actions.js';
+import { meetingActionItems, openActionItems } from './db/actions.js';
 import { teamGlossary } from './db/glossary.js';
 
 const port = Number(process.env.PORT ?? 8080);
@@ -190,6 +196,8 @@ function consume(meetingId: string): void {
           llm,
           initial,
           ...(meeting ? { startedAt: meeting.createdAt } : {}),
+          filedTickets: async () =>
+            (await meetingActionItems(pool, meetingId)).filter((a) => a.issue !== null).map((a) => a.text),
           // "Google Meet meeting" becomes what the meeting is about, once (CT-16).
           title: {
             read: async () => (await getMeeting(pool, meetingId))?.title ?? '',
@@ -392,8 +400,19 @@ function meetingClosed(
   notesEngines.delete(meetingId);
   classifiers.delete(meetingId);
   checkers.delete(meetingId);
+  // A meeting left open for half a day by a crash: closed, but no model is spent on it.
+  if (info.reason === 'stale') {
+    void saveOutcomes(pool, meetingId).catch((err: unknown) =>
+      console.error(JSON.stringify({ msg: 'outcomes failed', meetingId }), err),
+    );
+    console.log(JSON.stringify({ msg: 'stale meeting closed without a summary', meetingId }));
+    return;
+  }
+  if (engine === undefined) {
+    console.log(JSON.stringify({ msg: 'notes close pass skipped', meetingId, why: llm === null ? 'no model configured' : 'no notes engine running' }));
+  }
   // Then one pass over the whole final transcript adds what the rolling notes missed
-  // (CT-02): the only model calls made at close beyond the summary.
+  // (CT-02): the only model calls made at close beyond the summary, which waits for it.
   void (engine === undefined ? Promise.resolve() : engine.then((e) =>
         e.flush().then(() =>
           closePass(e, meetingId).catch((err: unknown) =>
@@ -429,11 +448,14 @@ const sourceEnds = createSourceEndWatcher({
   },
 });
 
-// The safety net: a live meeting nobody has spoken in for 10 minutes is closed.
+// The safety net: a live meeting nobody has spoken in for 10 minutes is closed. Activity
+// is judged by the worker's stream as well as by saved lines (review I1).
+const activityRedis = createRedis();
+const sweepOptions = { lastActivityMs: (meetingId: string) => lastEntryMs(activityRedis, meetingId) };
 setInterval(() => {
-  void sweepIdleMeetings(pool, closer).catch((err: unknown) =>
-    console.error(JSON.stringify({ msg: 'idle sweep failed' }), err),
-  );
+  void sweepIdleMeetings(pool, closer, sweepOptions)
+    .then(() => sweepStaleMeetings(pool, closer, sweepOptions))
+    .catch((err: unknown) => console.error(JSON.stringify({ msg: 'idle sweep failed' }), err));
 }, 60_000).unref();
 
 const httpServer = createHttpServer(
@@ -565,6 +587,12 @@ void (async () => {
   }
 })().catch((err: unknown) =>
   console.error(JSON.stringify({ msg: 'source status consumer failed' }), err),
+);
+
+// A restart must not stop live meetings' lines being saved: their consumers start again
+// now, not when someone next opens the dashboard (review I1).
+void resumeOpenMeetings(pool, consume).catch((err: unknown) =>
+  console.error(JSON.stringify({ msg: 'resume open meetings failed' }), err),
 );
 
 // Before listening. Loading the tagger's lexicon blocks the thread for 2-5 s; done after
