@@ -136,3 +136,12 @@ describe('GraphView interaction (CT-12)', () => {
     expect(screen.getByRole('button', { name: /decision: keep logs/i })).toHaveAttribute('data-pinned', 'false');
   });
 });
+
+describe('GraphView accessibility', () => {
+  it('is a labelled group, so the node buttons inside stay reachable', async () => {
+    render(<GraphView apiUrl="http://api" orgId={ORG} />);
+    const g = await screen.findByRole('group', { name: 'Knowledge graph' });
+    expect(g.querySelectorAll('[role="button"]').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('img', { name: 'Knowledge graph' })).toBeNull();
+  });
+});

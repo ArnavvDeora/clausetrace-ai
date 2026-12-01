@@ -60,19 +60,21 @@ export function MeetingHeader({
 
   // The meeting row is the source of truth for the title and for when it ended: the api
   // sends no event for the close itself, only the summary or post-mortem that follows
-  // minutes later. So the row is read on load, whenever a closure event or a new notes
-  // version lands, and every 10 s while the meeting looks live. A close that arrived by
+  // minutes later. So the row is read on load, when a closure event lands, and every 10 s
+  // while the meeting looks live. A close that arrived by
   // webhook is seen at the next poll, and a retitle (the notes name the meeting) as well.
   const socketClosedAt = useMeetingStore((s) => s.closedAt);
   const liveTitle = useMeetingStore((s) => s.liveTitle);
   const closedAt = socketClosedAt ?? meeting?.closedAt ?? null;
-  const notesVersion = useMeetingStore((s) => s.notes?.version ?? 0);
   useEffect(() => {
     let cancelled = false;
     const load = (): void => {
       void fetchMeeting(apiUrl, meetingId)
         .then((meta) => {
-          if (!cancelled) setMeeting(meta);
+          if (cancelled) return;
+          setMeeting(meta);
+          // A transient failure on the first fetch is not the meeting's verdict.
+          setFailed(false);
         })
         .catch(() => {
           if (!cancelled && useMeetingStore.getState().meeting === null) setFailed(true);
@@ -85,7 +87,7 @@ export function MeetingHeader({
       cancelled = true;
       clearInterval(id);
     };
-  }, [apiUrl, meetingId, setMeeting, closedAt, notesVersion, summaryReady, postmortemId]);
+  }, [apiUrl, meetingId, setMeeting, closedAt, summaryReady, postmortemId]);
 
   // Re-fetched when postmortemId changes, because closure finishes minutes after the
   // page loaded and the socket is what says so — one fetch at mount would miss it.
@@ -117,10 +119,12 @@ export function MeetingHeader({
 
   // One-second tick for the clock only. Nothing else subscribes to it, so the
   // transcript's re-render budget is untouched.
+  const stopped = closedAt !== null;
   useEffect(() => {
+    if (stopped) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [stopped]);
 
   if (failed) {
     return (
@@ -250,7 +254,12 @@ export function MeetingHeader({
                   .then(() => {
                     setClosed(true);
                     // The row now carries closed_at, which freezes the clock at the real end.
-                    void fetchMeeting(apiUrl, meetingId).then(setMeeting).catch(() => undefined);
+                    // Ignored if the room has moved to another meeting meanwhile.
+                    void fetchMeeting(apiUrl, meetingId)
+                      .then((m) => {
+                        if (useMeetingStore.getState().meeting?.id === m.id) setMeeting(m);
+                      })
+                      .catch(() => undefined);
                   })
                   .catch(() => undefined)
                   .finally(() => setClosing(false));

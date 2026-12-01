@@ -19,15 +19,33 @@ afterEach(() => {
 });
 
 describe('MeetingColumns', () => {
-  it('below 1100 px shows one pane behind tabs with counts', async () => {
+  it('below 1100 px selects one pane behind tabs, with counts, and keeps the others mounted', () => {
     setWidth(900);
-    render(<MeetingColumns columns={columns} />);
+    const { container } = render(<MeetingColumns columns={columns} />);
     expect(screen.getByRole('tab', { name: /Notes/ })).toHaveTextContent('3');
+    const root = container.firstElementChild as HTMLElement;
+    expect(root).toHaveAttribute('data-mode', 'tabs');
+    expect(root).toHaveAttribute('data-shown', 'transcript');
+    fireEvent.click(screen.getByRole('tab', { name: /Notes/ }));
+    expect(root).toHaveAttribute('data-shown', 'notes');
+    // Hidden with CSS, never unmounted: a draft in another pane survives.
     expect(screen.getByText('transcript body')).toBeInTheDocument();
-    expect(screen.queryByText('notes body')).toBeNull();
-    await userEvent.click(screen.getByRole('tab', { name: /Notes/ }));
-    expect(screen.getByText('notes body')).toBeInTheDocument();
-    expect(screen.queryByText('transcript body')).toBeNull();
+    expect(screen.getByText('copilot body')).toBeInTheDocument();
+  });
+
+  it('keeps a typed draft when switching tabs and when maximising', () => {
+    setWidth(900);
+    const withInput: Column[] = [
+      columns[0]!,
+      columns[1]!,
+      { id: 'copilot', label: 'Copilot', content: <input aria-label="draft" /> },
+    ];
+    render(<MeetingColumns columns={withInput} />);
+    fireEvent.click(screen.getByRole('tab', { name: /Copilot/ }));
+    fireEvent.change(screen.getByLabelText('draft'), { target: { value: 'what did we decide' } });
+    fireEvent.click(screen.getByRole('tab', { name: /Notes/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Copilot/ }));
+    expect(screen.getByLabelText('draft')).toHaveValue('what did we decide');
   });
 
   it('wide screens show all three columns with keyboard-focusable resize handles', () => {
@@ -43,13 +61,15 @@ describe('MeetingColumns', () => {
 
   it('maximises one column and restores', async () => {
     setWidth(1400);
-    render(<MeetingColumns columns={columns} />);
-    // fireEvent: the library's document-level pointer handling hit-tests by geometry, which jsdom lacks.
-    fireEvent.click(screen.getByRole('button', { name: 'Maximise Notes' }));
-    expect(screen.getByText('notes body')).toBeInTheDocument();
-    expect(screen.queryByText('transcript body')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Restore Notes' }));
-    expect(screen.getByText('transcript body')).toBeInTheDocument();
+    const { container } = render(<MeetingColumns columns={columns} />);
+    const root = container.firstElementChild as HTMLElement;
+    // fireEvent: the library pointer handling hit-tests by geometry, which jsdom lacks.
+    fireEvent.click(screen.getByRole("button", { name: "Maximise Notes" }));
+    expect(root).toHaveAttribute("data-mode", "max");
+    expect(root).toHaveAttribute("data-shown", "notes");
+    expect(screen.getByText("transcript body")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Restore Notes" }));
+    expect(root).toHaveAttribute("data-mode", "cols");
   });
 
   it('layout storage tolerates a blocked localStorage', () => {
@@ -61,5 +81,27 @@ describe('MeetingColumns', () => {
     });
     expect(safeStorage.getItem('k')).toBeNull();
     expect(() => safeStorage.setItem('k', 'v')).not.toThrow();
+  });
+});
+
+describe('MeetingColumns stored layout', () => {
+  const KEY_PART = 'clausetrace-meeting-layout-v1';
+  afterEach(() => window.localStorage.clear());
+
+  for (const bad of ['{not json', 'null', '[1,2]', '{"transcript":"x"}']) {
+    it(`survives a corrupt stored layout (${bad}) and removes it`, () => {
+      setWidth(1400);
+      window.localStorage.setItem(KEY_PART, bad);
+      expect(safeStorage.getItem(KEY_PART)).toBeNull();
+      expect(window.localStorage.getItem(KEY_PART)).toBeNull();
+      window.localStorage.setItem(KEY_PART, bad);
+      render(<MeetingColumns columns={columns} />);
+      expect(screen.getByText('notes body')).toBeInTheDocument();
+    });
+  }
+
+  it('keeps a valid stored layout', () => {
+    window.localStorage.setItem(KEY_PART, '{"transcript":50,"notes":30,"copilot":20}');
+    expect(safeStorage.getItem(KEY_PART)).toBe('{"transcript":50,"notes":30,"copilot":20}');
   });
 });

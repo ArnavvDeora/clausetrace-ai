@@ -236,3 +236,32 @@ describe('meeting:closed and meeting:title channels', () => {
     expect(screen.queryByText('Nope')).toBeNull();
   });
 });
+
+describe('MeetingHeader recovery', () => {
+  it('recovers from a transient first-fetch failure on a later poll', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      useMeetingStore.getState().setConnection('live');
+      let calls = 0;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string) => {
+          if (url.endsWith('/postmortem') || url.endsWith('/summary')) return new Response('{}', { status: 404 });
+          calls += 1;
+          return calls === 1
+            ? new Response('{}', { status: 500 })
+            : new Response(JSON.stringify(meta), { status: 200 });
+        }),
+      );
+      render(<MeetingHeader apiUrl="http://api.test" meetingId="i-1" />);
+      expect(await screen.findByTestId('meeting-error')).toBeInTheDocument();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_500);
+      });
+      expect(await screen.findByText('SEV-1')).toBeInTheDocument();
+      expect(screen.queryByTestId('meeting-error')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

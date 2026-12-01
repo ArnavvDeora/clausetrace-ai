@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { select } from 'd3-selection';
 import { zoom as d3Zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from 'd3-zoom';
 import { drag as d3Drag } from 'd3-drag';
 import { Maximize, Minus, Plus, RotateCcw } from 'lucide-react';
-import { fetchGraph, type Graph, type NodeType } from '../api.js';
+import { fetchGraph, type Graph, type GraphEdge, type GraphNode, type NodeType } from '../api.js';
 import { degrees, layoutGraph, nodeRadius, NODE_COLOURS, truncateLabel } from './layout.js';
 import { NodePanel } from './NodePanel.js';
 
@@ -74,6 +74,8 @@ export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
   const svgRef = useRef<SVGSVGElement>(null);
   const worldRef = useRef<SVGGElement>(null);
   const zoomRef = useRef<ZoomBehavior<SVGSVGElement, unknown> | null>(null);
+  const viewRef = useRef(view);
+  const dragEnd = useRef<{ id: string; x: number; y: number } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -159,14 +161,20 @@ export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
       ])
       .scaleExtent([0.3, 6])
       .filter((event: Event) => {
+        // The wheel zooms wherever the pointer is; only a press on a node is the drag's, not a pan.
+        if (event.type === 'wheel') return true;
         const target = event.target as Element | null;
         if (target?.closest?.('[data-node-id]')) return false;
-        return event.type === 'wheel' || !(event as MouseEvent).button;
+        return !(event as MouseEvent).button;
       })
+      // During a gesture the transform goes straight to the DOM; React hears about it once, at
+      // the end, so a pan or zoom does not re-render every node and edge on every tick.
       .on('zoom', (event: { transform: ZoomTransform }) => {
         const t = event.transform;
-        setView({ x: t.x, y: t.y, k: t.k });
-      });
+        viewRef.current = { x: t.x, y: t.y, k: t.k };
+        worldRef.current?.setAttribute('transform', `translate(${t.x},${t.y}) scale(${t.k})`);
+      })
+      .on('end', () => setView(viewRef.current));
     zoomRef.current = z;
     select(svg).call(z).on('dblclick.zoom', null);
     return () => {
@@ -191,10 +199,28 @@ export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
       .clickDistance(4)
       // Synthetic mouse events carry no window (tests, some assistive tech); d3 would throw on them.
       .filter((event: MouseEvent) => event.view !== null && !event.ctrlKey && !event.button)
+      // The node and its edges follow the pointer in the DOM; the pin is committed on release.
       .on('drag', function (event: { x: number; y: number }) {
-        const id = (this as SVGGElement).getAttribute('data-node-id');
+        const el = this as SVGGElement;
+        const id = el.getAttribute('data-node-id');
         if (id === null) return;
-        setPinned((m) => new Map(m).set(id, { x: event.x, y: event.y }));
+        el.setAttribute('transform', `translate(${event.x},${event.y})`);
+        for (const line of svg.querySelectorAll<SVGLineElement>('line[data-source]')) {
+          if (line.dataset.source === id) {
+            line.setAttribute('x1', String(event.x));
+            line.setAttribute('y1', String(event.y));
+          }
+          if (line.dataset.target === id) {
+            line.setAttribute('x2', String(event.x));
+            line.setAttribute('y2', String(event.y));
+          }
+        }
+        dragEnd.current = { id, x: event.x, y: event.y };
+      })
+      .on('end', () => {
+        const last = dragEnd.current;
+        dragEnd.current = null;
+        if (last !== null) setPinned((m) => new Map(m).set(last.id, { x: last.x, y: last.y }));
       });
     select(svg).selectAll<SVGGElement, unknown>('g[data-node-id]').call(behaviour);
   }, [visible]);
@@ -210,6 +236,27 @@ export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
     // eslint-disable-next-line react-hooks/exhaustive-deps -- centre when the search changes, not on every zoom
   }, [q]);
 
+  const hoverOn = useCallback((id: string) => setHovered(id), []);
+  const hoverOff = useCallback((id: string) => setHovered((h) => (h === id ? null : h)), []);
+  const unpin = useCallback(
+    (id: string) =>
+      setPinned((m) => {
+        if (!m.has(id)) return m;
+        const next = new Map(m);
+        next.delete(id);
+        return next;
+      }),
+    [],
+  );
+  const nudge = useCallback(
+    (id: string, dx: number, dy: number) =>
+      setPinned((m) => {
+        const p = m.get(id) ?? laidOut.get(id);
+        return p ? new Map(m).set(id, { x: p.x + dx, y: p.y + dy }) : m;
+      }),
+    [laidOut],
+  );
+
   if (failed) return <p className="p-6 text-fg-mid">The graph could not be loaded.</p>;
   if (visible === null) return <p className="p-6 text-fg-faint">Drawing your team’s memory…</p>;
 
@@ -218,10 +265,6 @@ export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
     const svg = svgRef.current;
     const z = zoomRef.current;
     if (svg !== null && z !== null) select(svg).call(z.scaleBy, factor);
-  };
-  const nudge = (id: string, dx: number, dy: number): void => {
-    const p = where(id);
-    if (p) setPinned((m) => new Map(m).set(id, { x: p.x + dx, y: p.y + dy }));
   };
   const counts = new Map<NodeType, number>();
   for (const n of graph?.nodes ?? []) counts.set(n.type, (counts.get(n.type) ?? 0) + 1);
@@ -282,28 +325,26 @@ export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
                 ref={svgRef}
                 viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
                 className="size-full cursor-grab touch-none active:cursor-grabbing"
-                role="img"
+                // A group, not an image: an image would hide the nodes inside it from assistive tech.
+                role="group"
                 aria-label="Knowledge graph"
               >
-                <g ref={worldRef} transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
+                <g ref={worldRef} transform={`translate(${viewRef.current.x},${viewRef.current.y}) scale(${viewRef.current.k})`}>
                   {visible.edges.map((e) => {
                     const a = where(e.source);
                     const b = where(e.target);
                     if (!a || !b) return null;
                     const touches = focus !== null && (e.source === focus || e.target === focus);
                     return (
-                      <line
+                      <EdgeItem
                         key={`${e.source}-${e.target}-${e.type}`}
-                        x1={a.x}
-                        y1={a.y}
-                        x2={b.x}
-                        y2={b.y}
-                        opacity={selected !== null && !touches ? 0.12 : 1}
-                        stroke={
-                          e.type === 'contradicts' ? '#f43f5e' : e.type === 'updates' ? '#f59e0b' : 'rgb(var(--c-edge-btn))'
-                        }
-                        strokeWidth={(CONFLICT.has(e.type) ? 2.5 : 1) / Math.sqrt(view.k)}
-                        strokeDasharray={e.type === 'mentions' ? '3 3' : CONFLICT.has(e.type) ? '6 4' : undefined}
+                        edge={e}
+                        ax={a.x}
+                        ay={a.y}
+                        bx={b.x}
+                        by={b.y}
+                        faded={selected !== null && !touches}
+                        k={view.k}
                       />
                     );
                   })}
@@ -311,80 +352,26 @@ export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
                     const p = where(n.id);
                     if (!p) return null;
                     const match = q === '' || n.label.toLowerCase().includes(q);
-                    const isSel = selected === n.id;
-                    const r = nodeRadius(n.type, degree.get(n.id) ?? 0);
-                    const dimmed = selected !== null && !near.has(n.id);
-                    const labelled =
-                      n.type === 'meeting' || near.has(n.id) || view.k >= LABEL_ZOOM || (q !== '' && match);
-                    const isPinned = pinned.has(n.id);
                     return (
-                      <g
+                      <NodeItem
                         key={n.id}
-                        data-node-id={n.id}
-                        role="button"
-                        tabIndex={0}
-                        aria-label={`${n.type}: ${n.label}`}
-                        aria-pressed={isSel}
-                        data-match={String(q !== '' && match)}
-                        data-pinned={String(isPinned)}
-                        opacity={!match ? 0.25 : dimmed ? 0.2 : 1}
-                        transform={`translate(${p.x},${p.y})`}
-                        onClick={() => setSelected(n.id)}
-                        onDoubleClick={() =>
-                          setPinned((m) => {
-                            const next = new Map(m);
-                            next.delete(n.id);
-                            return next;
-                          })
-                        }
-                        onMouseEnter={() => setHovered(n.id)}
-                        onMouseLeave={() => setHovered((h) => (h === n.id ? null : h))}
-                        onFocus={() => setHovered(n.id)}
-                        onBlur={() => setHovered((h) => (h === n.id ? null : h))}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setSelected(n.id);
-                          } else if (e.key === 'ArrowLeft') nudge(n.id, -12, 0);
-                          else if (e.key === 'ArrowRight') nudge(n.id, 12, 0);
-                          else if (e.key === 'ArrowUp') nudge(n.id, 0, -12);
-                          else if (e.key === 'ArrowDown') nudge(n.id, 0, 12);
-                          else if (e.key === 'Escape') {
-                            setPinned((m) => {
-                              const next = new Map(m);
-                              next.delete(n.id);
-                              return next;
-                            });
-                          } else return;
-                          if (e.key.startsWith('Arrow')) e.preventDefault();
-                        }}
-                        className="cursor-pointer outline-none [&:focus-visible>path]:stroke-[rgb(var(--c-signal-info))]"
-                      >
-                        <title>{n.label}</title>
-                        <path
-                          d={shapePath(n.type, r + (isSel ? 2 : 0))}
-                          fill={n.type === 'topic' ? 'rgb(var(--c-ink-panel))' : NODE_COLOURS[n.type]}
-                          stroke={isSel ? 'rgb(var(--c-fg-bright))' : isPinned ? 'rgb(var(--c-fg-mid))' : NODE_COLOURS[n.type]}
-                          strokeWidth={isSel || isPinned ? 2.5 : 1.5}
-                          strokeDasharray={isPinned && !isSel ? '2 2' : undefined}
-                        />
-                        {labelled && (
-                          <text
-                            x={r + 6}
-                            y={4}
-                            fontSize={10 / Math.sqrt(view.k)}
-                            fontWeight={n.type === 'meeting' ? 600 : 400}
-                            fill="rgb(var(--c-fg-mid))"
-                            stroke="rgb(var(--c-ink-panel))"
-                            strokeWidth={3}
-                            strokeLinejoin="round"
-                            paintOrder="stroke"
-                            pointerEvents="none"
-                          >
-                            {truncateLabel(n.label)}
-                          </text>
-                        )}
-                      </g>
+                        node={n}
+                        x={p.x}
+                        y={p.y}
+                        r={nodeRadius(n.type, degree.get(n.id) ?? 0)}
+                        selected={selected === n.id}
+                        dimmed={selected !== null && !near.has(n.id)}
+                        match={match}
+                        searching={q !== ''}
+                        labelled={n.type === 'meeting' || near.has(n.id) || view.k >= LABEL_ZOOM || (q !== '' && match)}
+                        pinned={pinned.has(n.id)}
+                        k={view.k}
+                        onSelect={setSelected}
+                        onHover={hoverOn}
+                        onLeave={hoverOff}
+                        onUnpin={unpin}
+                        onNudge={nudge}
+                      />
                     );
                   })}
                 </g>
@@ -465,3 +452,131 @@ export function GraphView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
 
 const CTRL =
   'inline-flex items-center justify-center rounded-lg p-1.5 text-fg-mid hover:bg-ink-chip hover:text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal-info';
+
+const EdgeItem = memo(function EdgeItem({
+  edge,
+  ax,
+  ay,
+  bx,
+  by,
+  faded,
+  k,
+}: {
+  edge: GraphEdge;
+  ax: number;
+  ay: number;
+  bx: number;
+  by: number;
+  faded: boolean;
+  k: number;
+}): JSX.Element {
+  const conflict = CONFLICT.has(edge.type);
+  return (
+    <line
+      data-source={edge.source}
+      data-target={edge.target}
+      x1={ax}
+      y1={ay}
+      x2={bx}
+      y2={by}
+      opacity={faded ? 0.12 : 1}
+      stroke={edge.type === 'contradicts' ? '#f43f5e' : edge.type === 'updates' ? '#f59e0b' : 'rgb(var(--c-edge-btn))'}
+      strokeWidth={(conflict ? 2.5 : 1) / Math.sqrt(k)}
+      strokeDasharray={edge.type === 'mentions' ? '3 3' : conflict ? '6 4' : undefined}
+    />
+  );
+});
+
+const NodeItem = memo(function NodeItem({
+  node: n,
+  x,
+  y,
+  r,
+  selected,
+  dimmed,
+  match,
+  searching,
+  labelled,
+  pinned,
+  k,
+  onSelect,
+  onHover,
+  onLeave,
+  onUnpin,
+  onNudge,
+}: {
+  node: GraphNode;
+  x: number;
+  y: number;
+  r: number;
+  selected: boolean;
+  dimmed: boolean;
+  match: boolean;
+  searching: boolean;
+  labelled: boolean;
+  pinned: boolean;
+  k: number;
+  onSelect: (id: string) => void;
+  onHover: (id: string) => void;
+  onLeave: (id: string) => void;
+  onUnpin: (id: string) => void;
+  onNudge: (id: string, dx: number, dy: number) => void;
+}): JSX.Element {
+  return (
+    <g
+      data-node-id={n.id}
+      role="button"
+      tabIndex={0}
+      aria-label={`${n.type}: ${n.label}`}
+      aria-pressed={selected}
+      data-match={String(searching && match)}
+      data-pinned={String(pinned)}
+      opacity={!match ? 0.25 : dimmed ? 0.2 : 1}
+      transform={`translate(${x},${y})`}
+      onClick={() => onSelect(n.id)}
+      onDoubleClick={() => onUnpin(n.id)}
+      onMouseEnter={() => onHover(n.id)}
+      onMouseLeave={() => onLeave(n.id)}
+      onFocus={() => onHover(n.id)}
+      onBlur={() => onLeave(n.id)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onSelect(n.id);
+        } else if (e.key === 'ArrowLeft') onNudge(n.id, -12, 0);
+        else if (e.key === 'ArrowRight') onNudge(n.id, 12, 0);
+        else if (e.key === 'ArrowUp') onNudge(n.id, 0, -12);
+        else if (e.key === 'ArrowDown') onNudge(n.id, 0, 12);
+        else if (e.key === 'Escape') onUnpin(n.id);
+        else return;
+        if (e.key.startsWith('Arrow')) e.preventDefault();
+      }}
+      className="cursor-pointer outline-none [&:focus-visible>path]:stroke-[rgb(var(--c-signal-info))]"
+    >
+      <title>{n.label}</title>
+      <path
+        d={shapePath(n.type, r + (selected ? 2 : 0))}
+        fill={n.type === 'topic' ? 'rgb(var(--c-ink-panel))' : NODE_COLOURS[n.type]}
+        stroke={selected ? 'rgb(var(--c-fg-bright))' : pinned ? 'rgb(var(--c-fg-mid))' : NODE_COLOURS[n.type]}
+        strokeWidth={selected || pinned ? 2.5 : 1.5}
+        strokeDasharray={pinned && !selected ? '2 2' : undefined}
+      />
+      {labelled && (
+        <text
+          x={r + 6}
+          y={4}
+          fontSize={10 / Math.sqrt(k)}
+          fontWeight={n.type === 'meeting' ? 600 : 400}
+          fill="rgb(var(--c-fg-mid))"
+          stroke="rgb(var(--c-ink-panel))"
+          strokeWidth={3}
+          strokeLinejoin="round"
+          paintOrder="stroke"
+          pointerEvents="none"
+        >
+          {truncateLabel(n.label)}
+        </text>
+      )}
+    </g>
+  );
+});
