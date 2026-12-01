@@ -58,6 +58,55 @@ export const ENTITY_TYPE_STYLES: Record<EntityType, EntityTypeStyle> = {
     glyph: '◆',
     label: 'Service',
   },
+  TECH: {
+    color: 'text-ent-tech',
+    underline: 'decoration-solid',
+    decoration: 'decoration-ent-tech',
+    glyph: '⚙',
+    label: 'Technology',
+  },
+  IDENTIFIER: {
+    color: 'text-ent-ident',
+    underline: 'decoration-dotted',
+    decoration: 'decoration-ent-ident',
+    glyph: '_',
+    label: 'Identifier',
+  },
+  METRIC: {
+    color: 'text-ent-metric',
+    underline: 'decoration-dashed',
+    decoration: 'decoration-ent-metric',
+    glyph: '≈',
+    label: 'Metric',
+  },
+  QUANTITY: {
+    color: 'text-ent-qty',
+    underline: 'decoration-solid',
+    decoration: 'decoration-ent-qty',
+    glyph: '#',
+    label: 'Quantity',
+  },
+  VERSION: {
+    color: 'text-ent-version',
+    underline: 'decoration-double',
+    decoration: 'decoration-ent-version',
+    glyph: 'v',
+    label: 'Version',
+  },
+  INSTANCE: {
+    color: 'text-ent-inst',
+    underline: 'decoration-dashed',
+    decoration: 'decoration-ent-inst',
+    glyph: '▣',
+    label: 'Instance type',
+  },
+  HTTP_STATUS: {
+    color: 'text-ent-http',
+    underline: 'decoration-wavy',
+    decoration: 'decoration-ent-http',
+    glyph: '⇄',
+    label: 'HTTP status',
+  },
 };
 
 export function styleFor(type: EntityType): EntityTypeStyle {

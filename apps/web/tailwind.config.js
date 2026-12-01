@@ -57,6 +57,13 @@ const PALETTE = {
     file: ['#00796B', '#7FD8C8'],
     ep: ['#9A5200', '#FCC774'],
     svc: ['#1967D2', '#A8C7FA'],
+    tech: ['#0B6E99', '#7DD3F0'],
+    ident: ['#A8247F', '#F4A6DC'],
+    metric: ['#1E7B34', '#8FDB9E'],
+    qty: ['#7A5C00', '#F2D675'],
+    version: ['#4338CA', '#B6B0F7'],
+    inst: ['#4B5A6B', '#C3CEDA'],
+    http: ['#B0204A', '#FFA3BC'],
   },
 };
 
