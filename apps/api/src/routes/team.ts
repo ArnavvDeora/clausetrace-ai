@@ -32,8 +32,15 @@ const EMAIL_TAKEN = 'An account with this email already exists. Sign in instead.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const AcceptSchema = z.object({ name: z.string().trim().min(1).max(100), password: z.string().max(1000) });
-const SetPasswordSchema = z.object({ password: z.string().max(1000), name: z.string().trim().min(1).max(100).optional() });
+// Tokens travel in the body, never the path: the reverse proxy logs request paths.
+const TokenField = z.string().min(1).max(200);
+const TokenSchema = z.object({ token: TokenField });
+const AcceptSchema = z.object({ token: TokenField, name: z.string().trim().min(1).max(100), password: z.string().max(1000) });
+const SetPasswordSchema = z.object({
+  token: TokenField,
+  password: z.string().max(1000),
+  name: z.string().trim().min(1).max(100).optional(),
+});
 const InviteSchema = z.object({ email: z.string().trim().email().max(320), role: z.enum(INVITABLE_ROLES) });
 const MemberPatchSchema = z
   .object({ role: z.enum(ROLES).optional(), aliases: z.array(z.string().max(80)).max(20).optional() })
@@ -56,16 +63,21 @@ export function mountPublicTeamRoutes(app: Express, deps: AccountRouteDeps): voi
     res.status(410).json({ error: 'link_invalid', message: LINK_GONE });
   };
 
-  app.get('/api/invites/:token', (req, res) => {
+  app.post('/api/invites/lookup', (req, res) => {
     if (off(res)) return;
-    void findInvite(deps.pool, req.params.token)
+    const body = TokenSchema.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: 'invalid_body' });
+      return;
+    }
+    void findInvite(deps.pool, body.data.token)
       .then((invite) =>
         invite === null ? gone(res) : res.json({ team: invite.teamName, role: invite.role, email: invite.email, expiresAt: invite.expiresAt }),
       )
       .catch(failed(res, 500, 'read_failed', 'invite read'));
   });
 
-  app.post('/api/invites/:token/accept', (req, res) => {
+  app.post('/api/invites/accept', (req, res) => {
     if (off(res)) return;
     const parsed = AcceptSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -78,7 +90,7 @@ export function mountPublicTeamRoutes(app: Express, deps: AccountRouteDeps): voi
       return;
     }
     void (async () => {
-      const invite = await findInvite(deps.pool, req.params.token);
+      const invite = await findInvite(deps.pool, parsed.data.token);
       if (invite === null) {
         gone(res);
         return;
@@ -127,14 +139,19 @@ export function mountPublicTeamRoutes(app: Express, deps: AccountRouteDeps): voi
     })().catch(failed(res, 500, 'accept_failed', 'invite accept'));
   });
 
-  app.get('/api/password-links/:token', (req, res) => {
+  app.post('/api/password-links/lookup', (req, res) => {
     if (off(res)) return;
-    void findPasswordLink(deps.pool, req.params.token)
+    const body = TokenSchema.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: 'invalid_body' });
+      return;
+    }
+    void findPasswordLink(deps.pool, body.data.token)
       .then((link) => (link === null ? linkGone(res) : res.json({ team: link.teamName, email: link.email, name: link.name })))
       .catch(failed(res, 500, 'read_failed', 'password link read'));
   });
 
-  app.post('/api/password-links/:token', (req, res) => {
+  app.post('/api/password-links/use', (req, res) => {
     if (off(res)) return;
     const parsed = SetPasswordSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -147,7 +164,7 @@ export function mountPublicTeamRoutes(app: Express, deps: AccountRouteDeps): voi
       return;
     }
     void (async () => {
-      const used = await consumePasswordLink(deps.pool, req.params.token, {
+      const used = await consumePasswordLink(deps.pool, parsed.data.token, {
         passwordHash: await hashPassword(parsed.data.password),
         ...(parsed.data.name !== undefined ? { name: parsed.data.name } : {}),
       });

@@ -33,8 +33,8 @@ function fill(name: string, password: string, confirm: string, button: string): 
 describe('AcceptInvite (invite)', () => {
   it('names the team and role, then joins and signs in', async () => {
     const spy = stubApi({
-      'GET /api/invites/tok-1': () => json(INVITE),
-      'POST /api/invites/tok-1/accept': () => json(session('member', 't-2')),
+      'POST /api/invites/lookup': () => json(INVITE),
+      'POST /api/invites/accept': () => json(session('member', 't-2')),
     });
     render(<AcceptInvite apiUrl={API} token="tok-1" mode="invite" />);
     expect(await screen.findByRole('heading', { name: 'Join Acme' })).toBeInTheDocument();
@@ -42,11 +42,17 @@ describe('AcceptInvite (invite)', () => {
     fill('Nia', 'correct-horse-battery', 'correct-horse-battery', 'Join team');
     await waitFor(() => expect(useSession.getState().status).toBe('user'));
     expect(authToken()).toBe('t-2');
-    expect(JSON.parse((spy.mock.calls[1]![1] as RequestInit).body as string)).toEqual({ name: 'Nia', password: 'correct-horse-battery' });
+    expect(JSON.parse((spy.mock.calls[1]![1] as RequestInit).body as string)).toEqual({
+      token: 'tok-1',
+      name: 'Nia',
+      password: 'correct-horse-battery',
+    });
+    // The token rides in the body, never the path: the reverse proxy logs paths.
+    for (const call of spy.mock.calls) expect(String(call[0])).not.toContain('tok-1');
   });
 
   it('says to ask the admin for a new link when the invite is gone', async () => {
-    stubApi({ 'GET /api/invites/old': () => json({ error: 'invite_invalid', message: 'gone' }, 410) });
+    stubApi({ 'POST /api/invites/lookup': () => json({ error: 'invite_invalid', message: 'gone' }, 410) });
     render(<AcceptInvite apiUrl={API} token="old" mode="invite" />);
     expect(await screen.findByRole('heading', { name: 'This link no longer works' })).toBeInTheDocument();
     expect(screen.getByText(/ask your admin for a new link/i)).toBeInTheDocument();
@@ -54,8 +60,8 @@ describe('AcceptInvite (invite)', () => {
 
   it('shows the api’s reason when joining is refused', async () => {
     stubApi({
-      'GET /api/invites/tok-1': () => json(INVITE),
-      'POST /api/invites/tok-1/accept': () =>
+      'POST /api/invites/lookup': () => json(INVITE),
+      'POST /api/invites/accept': () =>
         json({ error: 'wrong_password', message: 'This email already has a ClauseTrace account. Use its password to join.' }, 403),
     });
     render(<AcceptInvite apiUrl={API} token="tok-1" mode="invite" />);
@@ -66,7 +72,7 @@ describe('AcceptInvite (invite)', () => {
   });
 
   it('checks length and match before sending anything', async () => {
-    const spy = stubApi({ 'GET /api/invites/tok-1': () => json(INVITE) });
+    const spy = stubApi({ 'POST /api/invites/lookup': () => json(INVITE) });
     render(<AcceptInvite apiUrl={API} token="tok-1" mode="invite" />);
     await screen.findByRole('heading', { name: 'Join Acme' });
     fill('Nia', 'short', 'short', 'Join team');
@@ -80,7 +86,7 @@ describe('AcceptInvite (invite)', () => {
 describe('AcceptInvite (hygiene)', () => {
   it('takes the token out of the address bar once it has it', async () => {
     window.history.pushState({}, '', '/#invite=tok-1');
-    stubApi({ 'GET /api/invites/tok-1': () => json(INVITE) });
+    stubApi({ 'POST /api/invites/lookup': () => json(INVITE) });
     render(<AcceptInvite apiUrl={API} token="tok-1" mode="invite" />);
     await screen.findByRole('heading', { name: 'Join Acme' });
     expect(window.location.hash).toBe('');
@@ -88,7 +94,7 @@ describe('AcceptInvite (hygiene)', () => {
   });
 
   it('says the server cannot be reached on a fault, not that the link is gone', async () => {
-    stubApi({ 'GET /api/invites/tok-1': () => json({ error: 'boom' }, 500) });
+    stubApi({ 'POST /api/invites/lookup': () => json({ error: 'boom' }, 500) });
     render(<AcceptInvite apiUrl={API} token="tok-1" mode="invite" />);
     expect(await screen.findByRole('heading', { name: "Can't reach ClauseTrace" })).toBeInTheDocument();
   });
@@ -97,8 +103,8 @@ describe('AcceptInvite (hygiene)', () => {
 describe('AcceptInvite (set password)', () => {
   it('sets the Owner’s first password from a one-time link', async () => {
     stubApi({
-      'GET /api/password-links/r-1': () => json({ team: 'Acme', email: 'olive@acme.dev', name: '' }),
-      'POST /api/password-links/r-1': () => json(session('owner', 't-3')),
+      'POST /api/password-links/lookup': () => json({ team: 'Acme', email: 'olive@acme.dev', name: '' }),
+      'POST /api/password-links/use': () => json(session('owner', 't-3')),
     });
     render(<AcceptInvite apiUrl={API} token="r-1" mode="reset" />);
     expect(await screen.findByRole('heading', { name: 'Set your password for Acme' })).toBeInTheDocument();

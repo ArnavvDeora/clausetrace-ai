@@ -30,6 +30,8 @@
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
 	}
-	# Paths only: a dashboard link's token is in the fragment, which never reaches here.
+	# Request lines (method, path, query) are logged, never bodies. Account invite and reset
+	# tokens travel in request bodies, and a legacy dashboard link's token stays in the
+	# fragment, which the browser never sends.
 	log
 }

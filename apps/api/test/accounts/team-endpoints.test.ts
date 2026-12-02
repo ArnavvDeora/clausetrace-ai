@@ -49,18 +49,18 @@ describe('invites', () => {
     const token = tokenOf(created.body.link, 'invite');
     expect(Date.parse(created.body.expiresAt) - Date.now()).toBeGreaterThan(6.99 * 86_400_000);
 
-    expect((await request(server).get(`/api/invites/${token}`).expect(200)).body).toMatchObject({ team: 'team-invite', role: 'member', email });
+    expect((await request(server).post('/api/invites/lookup').send({ token: token }).expect(200)).body).toMatchObject({ team: 'team-invite', role: 'member', email });
     const pending = await request(server).get('/api/invites').set('authorization', bearer(t.admin)).expect(200);
     expect(pending.body.map((i: { email: string }) => i.email)).toContain(email);
 
-    const accepted = await request(server).post(`/api/invites/${token}/accept`).send({ name: 'Nia', password: TEST_PASSWORD }).expect(200);
+    const accepted = await request(server).post('/api/invites/accept').send({ token: token, name: 'Nia', password: TEST_PASSWORD }).expect(200);
     expect(accepted.body).toMatchObject({ user: { email, name: 'Nia' }, team: { id: t.org }, role: 'member' });
     await request(server).get('/api/auth/me').set('authorization', bearer(accepted.body.token)).expect(200);
 
-    const again = await request(server).post(`/api/invites/${token}/accept`).send({ name: 'Nia', password: TEST_PASSWORD });
+    const again = await request(server).post('/api/invites/accept').send({ token: token, name: 'Nia', password: TEST_PASSWORD });
     expect(again.status).toBe(410);
     expect(again.body).toEqual({ error: 'invite_invalid', message: INVITE_GONE });
-    await request(server).get(`/api/invites/${token}`).expect(410);
+    await request(server).post('/api/invites/lookup').send({ token: token }).expect(410);
   });
 
   it('an expired or cancelled invite is gone', async () => {
@@ -68,11 +68,11 @@ describe('invites', () => {
     const server = app();
     const expired = await request(server).post('/api/invites').set('authorization', bearer(t.admin)).send({ email: newEmail(), role: 'viewer' }).expect(201);
     await pool.query(`update invites set expires_at = now() - interval '1 second' where id = $1`, [expired.body.id]);
-    await request(server).get(`/api/invites/${tokenOf(expired.body.link, 'invite')}`).expect(410);
+    await request(server).post('/api/invites/lookup').send({ token: tokenOf(expired.body.link, 'invite') }).expect(410);
 
     const cancelled = await request(server).post('/api/invites').set('authorization', bearer(t.admin)).send({ email: newEmail(), role: 'viewer' }).expect(201);
     await request(server).delete(`/api/invites/${cancelled.body.id}`).set('authorization', bearer(t.admin)).expect(204);
-    await request(server).post(`/api/invites/${tokenOf(cancelled.body.link, 'invite')}/accept`).send({ name: 'X', password: TEST_PASSWORD }).expect(410);
+    await request(server).post('/api/invites/accept').send({ token: tokenOf(cancelled.body.link, 'invite'), name: 'X', password: TEST_PASSWORD }).expect(410);
   });
 
   it('only Owners and Admins invite, and nobody invites an Owner', async () => {
@@ -101,10 +101,10 @@ describe('invites', () => {
     const server = app();
     const created = await request(server).post('/api/invites').set('authorization', bearer(t.admin)).send({ email: existing.email, role: 'viewer' }).expect(201);
     const token = tokenOf(created.body.link, 'invite');
-    const wrong = await request(server).post(`/api/invites/${token}/accept`).send({ name: 'Ignored', password: 'not-the-password' });
+    const wrong = await request(server).post('/api/invites/accept').send({ token: token, name: 'Ignored', password: 'not-the-password' });
     expect(wrong.status).toBe(403);
     expect(wrong.body.error).toBe('wrong_password');
-    const ok = await request(server).post(`/api/invites/${token}/accept`).send({ name: 'Ignored', password: TEST_PASSWORD }).expect(200);
+    const ok = await request(server).post('/api/invites/accept').send({ token: token, name: 'Ignored', password: TEST_PASSWORD }).expect(200);
     expect(ok.body).toMatchObject({ user: { id: existing.userId }, team: { id: t.org }, role: 'viewer' });
   });
 
@@ -112,7 +112,7 @@ describe('invites', () => {
     const t = await team('team-invite-weak');
     const server = app();
     const created = await request(server).post('/api/invites').set('authorization', bearer(t.admin)).send({ email: newEmail(), role: 'member' }).expect(201);
-    const res = await request(server).post(`/api/invites/${tokenOf(created.body.link, 'invite')}/accept`).send({ name: 'Short', password: 'short' });
+    const res = await request(server).post('/api/invites/accept').send({ token: tokenOf(created.body.link, 'invite'), name: 'Short', password: 'short' });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('weak_password');
   });
@@ -140,7 +140,7 @@ describe('invites', () => {
       return out;
     };
     try {
-      const res = await request(server).post(`/api/invites/${token}/accept`).send({ name: 'Nia', password: TEST_PASSWORD });
+      const res = await request(server).post('/api/invites/accept').send({ token: token, name: 'Nia', password: TEST_PASSWORD });
       expect(res.status).toBe(409);
       expect(res.body).toMatchObject({ error: 'email_taken' });
     } finally {
@@ -168,7 +168,7 @@ describe('invite access', () => {
     await createUser(pool, { email, name: 'Nopw', passwordHash: null });
     const server = app();
     const created = await request(server).post('/api/invites').set('authorization', bearer(t.admin)).send({ email, role: 'viewer' }).expect(201);
-    const res = await request(server).post(`/api/invites/${tokenOf(created.body.link, 'invite')}/accept`).send({ name: 'X', password: TEST_PASSWORD });
+    const res = await request(server).post('/api/invites/accept').send({ token: tokenOf(created.body.link, 'invite'), name: 'X', password: TEST_PASSWORD });
     expect(res.status).toBe(403);
     expect(res.body.error).toBe('no_password');
   });
@@ -179,11 +179,24 @@ describe('invite access', () => {
     const existing = await makeMember(pool, elsewhere, 'member');
     const server = app();
     const created = await request(server).post('/api/invites').set('authorization', bearer(t.admin)).send({ email: existing.email, role: 'viewer' }).expect(201);
-    const url = `/api/invites/${tokenOf(created.body.link, 'invite')}/accept`;
+    const inviteToken = tokenOf(created.body.link, 'invite');
     const statuses: number[] = [];
-    for (let i = 0; i < 7; i++) statuses.push((await request(server).post(url).set('x-forwarded-for', '198.51.100.77').send({ name: 'X', password: 'wrong-guess-pass' })).status);
+    for (let i = 0; i < 7; i++) statuses.push((await request(server).post('/api/invites/accept').set('x-forwarded-for', '198.51.100.77').send({ token: inviteToken, name: 'X', password: 'wrong-guess-pass' })).status);
     expect(statuses.slice(0, 5).every((x) => x === 403)).toBe(true);
     expect(statuses).toContain(429);
+  });
+});
+
+describe('tokens never ride in the path', () => {
+  it('rejects a lookup or accept without a token in the body, and has no token-in-path routes', async () => {
+    const server = app();
+    await request(server).post('/api/invites/lookup').send({}).expect(400);
+    await request(server).post('/api/invites/lookup').send({ token: 'x'.repeat(201) }).expect(400);
+    await request(server).post('/api/invites/accept').send({ name: 'X', password: TEST_PASSWORD }).expect(400);
+    await request(server).post('/api/password-links/lookup').send({}).expect(400);
+    await request(server).post('/api/password-links/use').send({ password: TEST_PASSWORD }).expect(400);
+    expect((await request(server).get('/api/invites/sometoken')).status).toBeGreaterThanOrEqual(401);
+    expect((await request(server).get('/api/password-links/sometoken')).status).toBeGreaterThanOrEqual(401);
   });
 });
 
@@ -269,14 +282,14 @@ describe('reset links', () => {
     const res = await request(server).post(`/api/members/${m.userId}/reset-link`).set('authorization', bearer(t.admin)).expect(201);
     const token = tokenOf(res.body.link, 'reset');
     expect(Date.parse(res.body.expiresAt) - Date.now()).toBeLessThanOrEqual(86_400_000);
-    expect((await request(server).get(`/api/password-links/${token}`).expect(200)).body).toMatchObject({ team: 'team-reset', email: m.email });
+    expect((await request(server).post('/api/password-links/lookup').send({ token: token }).expect(200)).body).toMatchObject({ team: 'team-reset', email: m.email });
 
-    const set = await request(server).post(`/api/password-links/${token}`).send({ password: 'a-whole-new-password' }).expect(200);
+    const set = await request(server).post('/api/password-links/use').send({ token: token, password: 'a-whole-new-password' }).expect(200);
     expect(set.body.user.id).toBe(m.userId);
     await request(server).get('/api/auth/me').set('authorization', bearer(m)).expect(401);
     await request(server).post('/api/auth/login').set('x-forwarded-for', '198.51.100.40').send({ email: m.email, password: 'a-whole-new-password' }).expect(200);
 
-    const reuse = await request(server).post(`/api/password-links/${token}`).send({ password: 'yet-another-password' });
+    const reuse = await request(server).post('/api/password-links/use').send({ token: token, password: 'yet-another-password' });
     expect(reuse.status).toBe(410);
     expect(reuse.body).toEqual({ error: 'link_invalid', message: LINK_GONE });
   });
@@ -300,8 +313,8 @@ describe('reset links across teams', () => {
     const res = await request(server).post(`/api/members/${m.userId}/reset-link`).set('authorization', bearer(t.admin)).expect(201);
     const token = tokenOf(res.body.link, 'reset');
     await request(server).delete(`/api/members/${m.userId}`).set('authorization', bearer(t.admin)).expect(204);
-    await request(server).get(`/api/password-links/${token}`).expect(410);
-    await request(server).post(`/api/password-links/${token}`).send({ password: 'a-whole-new-password' }).expect(410);
+    await request(server).post('/api/password-links/lookup').send({ token: token }).expect(410);
+    await request(server).post('/api/password-links/use').send({ token: token, password: 'a-whole-new-password' }).expect(410);
   });
 
   it('a link made while the person is in one team dies when they join a second', async () => {
@@ -312,8 +325,8 @@ describe('reset links across teams', () => {
     const res = await request(server).post(`/api/members/${x.userId}/reset-link`).set('authorization', bearer(a.admin)).expect(201);
     const token = tokenOf(res.body.link, 'reset');
     const inv = await request(server).post('/api/invites').set('authorization', bearer(b.admin)).send({ email: x.email, role: 'viewer' }).expect(201);
-    await request(server).post(`/api/invites/${tokenOf(inv.body.link, 'invite')}/accept`).send({ name: 'X', password: TEST_PASSWORD }).expect(200);
-    await request(server).post(`/api/password-links/${token}`).send({ password: 'a-whole-new-password' }).expect(410);
+    await request(server).post('/api/invites/accept').send({ token: tokenOf(inv.body.link, 'invite'), name: 'X', password: TEST_PASSWORD }).expect(200);
+    await request(server).post('/api/password-links/use').send({ token: token, password: 'a-whole-new-password' }).expect(410);
   });
 
   it('a link whose membership vanished without the removal path is still refused', async () => {
@@ -322,7 +335,7 @@ describe('reset links across teams', () => {
     const server = app();
     const res = await request(server).post(`/api/members/${m.userId}/reset-link`).set('authorization', bearer(t.admin)).expect(201);
     await pool.query('delete from memberships where user_id = $1 and org_id = $2', [m.userId, t.org]);
-    await request(server).post(`/api/password-links/${tokenOf(res.body.link, 'reset')}`).send({ password: 'a-whole-new-password' }).expect(410);
+    await request(server).post('/api/password-links/use').send({ token: tokenOf(res.body.link, 'reset'), password: 'a-whole-new-password' }).expect(410);
   });
 });
 

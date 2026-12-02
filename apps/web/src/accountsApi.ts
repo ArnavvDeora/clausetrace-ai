@@ -101,15 +101,15 @@ export async function fetchMe(apiUrl: string): Promise<Me | null> {
 }
 
 export async function fetchInvite(apiUrl: string, token: string): Promise<InviteInfo> {
-  return read(await fetch(`${apiUrl}/api/invites/${encodeURIComponent(token)}`));
+  return read(await fetch(`${apiUrl}/api/invites/lookup`, post({ token })));
 }
 
 export async function acceptInvite(apiUrl: string, token: string, input: { name: string; password: string }): Promise<SignInResult> {
-  return read(await fetch(`${apiUrl}/api/invites/${encodeURIComponent(token)}/accept`, post(input)));
+  return read(await fetch(`${apiUrl}/api/invites/accept`, post({ token, ...input })));
 }
 
 export async function fetchPasswordLink(apiUrl: string, token: string): Promise<PasswordLinkInfo> {
-  return read(await fetch(`${apiUrl}/api/password-links/${encodeURIComponent(token)}`));
+  return read(await fetch(`${apiUrl}/api/password-links/lookup`, post({ token })));
 }
 
 export async function setPasswordFromLink(
@@ -117,7 +117,7 @@ export async function setPasswordFromLink(
   token: string,
   input: { password: string; name?: string },
 ): Promise<SignInResult> {
-  return read(await fetch(`${apiUrl}/api/password-links/${encodeURIComponent(token)}`, post(input)));
+  return read(await fetch(`${apiUrl}/api/password-links/use`, post({ token, ...input })));
 }
 
 export async function updateProfile(apiUrl: string, patch: { name?: string; aliases?: string[] }): Promise<Me> {
