@@ -15,6 +15,19 @@ let token: string | null = null;
 export function captureToken(): void {
   const fromLink = new URLSearchParams(window.location.hash.slice(1)).get('t');
   if (fromLink) {
+    // A signed-in account outranks a legacy link: following one must not replace the
+    // session. The fragment is scrubbed either way, and the account can still sign out.
+    let stored: string | null = null;
+    try {
+      stored = localStorage.getItem(KEY);
+    } catch {
+      stored = token;
+    }
+    if (stored !== null && kindOf(stored) === 'user') {
+      token = stored;
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      return;
+    }
     token = fromLink;
     try {
       localStorage.setItem(KEY, fromLink);
@@ -48,7 +61,11 @@ export function setToken(next: string | null): void {
 
 /** 'user' for an account's session, 'link' for a legacy dashboard link. Read, not trusted. */
 export function tokenKind(): 'user' | 'link' | null {
-  const payload = token?.split('.')[1];
+  return kindOf(token);
+}
+
+function kindOf(raw: string | null): 'user' | 'link' | null {
+  const payload = raw?.split('.')[1];
   if (!payload) return null;
   try {
     const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { kind?: unknown };
