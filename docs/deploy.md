@@ -68,22 +68,22 @@ All of these run from `/opt/clausetrace/deploy`:
 
 | To | Run |
 |---|---|
-| See what the bot is doing | `docker compose logs -f worker` |
-| See the api (notes, model calls) | `docker compose logs -f api` |
-| Back up the database now | `sudo sh -c 'set -o pipefail; docker compose exec -T postgres pg_dump -U postgres clausetrace \| gzip > /var/backups/clausetrace/manual-$(date +%F-%H%M).sql.gz'` |
-| Update to the latest code | **Back up first (row above)**, then `git pull && docker compose up -d --build` |
-| Make someone a team's Owner (prints a 24 h set-password link) | `docker compose run --rm -T api node scripts/create-owner.mjs you@company.com "Team name"` |
-| Give a tester team its own dashboard link (30 days) | `docker compose run --rm -T api node scripts/invite-team.mjs "Team name"` |
-| Get a link to the Discord bot's team | `docker compose run --rm -T api node scripts/invite-team.mjs discord-team` |
-| Restart the bot | `docker compose restart worker` |
-| Change a key | edit `.env`, then `docker compose up -d` |
-| Stop everything | `docker compose down` (your data stays in Docker volumes) |
+| See what the bot is doing | `sudo docker compose logs -f worker` |
+| See the api (notes, model calls) | `sudo docker compose logs -f api` |
+| Back up the database now | `sudo bash -c 'set -o pipefail; docker compose exec -T postgres pg_dump -U postgres clausetrace \| gzip > /var/backups/clausetrace/manual-$(date +%F-%H%M).sql.gz'` |
+| Update to the latest code | **Back up first (row above)**, then `git pull && sudo docker compose up -d --build` |
+| Make someone a team's Owner (prints a 24 h set-password link) | `sudo docker compose run --rm -T api node scripts/create-owner.mjs you@company.com "Team name"` |
+| Give a tester team its own dashboard link (30 days). Only while `AUTH_ALLOW_LINKS=on`; after the move use the Team page invites | `sudo docker compose run --rm -T api node scripts/invite-team.mjs "Team name"` |
+| Get a link to the Discord bot's team. Only while `AUTH_ALLOW_LINKS=on`; after the move use the Team page invites | `sudo docker compose run --rm -T api node scripts/invite-team.mjs discord-team` |
+| Restart the bot | `sudo docker compose restart worker` |
+| Change a key | edit `.env`, then `sudo docker compose up -d` |
+| Stop everything | `sudo docker compose down` (your data stays in Docker volumes) |
 
 **Backups** are written nightly to `/var/backups/clausetrace/` and kept for seven days.
 To restore one:
 
 ```bash
-gunzip -c /var/backups/clausetrace/2026-10-20.sql.gz | docker compose exec -T postgres psql -U postgres clausetrace
+gunzip -c /var/backups/clausetrace/2026-10-20.sql.gz | sudo docker compose exec -T postgres psql -U postgres clausetrace
 ```
 
 ## How the login works
@@ -99,6 +99,9 @@ Everyone has an account: an email and a password (at least 10 characters).
   **Member** (adds the bot to calls, ends meetings, edits notes, files GitHub issues,
   uploads documents), **Viewer** (reads everything, changes nothing).
 - Forgotten password: an Admin presses **Reset link** on the Team page and sends the link.
+  Someone who is in more than one team cannot get a reset link (the password is shared
+  across their teams). They can change it under My profile → Password while still signed in,
+  or an operator removes them from the extra team(s) so a reset link works.
 - Removing someone signs them out on their next click and closes their live view.
 - A team always keeps at least one Owner.
 
@@ -110,20 +113,20 @@ links to the sign-in page.
 
 From `/opt/clausetrace/deploy`:
 
-1. Back up: `sudo sh -c 'set -o pipefail; docker compose exec -T postgres pg_dump -U postgres clausetrace | gzip > /var/backups/clausetrace/before-accounts.sql.gz'`
+1. Back up: `sudo bash -c 'set -o pipefail; docker compose exec -T postgres pg_dump -U postgres clausetrace | gzip > /var/backups/clausetrace/before-accounts.sql.gz'`
    Then check it: `sudo ls -lh /var/backups/clausetrace/before-accounts.sql.gz` should be more
    than a few KB; if not, stop. The nightly cleanup deletes backups older than 7 days, so
    copy it somewhere else to keep it longer, e.g. `sudo cp /var/backups/clausetrace/before-accounts.sql.gz /root/`.
 2. Add `AUTH_ALLOW_LINKS=on` to `.env`, so the links people already have keep working
    during the move.
-3. Deploy: `git pull && docker compose up -d --build`
-4. Find the team's id: `docker compose exec -T postgres psql -U postgres clausetrace -c "select id, name, created_at from orgs order by created_at"`
+3. Deploy: `git pull && sudo docker compose up -d --build`
+4. Find the team's id: `sudo docker compose exec -T postgres psql -U postgres clausetrace -c "select id, name, created_at from orgs order by created_at"`
    (the Discord bot's team is `discord-team`).
 5. Make the Owner, keeping every meeting, document and memory:
-   `docker compose run --rm -T api node scripts/create-owner.mjs you@company.com "Team name" --org <id>`
+   `sudo docker compose run --rm -T api node scripts/create-owner.mjs you@company.com "Team name" --org <id>`
 6. Open the printed link, set the password, then invite the team from the Team page.
 7. Once everyone has signed in, remove `AUTH_ALLOW_LINKS=on` from `.env` and run
-   `docker compose up -d`.
+   `sudo docker compose up -d`.
 
 ## When something goes wrong
 
