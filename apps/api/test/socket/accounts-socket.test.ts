@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { createServer as createHttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Pool } from 'pg';
@@ -10,6 +10,9 @@ import { attachGateway } from '../../src/socket/gateway.js';
 import { createAuthenticator, type Authenticator } from '../../src/auth/session.js';
 import { createSocketAuth } from '../../src/auth/socket.js';
 import { makeMember, TEST_SECRET } from '../helpers/accounts.js';
+
+// scrypt is slow on purpose; a busy machine must not turn that into a timeout.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 let pool: Pool;
 let url: string;

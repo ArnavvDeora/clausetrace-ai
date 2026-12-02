@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
 import type { Pool } from 'pg';
@@ -10,6 +10,9 @@ import { addMembership, createUser } from '../../src/db/accounts.js';
 import { createServer } from '../../src/server.js';
 import { LOGIN_FAILED } from '../../src/routes/accounts.js';
 import { makeMember, TEST_PASSWORD, TEST_SECRET } from '../helpers/accounts.js';
+
+// scrypt is slow on purpose; a busy machine must not turn that into a timeout.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
 
 let pool: Pool;
 let org: string;

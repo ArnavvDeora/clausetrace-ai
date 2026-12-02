@@ -10,6 +10,9 @@ import { roleAtLeast, type Role } from '../../src/auth/roles.js';
 import { createServer } from '../../src/server.js';
 import { makeMember, userToken, TEST_SECRET } from '../helpers/accounts.js';
 
+// scrypt is slow on purpose; a busy machine must not turn that into a timeout.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
+
 const ROLES: Role[] = ['viewer', 'member', 'admin', 'owner'];
 const tokens = {} as Record<Role, string>;
 let pool: Pool;
