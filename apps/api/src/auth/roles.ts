@@ -16,7 +16,7 @@ export interface Principal {
   userId: string | null;
 }
 
-export type AuthedRequest = Request & { principal?: Principal; orgId?: string; role?: string };
+export type AuthedRequest = Request & { principal?: Principal };
 
 const RANK: Record<Role, number> = { viewer: 0, member: 1, admin: 2, owner: 3 };
 const LABEL: Record<Role, string> = { viewer: 'Viewer', member: 'Member', admin: 'Admin', owner: 'Owner' };
