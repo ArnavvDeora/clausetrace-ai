@@ -45,7 +45,7 @@ export async function createOwner(pool: Pool, input: CreateOwnerInput): Promise<
 
   let orgId: string;
   let teamName: string;
-  let createdOrg = false;
+  const createdOrg = input.orgId === undefined;
   if (input.orgId !== undefined) {
     if (!UUID.test(input.orgId)) throw new Error(`not a team id: ${input.orgId}`);
     const existing = await getOrgName(pool, input.orgId);
@@ -55,15 +55,21 @@ export async function createOwner(pool: Pool, input: CreateOwnerInput): Promise<
   } else {
     teamName = input.teamName.trim();
     if (teamName === '') throw new Error('a team name is required');
-    orgId = await createOrg(pool, teamName);
-    createdOrg = true;
   }
 
+  // The user first and the new team last, so a failure leaves at most a password-less account.
   const found = await findUserByEmail(pool, email);
   const user = found ?? (await createUser(pool, { email, name: '', passwordHash: null }));
-  await makeOwner(pool, user.id, orgId);
-  const base = { orgId, teamName, userId: user.id, createdOrg, createdUser: found === null };
-  if ((await countMemberships(pool, user.id)) !== 1) return { ...base, link: null, expiresAt: null };
-  const { token, expiresAt } = await createPasswordLink(pool, { userId: user.id, orgId, createdBy: null });
-  return { ...base, link: accountLink(input.baseUrl, 'reset', token), expiresAt };
+  if (createdOrg) orgId = await createOrg(pool, teamName);
+  try {
+    await makeOwner(pool, user.id, orgId!);
+    const base = { orgId: orgId!, teamName, userId: user.id, createdOrg, createdUser: found === null };
+    if ((await countMemberships(pool, user.id)) !== 1) return { ...base, link: null, expiresAt: null };
+    const { token, expiresAt } = await createPasswordLink(pool, { userId: user.id, orgId: orgId!, createdBy: null });
+    return { ...base, link: accountLink(input.baseUrl, 'reset', token), expiresAt };
+  } catch (err) {
+    // Do not leave an empty team behind (nothing else references a team made a moment ago).
+    if (createdOrg) await pool.query('delete from orgs where id = $1', [orgId!]).catch(() => undefined);
+    throw err;
+  }
 }

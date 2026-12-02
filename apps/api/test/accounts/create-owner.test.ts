@@ -53,6 +53,14 @@ describe('createOwner', () => {
 
   it('refuses an unknown team id and a bad email', async () => {
     await expect(createOwner(pool, { email: 'a@b.co', teamName: '', orgId: randomUUID(), baseUrl: BASE })).rejects.toThrow(/no team with id/);
+    await expect(createOwner(pool, { email: 'a@b.co', teamName: '', orgId: 'not-a-uuid', baseUrl: BASE })).rejects.toThrow(/not a team id/);
     await expect(createOwner(pool, { email: 'not-an-email', teamName: 'T', baseUrl: BASE })).rejects.toThrow(/not an email address/);
+  });
+
+  it('refuses a blank team name without making a user or a team', async () => {
+    const email = `owner-${randomUUID()}@test.local`;
+    await expect(createOwner(pool, { email, teamName: '   ', baseUrl: BASE })).rejects.toThrow(/team name is required/);
+    const { rows } = await pool.query('select 1 from users where lower(email) = lower($1)', [email]);
+    expect(rows).toHaveLength(0);
   });
 });

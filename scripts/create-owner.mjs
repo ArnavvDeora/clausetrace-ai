@@ -19,10 +19,11 @@ const orgFlag = args.indexOf('--org');
 const orgId = orgFlag === -1 ? undefined : args[orgFlag + 1];
 const positional = orgFlag === -1 ? args : args.filter((_, i) => i !== orgFlag && i !== orgFlag + 1);
 const [email, teamName = ''] = positional;
+const strayFlag = positional.some((a) => a.startsWith('--'));
 const base =
   process.env.WEB_URL ?? process.env.PUBLIC_URL ?? (process.env.DOMAIN ? `https://${process.env.DOMAIN}` : '');
 
-if (!email || (orgFlag !== -1 && !orgId) || (orgId === undefined && !teamName.trim())) {
+if (strayFlag || !email || (orgFlag !== -1 && !orgId) || (orgId === undefined && !teamName.trim())) {
   console.error('usage: node scripts/create-owner.mjs <email> "<team name>" [--org <existing org id>]');
   process.exit(1);
 }

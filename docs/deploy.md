@@ -70,7 +70,7 @@ All of these run from `/opt/clausetrace/deploy`:
 |---|---|
 | See what the bot is doing | `docker compose logs -f worker` |
 | See the api (notes, model calls) | `docker compose logs -f api` |
-| Back up the database now | `docker compose exec -T postgres pg_dump -U postgres clausetrace \| gzip > /var/backups/clausetrace/manual-$(date +%F-%H%M).sql.gz` |
+| Back up the database now | `sudo sh -c 'set -o pipefail; docker compose exec -T postgres pg_dump -U postgres clausetrace \| gzip > /var/backups/clausetrace/manual-$(date +%F-%H%M).sql.gz'` |
 | Update to the latest code | **Back up first (row above)**, then `git pull && docker compose up -d --build` |
 | Make someone a team's Owner (prints a 24 h set-password link) | `docker compose run --rm -T api node scripts/create-owner.mjs you@company.com "Team name"` |
 | Give a tester team its own dashboard link (30 days) | `docker compose run --rm -T api node scripts/invite-team.mjs "Team name"` |
@@ -110,7 +110,10 @@ links to the sign-in page.
 
 From `/opt/clausetrace/deploy`:
 
-1. Back up: `docker compose exec -T postgres pg_dump -U postgres clausetrace | gzip > /var/backups/clausetrace/before-accounts.sql.gz`
+1. Back up: `sudo sh -c 'set -o pipefail; docker compose exec -T postgres pg_dump -U postgres clausetrace | gzip > /var/backups/clausetrace/before-accounts.sql.gz'`
+   Then check it: `sudo ls -lh /var/backups/clausetrace/before-accounts.sql.gz` should be more
+   than a few KB; if not, stop. The nightly cleanup deletes backups older than 7 days, so
+   copy it somewhere else to keep it longer, e.g. `sudo cp /var/backups/clausetrace/before-accounts.sql.gz /root/`.
 2. Add `AUTH_ALLOW_LINKS=on` to `.env`, so the links people already have keep working
    during the move.
 3. Deploy: `git pull && docker compose up -d --build`
