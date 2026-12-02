@@ -24,6 +24,7 @@ import {
 } from './db/study.js';
 import { signJwt } from './auth/jwt.js';
 import { createAuthenticator, type Authenticator } from './auth/session.js';
+import { mountAccountRoutes, mountPublicAccountRoutes, type AccountRouteDeps } from './routes/accounts.js';
 import { checkRole, principalOf, requireRole, type AuthedRequest } from './auth/roles.js';
 import type { AgendaItem, Brief } from '@clausetrace/shared';
 import { readAgenda, readBrief, saveAgenda } from './db/briefs.js';
@@ -151,6 +152,10 @@ export interface ServerDeps {
   allowLinks?: boolean;
   /** Shared with the socket gateway so one cache serves both doors; built from authSecret when absent. */
   authenticator?: Authenticator;
+  /** Base of invite and set-password links. Defaults to WEB_URL, then PUBLIC_URL, then the Vite dev server. */
+  webUrl?: string;
+  /** A member was removed from a team: index.ts closes their sockets for it. */
+  onMemberRemoved?: (userId: string, orgId: string) => void;
 }
 
 export interface PlatformsConfig {
@@ -178,6 +183,9 @@ const WEBHOOK_MAX_AGE_SECONDS = 300;
 
 export function createServer(deps: ServerDeps = {}): Express {
   const app = express();
+  // Caddy (and the docker network) sit in front in production; req.ip must be the
+  // browser's address for the login rate limit, not the proxy's.
+  app.set('trust proxy', 'loopback, uniquelocal');
   app.use(
     express.json({
       verify: (req, _res, buf) => {
@@ -329,6 +337,18 @@ export function createServer(deps: ServerDeps = {}): Express {
     ? (deps.authenticator ?? createAuthenticator({ secret, allowLinks, ...(deps.pool ? { pool: deps.pool } : {}) }))
     : null;
 
+  const accountDeps: AccountRouteDeps | null = deps.pool
+    ? {
+        pool: deps.pool,
+        secret,
+        authenticator,
+        webUrl: deps.webUrl ?? process.env.WEB_URL ?? process.env.PUBLIC_URL ?? 'http://localhost:5173',
+        ...(deps.onMemberRemoved ? { onMemberRemoved: deps.onMemberRemoved } : {}),
+      }
+    : null;
+  // Before the token check: signing in is how a person gets a token.
+  if (accountDeps !== null) mountPublicAccountRoutes(app, accountDeps);
+
   app.use((req: AuthedRequest, res: Response, next: NextFunction) => {
     if (authenticator === null) {
       next();
@@ -357,6 +377,8 @@ export function createServer(deps: ServerDeps = {}): Express {
       },
     );
   });
+
+  if (accountDeps !== null) mountAccountRoutes(app, accountDeps);
 
   /**
    * Opening meetings and minting links are the bot's. A person holding a link can do
