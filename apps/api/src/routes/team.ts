@@ -22,7 +22,7 @@ import {
   revokeInvite,
   setMemberAliases,
 } from '../db/accounts.js';
-import { accountOf, failed, issueSession, limiterOf, type AccountRouteDeps } from './accounts.js';
+import { accountOf, failed, issueSession, limiterOf, TOO_MANY, type AccountRouteDeps } from './accounts.js';
 
 export const INVITE_GONE = 'This invite has expired or was already used. Ask your admin for a new link.';
 export const LINK_GONE = 'This link has expired or was already used. Ask your admin for a new link.';
@@ -90,7 +90,7 @@ export function mountPublicTeamRoutes(app: Express, deps: AccountRouteDeps): voi
         return;
       }
       if (existing !== null && !limiterOf(deps).hit(`${req.ip ?? ''}|${invite.email.toLowerCase()}`)) {
-        res.status(429).json({ error: 'too_many_attempts', message: 'Too many attempts. Wait a minute and try again.' });
+        res.status(429).json({ error: 'too_many_attempts', message: TOO_MANY });
         return;
       }
       if (existing !== null && !(await verifyPassword(parsed.data.password, existing.passwordHash!))) {

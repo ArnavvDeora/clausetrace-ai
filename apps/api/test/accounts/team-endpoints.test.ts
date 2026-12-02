@@ -301,6 +301,18 @@ describe('reset links across teams', () => {
     await request(server).post(`/api/password-links/${token}`).send({ password: 'a-whole-new-password' }).expect(410);
   });
 
+  it('a link made while the person is in one team dies when they join a second', async () => {
+    const a = await team('team-reset-join-a');
+    const b = await team('team-reset-join-b');
+    const x = await makeMember(pool, a.org, 'member');
+    const server = app();
+    const res = await request(server).post(`/api/members/${x.userId}/reset-link`).set('authorization', bearer(a.admin)).expect(201);
+    const token = tokenOf(res.body.link, 'reset');
+    const inv = await request(server).post('/api/invites').set('authorization', bearer(b.admin)).send({ email: x.email, role: 'viewer' }).expect(201);
+    await request(server).post(`/api/invites/${tokenOf(inv.body.link, 'invite')}/accept`).send({ name: 'X', password: TEST_PASSWORD }).expect(200);
+    await request(server).post(`/api/password-links/${token}`).send({ password: 'a-whole-new-password' }).expect(410);
+  });
+
   it('a link whose membership vanished without the removal path is still refused', async () => {
     const t = await team('team-reset-orphan');
     const m = await makeMember(pool, t.org, 'member');

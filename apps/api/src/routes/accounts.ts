@@ -20,7 +20,7 @@ import {
 export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
 /** One message for every failure: which part was wrong is what a guesser wants to know. */
 export const LOGIN_FAILED = 'That email and password do not match an account.';
-const TOO_MANY = 'Too many attempts. Wait a minute and try again.';
+export const TOO_MANY = 'Too many attempts. Wait a minute and try again.';
 
 export interface AccountRouteDeps {
   pool: Pool;

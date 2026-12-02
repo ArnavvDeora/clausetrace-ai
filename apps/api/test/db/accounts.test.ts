@@ -86,8 +86,8 @@ describe('the last-Owner invariant', () => {
     const org = await createOrg(pool, 'acc-last-owner');
     const owner = await newUser('Olive');
     await makeOwner(pool, owner.id, org);
-    expect(await changeMemberRole(pool, org, owner.id, 'admin')).toBe('last_owner');
-    expect(await removeMember(pool, org, owner.id)).toBe('last_owner');
+    expect(await changeMemberRole(pool, org, owner.id, 'admin', 'owner')).toBe('last_owner');
+    expect(await removeMember(pool, org, owner.id, 'owner')).toBe('last_owner');
     expect((await getMember(pool, org, owner.id))?.role).toBe('owner');
   });
 
@@ -97,9 +97,9 @@ describe('the last-Owner invariant', () => {
     const b = await newUser('B');
     await makeOwner(pool, a.id, org);
     await addMembership(pool, { userId: b.id, orgId: org, role: 'member' });
-    expect(await changeMemberRole(pool, org, b.id, 'owner')).toBe('ok');
-    expect(await changeMemberRole(pool, org, a.id, 'viewer')).toBe('ok');
-    expect(await removeMember(pool, org, randomUUID())).toBe('not_found');
+    expect(await changeMemberRole(pool, org, b.id, 'owner', 'owner')).toBe('ok');
+    expect(await changeMemberRole(pool, org, a.id, 'viewer', 'owner')).toBe('ok');
+    expect(await removeMember(pool, org, randomUUID(), 'owner')).toBe('not_found');
   });
 
   it('holds when two Owners demote each other at the same moment', async () => {
@@ -109,8 +109,8 @@ describe('the last-Owner invariant', () => {
     await makeOwner(pool, a.id, org);
     await makeOwner(pool, b.id, org);
     const outcomes = await Promise.all([
-      changeMemberRole(pool, org, a.id, 'member'),
-      changeMemberRole(pool, org, b.id, 'member'),
+      changeMemberRole(pool, org, a.id, 'member', 'owner'),
+      changeMemberRole(pool, org, b.id, 'member', 'owner'),
     ]);
     expect(outcomes.sort()).toEqual(['last_owner', 'ok']);
     const owners = (await listMembers(pool, org)).filter((m) => m.role === 'owner');

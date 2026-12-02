@@ -254,7 +254,7 @@ export async function changeMemberRole(
   orgId: string,
   userId: string,
   role: Role,
-  actor: string = 'owner',
+  actor: Role | 'service',
 ): Promise<MemberChange> {
   return inTransaction(pool, async (client) => {
     const owners = await lockOwners(client, orgId);
@@ -267,7 +267,7 @@ export async function changeMemberRole(
   });
 }
 
-export async function removeMember(pool: Pool, orgId: string, userId: string, actor: string = 'owner'): Promise<MemberChange> {
+export async function removeMember(pool: Pool, orgId: string, userId: string, actor: Role | 'service'): Promise<MemberChange> {
   return inTransaction(pool, async (client) => {
     const owners = await lockOwners(client, orgId);
     const current = await lockedRole(client, orgId, userId);
@@ -403,6 +403,8 @@ export async function claimInvite(
         ? who.userId
         : (await createUser(client, { email: invite.email, name: who.name, passwordHash: who.passwordHash })).id;
     await addMembership(client, { userId, orgId: invite.org_id, role: invite.role });
+    // A reset link was made for a one-team account; now there are two, and it would unlock both.
+    if ('userId' in who) await client.query('update password_links set used_at = now() where user_id = $1 and used_at is null', [userId]);
     await client.query('update invites set accepted_at = now() where id = $1', [inviteId]);
     return { userId, orgId: invite.org_id };
   });
@@ -457,6 +459,7 @@ export async function consumePasswordLink(
       `select id, user_id, org_id from password_links
         where token_hash = $1 and used_at is null and expires_at > now()
           and exists (select 1 from memberships m where m.user_id = password_links.user_id and m.org_id = password_links.org_id)
+          and (select count(*) from memberships m2 where m2.user_id = password_links.user_id) = 1
         for update`,
       [hashToken(token)],
     );
