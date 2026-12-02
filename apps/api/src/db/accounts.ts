@@ -282,24 +282,28 @@ export async function renameOrg(db: Db, orgId: string, name: string): Promise<bo
 
 /** A newer invite for the same person replaces the older one, so only one link works. */
 export async function createInvite(
-  db: Db,
+  pool: Pool,
   input: { orgId: string; email: string; role: InvitableRole; invitedBy: string | null },
   now: number = Date.now(),
 ): Promise<{ id: string; token: string; expiresAt: string }> {
   const email = input.email.trim();
-  await db.query(
-    `update invites set revoked_at = now()
-      where org_id = $1 and email = $2 and accepted_at is null and revoked_at is null`,
-    [input.orgId, email],
-  );
   const { token, tokenHash } = createOneTimeToken();
   const expiresAt = new Date(now + INVITE_TTL_MS);
-  const { rows } = await db.query<{ id: string }>(
-    `insert into invites (org_id, email, role, token_hash, invited_by, expires_at)
-     values ($1, $2, $3, $4, $5, $6) returning id`,
-    [input.orgId, email, input.role, tokenHash, input.invitedBy, expiresAt],
-  );
-  return { id: rows[0]!.id, token, expiresAt: expiresAt.toISOString() };
+  // One transaction: a failed insert must not leave the old link revoked.
+  const id = await inTransaction(pool, async (client) => {
+    await client.query(
+      `update invites set revoked_at = now()
+        where org_id = $1 and email = $2 and accepted_at is null and revoked_at is null`,
+      [input.orgId, email],
+    );
+    const { rows } = await client.query<{ id: string }>(
+      `insert into invites (org_id, email, role, token_hash, invited_by, expires_at)
+       values ($1, $2, $3, $4, $5, $6) returning id`,
+      [input.orgId, email, input.role, tokenHash, input.invitedBy, expiresAt],
+    );
+    return rows[0]!.id;
+  });
+  return { id, token, expiresAt: expiresAt.toISOString() };
 }
 
 export async function listPendingInvites(db: Db, orgId: string): Promise<PendingInvite[]> {
@@ -387,17 +391,19 @@ export async function claimInvite(
 
 /** A newer link for the same person kills the older ones. */
 export async function createPasswordLink(
-  db: Db,
+  pool: Pool,
   input: { userId: string; orgId: string; createdBy: string | null },
   now: number = Date.now(),
 ): Promise<{ token: string; expiresAt: string }> {
-  await db.query('update password_links set used_at = now() where user_id = $1 and used_at is null', [input.userId]);
   const { token, tokenHash } = createOneTimeToken();
   const expiresAt = new Date(now + PASSWORD_LINK_TTL_MS);
-  await db.query(
-    'insert into password_links (user_id, org_id, token_hash, created_by, expires_at) values ($1, $2, $3, $4, $5)',
-    [input.userId, input.orgId, tokenHash, input.createdBy, expiresAt],
-  );
+  await inTransaction(pool, async (client) => {
+    await client.query('update password_links set used_at = now() where user_id = $1 and used_at is null', [input.userId]);
+    await client.query(
+      'insert into password_links (user_id, org_id, token_hash, created_by, expires_at) values ($1, $2, $3, $4, $5)',
+      [input.userId, input.orgId, tokenHash, input.createdBy, expiresAt],
+    );
+  });
   return { token, expiresAt: expiresAt.toISOString() };
 }
 

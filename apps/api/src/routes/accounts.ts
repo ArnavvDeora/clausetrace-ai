@@ -90,7 +90,7 @@ export function accountOf(req: Request, res: Response): (Principal & { userId: s
 }
 
 /** A failed handler is logged by route and message only: never the body, a token, a password or a hash. */
-function failed(res: Response, status: number, error: string, route: string) {
+export function failed(res: Response, status: number, error: string, route: string) {
   return (err: unknown): void => {
     console.error(JSON.stringify({ msg: `${route} failed`, error: err instanceof Error ? err.message : 'unknown' }));
     if (!res.headersSent) res.status(status).json({ error });

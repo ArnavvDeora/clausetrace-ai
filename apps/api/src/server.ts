@@ -24,6 +24,7 @@ import {
 } from './db/study.js';
 import { signJwt } from './auth/jwt.js';
 import { createAuthenticator, type Authenticator } from './auth/session.js';
+import { mountPublicTeamRoutes, mountTeamRoutes } from './routes/team.js';
 import { mountAccountRoutes, mountPublicAccountRoutes, type AccountRouteDeps } from './routes/accounts.js';
 import { checkRole, principalOf, requireRole, type AuthedRequest } from './auth/roles.js';
 import type { AgendaItem, Brief } from '@clausetrace/shared';
@@ -347,7 +348,10 @@ export function createServer(deps: ServerDeps = {}): Express {
       }
     : null;
   // Before the token check: signing in is how a person gets a token.
-  if (accountDeps !== null) mountPublicAccountRoutes(app, accountDeps);
+  if (accountDeps !== null) {
+    mountPublicAccountRoutes(app, accountDeps);
+    mountPublicTeamRoutes(app, accountDeps);
+  }
 
   app.use((req: AuthedRequest, res: Response, next: NextFunction) => {
     if (authenticator === null) {
@@ -378,7 +382,10 @@ export function createServer(deps: ServerDeps = {}): Express {
     );
   });
 
-  if (accountDeps !== null) mountAccountRoutes(app, accountDeps);
+  if (accountDeps !== null) {
+    mountAccountRoutes(app, accountDeps);
+    mountTeamRoutes(app, accountDeps);
+  }
 
   /**
    * Opening meetings and minting links are the bot's. A person holding a link can do
