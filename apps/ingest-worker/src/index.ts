@@ -123,6 +123,8 @@ if (discord) {
   await startBot(discord, {
     api,
     dashboardLink: createLinker({ webUrl, mint: () => api.link() }),
+    // A token means the api runs with auth, so accounts exist: point people at sign-in.
+    ...(env.API_TOKEN ? { signInLink: `${webUrl}/?view=signin` } : {}),
     post: async (channelId, text) => {
       await discord.announce(channelId, text);
     },
