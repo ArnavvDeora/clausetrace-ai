@@ -4,6 +4,7 @@ import { PLAYBOOKS } from '@clausetrace/playbooks';
 import { PanelShell } from '../components/PanelShell.js';
 import { useMeetingStore } from '../store/meetingStore.js';
 import { NotesSections } from './NotesSections.js';
+import { useCan } from '../session.js';
 
 /**
  * The sections come from the meeting's playbook, so a standup and an incident read
@@ -18,6 +19,7 @@ export function NotesPanel({
   fileAll?: () => Promise<void>;
   bare?: boolean;
 } = {}): JSX.Element {
+  const can = useCan('member');
   const notes = useMeetingStore((s) => s.notes);
   const tickets = useMeetingStore((s) => s.tickets);
   const [filingAll, setFilingAll] = useState(false);
@@ -38,7 +40,8 @@ export function NotesPanel({
         <div className="px-4 pb-3">
           <button
             type="button"
-            disabled={filingAll}
+            disabled={filingAll || !can.allowed}
+            title={can.allowed ? undefined : can.reason}
             onClick={() => {
               setFilingAll(true);
               void fileAll().finally(() => setFilingAll(false));

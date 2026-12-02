@@ -1,0 +1,62 @@
+import { describe, it, expect, afterEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { useSession, type Role } from '../src/session.js';
+import { OpenItems } from '../src/panels/OpenItems.js';
+import { StateStepper } from '../src/components/StateStepper.js';
+import { JoinCall } from '../src/components/JoinCall.js';
+import { AgendaPanel } from '../src/panels/AgendaPanel.js';
+
+const REASON = "Your role (Viewer) can't do this. Ask an Admin.";
+const signedInAs = (role: Role): void => useSession.setState({ status: 'user', role });
+const items = [
+  { id: 'a1', text: 'Write the session store', owner: 'Dev', meetingId: 'm1', meetingTitle: 'Auth planning', createdAt: '2026-10-03T09:00:00.000Z' },
+];
+
+afterEach(() => {
+  useSession.setState({ status: 'open', role: null });
+});
+
+describe('controls a Viewer cannot use', () => {
+  it('disables marking an item done, and says why', () => {
+    signedInAs('viewer');
+    render(<OpenItems items={items} onDone={async () => {}} />);
+    const button = screen.getByRole('button', { name: /mark done/i });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', REASON);
+  });
+
+  it('disables sending the bot into a call, even with a good link', () => {
+    signedInAs('viewer');
+    render(<JoinCall start={async () => 'm1'} onStarted={() => {}} />);
+    fireEvent.change(screen.getByLabelText(/meeting link/i), { target: { value: 'https://meet.google.com/abc-defg-hij' } });
+    const send = screen.getByRole('button', { name: /send clausetrace/i });
+    expect(send).toBeDisabled();
+    expect(send).toHaveAttribute('title', REASON);
+  });
+
+  it('makes the incident stepper read-only', () => {
+    signedInAs('viewer');
+    render(<StateStepper current="DETECTED" onSelect={() => {}} />);
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(screen.getByLabelText('Incident state')).toHaveAttribute('title', REASON);
+  });
+
+  it('hides removing agenda items and disables adding them', () => {
+    signedInAs('viewer');
+    render(<AgendaPanel items={[{ text: 'Auth', status: 'pending', segmentIds: [] }]} onChange={async () => {}} onHighlight={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Remove Auth' })).toBeNull();
+    expect(screen.getByPlaceholderText('Add an item…')).toBeDisabled();
+  });
+});
+
+describe('the same controls for a Member', () => {
+  it('are enabled', () => {
+    signedInAs('member');
+    render(<OpenItems items={items} onDone={async () => {}} />);
+    expect(screen.getByRole('button', { name: /mark done/i })).toBeEnabled();
+    render(<AgendaPanel items={[{ text: 'Auth', status: 'pending', segmentIds: [] }]} onChange={async () => {}} onHighlight={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Remove Auth' })).toBeEnabled();
+    render(<StateStepper current="DETECTED" onSelect={() => {}} />);
+    expect(screen.getAllByRole('button', { name: /INVESTIGATING/ })).toHaveLength(1);
+  });
+});

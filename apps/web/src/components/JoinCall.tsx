@@ -1,5 +1,6 @@
 import { useState, type JSX } from 'react';
 import { Radio, Sparkles } from 'lucide-react';
+import { useCan } from '../session.js';
 
 const PLATFORMS: Array<{ test: (host: string) => boolean; name: string }> = [
   { test: (h) => h === 'meet.google.com', name: 'Google Meet' },
@@ -45,6 +46,7 @@ export function JoinCall({
   start: (input: { title: string; meetingUrl: string; agenda?: string[] }) => Promise<string>;
   onStarted: (meetingId: string) => void;
 }): JSX.Element {
+  const can = useCan('member');
   const [link, setLink] = useState('');
   const [title, setTitle] = useState('');
   const [agenda, setAgenda] = useState('');
@@ -96,7 +98,8 @@ export function JoinCall({
           </label>
           <button
             type="submit"
-            disabled={platform === null || busy}
+            disabled={platform === null || busy || !can.allowed}
+            title={can.allowed ? undefined : can.reason}
             className="flex items-center justify-center gap-2 rounded-xl bg-signal-info px-5 py-2.5 text-sm font-medium text-ink hover:bg-signal-info/90 disabled:opacity-40"
           >
             <Radio className="size-4" aria-hidden="true" />

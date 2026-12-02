@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import type { IncidentState } from '@clausetrace/shared';
+import { useCan } from '../session.js';
 
 export const STATE_ORDER = [
   'DETECTED',
@@ -31,8 +32,14 @@ export function StateStepper({
   pending?: IncidentState | null;
   onSelect?: (state: IncidentState) => void;
 }): JSX.Element {
+  const can = useCan('member');
+  const select = can.allowed ? onSelect : undefined;
   return (
-    <ol className="flex flex-col gap-1.5" aria-label="Incident state">
+    <ol
+      className="flex flex-col gap-1.5"
+      aria-label="Incident state"
+      title={onSelect !== undefined && !can.allowed ? can.reason : undefined}
+    >
       {STATE_ORDER.map((state, index) => {
         // The step does not move until the server says so — the authoritative
         // event is the only thing that changes state on a client.
@@ -54,11 +61,11 @@ export function StateStepper({
             data-testid="state-step"
             {...(isCurrent ? { 'aria-current': 'step' as const } : {})}
           >
-            {onSelect ? (
+            {select ? (
               <button
                 type="button"
                 aria-busy={isPending}
-                onClick={() => onSelect(state)}
+                onClick={() => select(state)}
                 className={`${className} ${isCurrent ? '' : 'hover:border-edge-btn'}`}
               >
                 <span>{state}</span>
