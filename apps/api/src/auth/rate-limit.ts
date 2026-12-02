@@ -10,6 +10,7 @@ export const LOGIN_WINDOW_MS = 60_000;
 export function createRateLimiter(opts: { limit: number; windowMs: number; now?: () => number }): RateLimiter {
   const now = opts.now ?? Date.now;
   const hits = new Map<string, number[]>();
+  let lastSweep = 0;
   return {
     hit(key) {
       const t = now();
@@ -20,8 +21,9 @@ export function createRateLimiter(opts: { limit: number; windowMs: number; now?:
       }
       recent.push(t);
       hits.set(key, recent);
-      // Bounded memory under a spray of distinct keys: drop keys whose window has passed.
-      if (hits.size > 10_000) {
+      // Bounded memory under a spray of distinct keys: drop keys whose window has passed, at most once a window.
+      if (hits.size > 10_000 && t - lastSweep >= opts.windowMs) {
+        lastSweep = t;
         for (const [k, at] of hits) if (at.every((x) => t - x >= opts.windowMs)) hits.delete(k);
       }
       return true;

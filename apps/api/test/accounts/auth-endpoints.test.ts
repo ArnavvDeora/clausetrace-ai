@@ -163,4 +163,22 @@ describe('POST /api/me/password', () => {
     await request(server).get('/api/auth/me').set('authorization', bearer(res.body.token)).expect(200);
     await login(server, m.email, 'a-brand-new-password', '198.51.100.30').expect(200);
   });
+
+  it('throttles wrong current-password guesses: 5 a minute, then 429', async () => {
+    const m = await makeMember(pool, org, 'member');
+    const server = app();
+    const change = (current: string) =>
+      request(server).post('/api/me/password').set('authorization', bearer(m.token)).send({ current, next: 'a-brand-new-password' });
+    for (let i = 0; i < 5; i += 1) expect((await change('not-my-password')).status).toBe(403);
+    const sixth = await change(TEST_PASSWORD);
+    expect(sixth.status).toBe(429);
+    expect(sixth.body.error).toBe('too_many_attempts');
+  });
+});
+
+describe('PATCH /api/me aliases', () => {
+  it('refuses a blank alias', async () => {
+    const m = await makeMember(pool, org, 'viewer');
+    await request(app()).patch('/api/me').set('authorization', bearer(m.token)).send({ aliases: ['ok', '   '] }).expect(400);
+  });
 });

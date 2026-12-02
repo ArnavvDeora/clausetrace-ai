@@ -89,6 +89,18 @@ export function accountOf(req: Request, res: Response): (Principal & { userId: s
   return { ...p, userId: p.userId };
 }
 
+/** A failed handler is logged by route and message only: never the body, a token, a password or a hash. */
+function failed(res: Response, status: number, error: string, route: string) {
+  return (err: unknown): void => {
+    console.error(JSON.stringify({ msg: `${route} failed`, error: err instanceof Error ? err.message : 'unknown' }));
+    if (!res.headersSent) res.status(status).json({ error });
+  };
+}
+
+function limiterOf(deps: AccountRouteDeps): RateLimiter {
+  return (deps.loginLimiter ??= createRateLimiter({ limit: LOGIN_LIMIT, windowMs: LOGIN_WINDOW_MS }));
+}
+
 const LoginSchema = z.object({
   email: z.string().trim().min(3).max(320),
   password: z.string().min(1).max(1000),
@@ -97,7 +109,7 @@ const LoginSchema = z.object({
 
 /** Mounted before the token check: signing in is how a person gets a token. */
 export function mountPublicAccountRoutes(app: Express, deps: AccountRouteDeps): void {
-  const limiter = deps.loginLimiter ?? createRateLimiter({ limit: LOGIN_LIMIT, windowMs: LOGIN_WINDOW_MS });
+  const limiter = limiterOf(deps);
   // Hashed once, lazily: an unknown email costs a login the same scrypt as a known one.
   let dummy: Promise<string> | null = null;
   const dummyHash = (): Promise<string> => (dummy ??= hashPassword('not-a-real-password'));
@@ -135,14 +147,14 @@ export function mountPublicAccountRoutes(app: Express, deps: AccountRouteDeps): 
         return;
       }
       res.json(session);
-    })().catch(() => res.status(500).json({ error: 'login_failed' }));
+    })().catch(failed(res, 500, 'login_failed', 'login'));
   });
 }
 
 const ProfileSchema = z
   .object({
     name: z.string().trim().min(1).max(100).optional(),
-    aliases: z.array(z.string().max(80)).max(20).optional(),
+    aliases: z.array(z.string().trim().min(1).max(80)).max(20).optional(),
   })
   .refine((b) => b.name !== undefined || b.aliases !== undefined);
 
@@ -162,7 +174,7 @@ export function mountAccountRoutes(app: Express, deps: AccountRouteDeps): void {
     if (who === null) return;
     void meBody(deps.pool, who.userId, who.orgId)
       .then((me) => (me === null ? res.status(401).json({ error: 'unauthorized' }) : res.json(me)))
-      .catch(() => res.status(500).json({ error: 'read_failed' }));
+      .catch(failed(res, 500, 'read_failed', 'me'));
   });
 
   app.patch('/api/me', (req, res) => {
@@ -178,7 +190,7 @@ export function mountAccountRoutes(app: Express, deps: AccountRouteDeps): void {
       if (parsed.data.aliases !== undefined) await setMemberAliases(deps.pool, who.orgId, who.userId, parsed.data.aliases);
       deps.authenticator?.invalidateUser(who.userId);
       res.json(await meBody(deps.pool, who.userId, who.orgId));
-    })().catch(() => res.status(500).json({ error: 'update_failed' }));
+    })().catch(failed(res, 500, 'update_failed', 'profile update'));
   });
 
   app.post('/api/me/password', (req, res) => {
@@ -194,6 +206,11 @@ export function mountAccountRoutes(app: Express, deps: AccountRouteDeps): void {
       res.status(400).json({ error: 'weak_password', message: problem });
       return;
     }
+    // Wrong guesses at the current password are throttled like logins: a stolen token must not brute-force it.
+    if (!limiterOf(deps).hit(`pw:${who.userId}`)) {
+      res.status(429).json({ error: 'too_many_attempts', message: TOO_MANY });
+      return;
+    }
     void (async () => {
       const user = await getUser(deps.pool, who.userId);
       if (user === null || user.passwordHash === null || !(await verifyPassword(parsed.data.current, user.passwordHash))) {
@@ -205,7 +222,12 @@ export function mountAccountRoutes(app: Express, deps: AccountRouteDeps): void {
       deps.authenticator?.invalidateUser(who.userId);
       // token_version moved on, so the caller's token is dead: hand them its successor.
       const session = await issueSession(deps.pool, deps.secret, who.userId, who.orgId);
-      res.json({ token: session!.token });
-    })().catch(() => res.status(500).json({ error: 'password_failed' }));
+      if (session === null) {
+        // The person or their membership vanished meanwhile; the password stays changed and the old token is revoked.
+        res.status(401).json({ error: 'unauthorized' });
+        return;
+      }
+      res.json({ token: session.token });
+    })().catch(failed(res, 500, 'password_failed', 'password change'));
   });
 }
