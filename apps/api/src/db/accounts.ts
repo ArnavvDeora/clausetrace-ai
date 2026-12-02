@@ -60,7 +60,7 @@ export interface PasswordLinkInfo {
   expiresAt: string;
 }
 
-export type MemberChange = 'ok' | 'not_found' | 'last_owner';
+export type MemberChange = 'ok' | 'not_found' | 'last_owner' | 'forbidden';
 
 const iso = (d: Date | null): string | null => (d === null ? null : new Date(d).toISOString());
 
@@ -248,26 +248,45 @@ async function lockedRole(client: PoolClient, orgId: string, userId: string): Pr
   return rows[0]?.role ?? null;
 }
 
-export async function changeMemberRole(pool: Pool, orgId: string, userId: string, role: Role): Promise<MemberChange> {
+/** `actor` is the caller's role: only an Owner may touch an Owner, checked against the locked row. */
+export async function changeMemberRole(
+  pool: Pool,
+  orgId: string,
+  userId: string,
+  role: Role,
+  actor: string = 'owner',
+): Promise<MemberChange> {
   return inTransaction(pool, async (client) => {
     const owners = await lockOwners(client, orgId);
     const current = await lockedRole(client, orgId, userId);
     if (current === null) return 'not_found';
+    if ((current === 'owner' || role === 'owner') && current !== role && actor !== 'owner') return 'forbidden';
     if (current === 'owner' && role !== 'owner' && owners.length <= 1) return 'last_owner';
     await client.query('update memberships set role = $3 where org_id = $1 and user_id = $2', [orgId, userId, role]);
     return 'ok';
   });
 }
 
-export async function removeMember(pool: Pool, orgId: string, userId: string): Promise<MemberChange> {
+export async function removeMember(pool: Pool, orgId: string, userId: string, actor: string = 'owner'): Promise<MemberChange> {
   return inTransaction(pool, async (client) => {
     const owners = await lockOwners(client, orgId);
     const current = await lockedRole(client, orgId, userId);
     if (current === null) return 'not_found';
+    if (current === 'owner' && actor !== 'owner') return 'forbidden';
     if (current === 'owner' && owners.length <= 1) return 'last_owner';
     await client.query('delete from memberships where org_id = $1 and user_id = $2', [orgId, userId]);
+    // A reset link made for this team must not outlive the membership.
+    await client.query('update password_links set used_at = now() where user_id = $1 and org_id = $2 and used_at is null', [
+      userId,
+      orgId,
+    ]);
     return 'ok';
   });
+}
+
+export async function countMemberships(db: Db, userId: string): Promise<number> {
+  const { rows } = await db.query<{ n: string }>('select count(*)::text as n from memberships where user_id = $1', [userId]);
+  return Number(rows[0]!.n);
 }
 
 export async function getOrgName(db: Db, orgId: string): Promise<string | null> {
@@ -437,6 +456,7 @@ export async function consumePasswordLink(
     const { rows } = await client.query<{ id: string; user_id: string; org_id: string }>(
       `select id, user_id, org_id from password_links
         where token_hash = $1 and used_at is null and expires_at > now()
+          and exists (select 1 from memberships m where m.user_id = password_links.user_id and m.org_id = password_links.org_id)
         for update`,
       [hashToken(token)],
     );

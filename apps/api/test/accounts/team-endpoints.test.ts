@@ -8,6 +8,7 @@ import { runMigrations } from '../../src/db/migrate.js';
 import { createMeeting, createOrg } from '../../src/db/meetings.js';
 import { createServer } from '../../src/server.js';
 import { INVITE_GONE, LAST_OWNER, LINK_GONE, OWNER_ONLY } from '../../src/routes/team.js';
+import { addMembership, createUser } from '../../src/db/accounts.js';
 import { makeMember, TEST_PASSWORD, TEST_SECRET, type TestMember } from '../helpers/accounts.js';
 
 const WEB = 'https://ct.test';
@@ -145,6 +146,44 @@ describe('invites', () => {
   });
 });
 
+describe('invite access', () => {
+  it('another team’s invite id is not found, and Members and Viewers cannot list invites', async () => {
+    const a = await team('team-inv-a');
+    const b = await team('team-inv-b');
+    const server = app();
+    const inv = await request(server).post('/api/invites').set('authorization', bearer(a.admin)).send({ email: newEmail(), role: 'viewer' }).expect(201);
+    await request(server).delete(`/api/invites/${inv.body.id}`).set('authorization', bearer(b.owner)).expect(404);
+    for (const role of ['member', 'viewer'] as const) {
+      const m = await makeMember(pool, a.org, role);
+      await request(server).get('/api/invites').set('authorization', bearer(m)).expect(403);
+    }
+  });
+
+  it('an account with no password gets no_password, not wrong_password', async () => {
+    const t = await team('team-nopw');
+    const email = newEmail();
+    await createUser(pool, { email, name: 'Nopw', passwordHash: null });
+    const server = app();
+    const created = await request(server).post('/api/invites').set('authorization', bearer(t.admin)).send({ email, role: 'viewer' }).expect(201);
+    const res = await request(server).post(`/api/invites/${tokenOf(created.body.link, 'invite')}/accept`).send({ name: 'X', password: TEST_PASSWORD });
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('no_password');
+  });
+
+  it('throttles password guesses on an existing account’s invite', async () => {
+    const t = await team('team-throttle');
+    const elsewhere = await createOrg(pool, 'team-throttle-else');
+    const existing = await makeMember(pool, elsewhere, 'member');
+    const server = app();
+    const created = await request(server).post('/api/invites').set('authorization', bearer(t.admin)).send({ email: existing.email, role: 'viewer' }).expect(201);
+    const url = `/api/invites/${tokenOf(created.body.link, 'invite')}/accept`;
+    const statuses: number[] = [];
+    for (let i = 0; i < 7; i++) statuses.push((await request(server).post(url).set('x-forwarded-for', '198.51.100.77').send({ name: 'X', password: 'wrong-guess-pass' })).status);
+    expect(statuses.slice(0, 5).every((x) => x === 403)).toBe(true);
+    expect(statuses).toContain(429);
+  });
+});
+
 describe('members', () => {
   it('lists the team for any role, with roles and aliases', async () => {
     const t = await team('team-list');
@@ -237,6 +276,38 @@ describe('reset links', () => {
     const reuse = await request(server).post(`/api/password-links/${token}`).send({ password: 'yet-another-password' });
     expect(reuse.status).toBe(410);
     expect(reuse.body).toEqual({ error: 'link_invalid', message: LINK_GONE });
+  });
+});
+
+describe('reset links across teams', () => {
+  it('refuses a reset link for someone who also belongs to another team', async () => {
+    const a = await team('team-multi-a');
+    const b = await team('team-multi-b');
+    const x = await makeMember(pool, a.org, 'member');
+    await addMembership(pool, { userId: x.userId, orgId: b.org, role: 'owner' });
+    const res = await request(app()).post(`/api/members/${x.userId}/reset-link`).set('authorization', bearer(a.admin));
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('multi_team_account');
+  });
+
+  it('a link made before the person was removed no longer works', async () => {
+    const t = await team('team-reset-removed');
+    const m = await makeMember(pool, t.org, 'member');
+    const server = app();
+    const res = await request(server).post(`/api/members/${m.userId}/reset-link`).set('authorization', bearer(t.admin)).expect(201);
+    const token = tokenOf(res.body.link, 'reset');
+    await request(server).delete(`/api/members/${m.userId}`).set('authorization', bearer(t.admin)).expect(204);
+    await request(server).get(`/api/password-links/${token}`).expect(410);
+    await request(server).post(`/api/password-links/${token}`).send({ password: 'a-whole-new-password' }).expect(410);
+  });
+
+  it('a link whose membership vanished without the removal path is still refused', async () => {
+    const t = await team('team-reset-orphan');
+    const m = await makeMember(pool, t.org, 'member');
+    const server = app();
+    const res = await request(server).post(`/api/members/${m.userId}/reset-link`).set('authorization', bearer(t.admin)).expect(201);
+    await pool.query('delete from memberships where user_id = $1 and org_id = $2', [m.userId, t.org]);
+    await request(server).post(`/api/password-links/${tokenOf(res.body.link, 'reset')}`).send({ password: 'a-whole-new-password' }).expect(410);
   });
 });
 

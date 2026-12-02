@@ -97,7 +97,7 @@ export function failed(res: Response, status: number, error: string, route: stri
   };
 }
 
-function limiterOf(deps: AccountRouteDeps): RateLimiter {
+export function limiterOf(deps: AccountRouteDeps): RateLimiter {
   return (deps.loginLimiter ??= createRateLimiter({ limit: LOGIN_LIMIT, windowMs: LOGIN_WINDOW_MS }));
 }
 

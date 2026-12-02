@@ -7,6 +7,7 @@ import {
   changeMemberRole,
   claimInvite,
   consumePasswordLink,
+  countMemberships,
   createInvite,
   createPasswordLink,
   findInvite,
@@ -21,7 +22,7 @@ import {
   revokeInvite,
   setMemberAliases,
 } from '../db/accounts.js';
-import { accountOf, failed, issueSession, type AccountRouteDeps } from './accounts.js';
+import { accountOf, failed, issueSession, limiterOf, type AccountRouteDeps } from './accounts.js';
 
 export const INVITE_GONE = 'This invite has expired or was already used. Ask your admin for a new link.';
 export const LINK_GONE = 'This link has expired or was already used. Ask your admin for a new link.';
@@ -84,10 +85,15 @@ export function mountPublicTeamRoutes(app: Express, deps: AccountRouteDeps): voi
       }
       // The account is looked up by the invite's own email, so whoever signs in here is the invited address.
       const existing = await findUserByEmail(deps.pool, invite.email);
-      if (
-        existing !== null &&
-        (existing.passwordHash === null || !(await verifyPassword(parsed.data.password, existing.passwordHash)))
-      ) {
+      if (existing !== null && existing.passwordHash === null) {
+        res.status(403).json({ error: 'no_password', message: 'This account has no password yet. Ask your admin for a set-password link.' });
+        return;
+      }
+      if (existing !== null && !limiterOf(deps).hit(`${req.ip ?? ''}|${invite.email.toLowerCase()}`)) {
+        res.status(429).json({ error: 'too_many_attempts', message: 'Too many attempts. Wait a minute and try again.' });
+        return;
+      }
+      if (existing !== null && !(await verifyPassword(parsed.data.password, existing.passwordHash!))) {
         res.status(403).json({ error: 'wrong_password', message: 'This email already has a ClauseTrace account. Use its password to join.' });
         return;
       }
@@ -242,7 +248,11 @@ export function mountTeamRoutes(app: Express, deps: AccountRouteDeps): void {
           res.status(403).json({ error: 'forbidden', reason: OWNER_ONLY });
           return;
         }
-        const outcome = await changeMemberRole(deps.pool, who.orgId, userId, role);
+        const outcome = await changeMemberRole(deps.pool, who.orgId, userId, role, who.role);
+        if (outcome === 'forbidden') {
+          res.status(403).json({ error: 'forbidden', reason: OWNER_ONLY });
+          return;
+        }
         if (outcome === 'last_owner') {
           res.status(409).json({ error: 'last_owner', reason: LAST_OWNER });
           return;
@@ -276,7 +286,11 @@ export function mountTeamRoutes(app: Express, deps: AccountRouteDeps): void {
         res.status(403).json({ error: 'forbidden', reason: OWNER_ONLY });
         return;
       }
-      const outcome = await removeMember(deps.pool, who.orgId, userId);
+      const outcome = await removeMember(deps.pool, who.orgId, userId, who.role);
+      if (outcome === 'forbidden') {
+        res.status(403).json({ error: 'forbidden', reason: OWNER_ONLY });
+        return;
+      }
       if (outcome === 'last_owner') {
         res.status(409).json({ error: 'last_owner', reason: LAST_OWNER });
         return;
@@ -307,6 +321,14 @@ export function mountTeamRoutes(app: Express, deps: AccountRouteDeps): void {
       }
       if (target.role === 'owner' && who.role !== 'owner') {
         res.status(403).json({ error: 'forbidden', reason: OWNER_ONLY });
+        return;
+      }
+      // A password is global to the person: a link here would also unlock their other teams.
+      if ((await countMemberships(deps.pool, userId)) > 1) {
+        res.status(409).json({
+          error: 'multi_team_account',
+          message: 'This person belongs to another team too, so only they can change their password (My profile → Password).',
+        });
         return;
       }
       const link = await createPasswordLink(deps.pool, { userId, orgId: who.orgId, createdBy: who.userId });
