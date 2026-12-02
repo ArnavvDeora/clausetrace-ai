@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { TranscriptSegmentEvent } from '@clausetrace/shared';
 import { useMeetingStore } from '../src/store/meetingStore.js';
+import { useSession } from '../src/session.js';
 import { TranscriptPanel, MAX_RENDERED_SEGMENTS } from '../src/panels/TranscriptPanel.js';
 
 const ev = (
@@ -58,6 +59,16 @@ describe('TranscriptPanel', () => {
     render(<TranscriptPanel />);
     const rendered = screen.getAllByTestId('segment-text').map((n) => n.textContent);
     expect(rendered).toEqual(['first', 'second']);
+  });
+
+  it('offers an Admin "Who is …?" beside a speaker who is not a member yet', () => {
+    useSession.setState({ status: 'user', role: 'admin', members: [] });
+    useMeetingStore.getState().enqueue(ev('a', '100-0', 'checkout is down', true));
+    useMeetingStore.getState().flush();
+    render(<TranscriptPanel />);
+    expect(screen.getByRole('button', { name: 'Who is Priya?' })).toBeInTheDocument();
+    cleanup();
+    useSession.setState({ status: 'open', role: null, members: null });
   });
 });
 

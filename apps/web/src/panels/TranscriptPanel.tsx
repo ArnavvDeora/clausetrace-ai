@@ -14,6 +14,7 @@ import {
 import { useMeetingStore } from '../store/meetingStore.js';
 import { HighlightedText } from '../components/HighlightedText.js';
 import { PanelShell, type PanelStatus } from '../components/PanelShell.js';
+import { SpeakerAlias } from '../components/SpeakerAlias.js';
 import { initials, speakerAvatar, speakerColour, speakerOrder } from '../speakers.js';
 import { segmentsOf } from './EntityTagBar.js';
 import { groupSegments, showTime, tagLine, type LineTag } from '../lineTags.js';
@@ -304,6 +305,7 @@ export function TranscriptPanel(): JSX.Element {
                     <span className={`truncate text-xs font-semibold ${speakerColour(g.speaker, order)}`}>
                       {g.speaker ?? '—'}
                     </span>
+                    {g.speaker !== null && <SpeakerAlias speaker={g.speaker} />}
                     {timeShown[gi] && (
                       <time
                         dateTime={g.ts}
