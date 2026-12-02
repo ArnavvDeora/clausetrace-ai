@@ -1,4 +1,4 @@
-import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import express, { type Express, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import type { Pool } from 'pg';
 import { deleteDocument, listDocuments } from '../db/documents.js';
 import { DocumentError, MAX_BYTES, type DocumentIngest } from '../documents/ingest.js';
@@ -7,8 +7,16 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function mountDocumentRoutes(
   app: Express,
-  d: { pool: Pool; ingest: DocumentIngest | undefined; orgOf: (req: Request) => string | null },
+  d: {
+    pool: Pool;
+    ingest: DocumentIngest | undefined;
+    orgOf: (req: Request) => string | null;
+    /** Upload and delete are a Member's (spec role matrix); reads are anyone's in the team. */
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- params stay typed by the route path
+    requireWrite?: RequestHandler<any>;
+  },
 ): void {
+  const write: RequestHandler<any> = d.requireWrite ?? ((_req, _res, next) => next());
   /** The token's org; in development, with no token, the query's. */
   const orgFor = (req: Request): string | null => {
     const org = d.orgOf(req) ?? (typeof req.query.orgId === 'string' ? req.query.orgId : '');
@@ -29,7 +37,7 @@ export function mountDocumentRoutes(
     });
   };
 
-  app.post('/api/documents', raw, (req, res) => {
+  app.post('/api/documents', write, raw, (req, res) => {
     if (!d.ingest) {
       res.status(501).json({ error: 'documents_not_available' });
       return;
@@ -69,7 +77,7 @@ export function mountDocumentRoutes(
       .catch(() => res.status(500).json({ error: 'read_failed' }));
   });
 
-  app.delete('/api/documents/:id', (req, res) => {
+  app.delete('/api/documents/:id', write, (req, res) => {
     const orgId = orgFor(req);
     if (orgId === null || !UUID.test(req.params.id)) {
       res.status(400).json({ error: 'invalid_request' });

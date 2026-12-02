@@ -47,7 +47,8 @@ export function checkRole(req: Request, res: Response, min: Role): boolean {
 }
 
 /** The one guard every mutating route uses (spec §1 Enforcement). */
-export function requireRole(min: Role): RequestHandler {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- params stay typed by the route path, not by this guard
+export function requireRole(min: Role): RequestHandler<any> {
   return (req: Request, res: Response, next: NextFunction) => {
     if (checkRole(req, res, min)) next();
   };

@@ -22,7 +22,9 @@ import {
   STUDY_EVENT_KINDS,
   STUDY_CONDITIONS,
 } from './db/study.js';
-import { signJwt, verifyJwt } from './auth/jwt.js';
+import { signJwt } from './auth/jwt.js';
+import { createAuthenticator, type Authenticator } from './auth/session.js';
+import { checkRole, principalOf, requireRole, type AuthedRequest } from './auth/roles.js';
 import type { AgendaItem, Brief } from '@clausetrace/shared';
 import { readAgenda, readBrief, saveAgenda } from './db/briefs.js';
 import type { TicketService } from './pipeline/ticket-service.js';
@@ -142,6 +144,13 @@ export interface ServerDeps {
   onAgendaChanged?: (meetingId: string, items: AgendaItem[]) => void;
   /** Zoom (direct) and Recall (Meet, Teams). Each part absent means that platform is off. */
   platforms?: PlatformsConfig;
+  /**
+   * Legacy `#t=` viewer links keep working while true. Defaults to AUTH_ALLOW_LINKS=on;
+   * off unless set, now that accounts exist (spec §1 Enforcement, Rollout).
+   */
+  allowLinks?: boolean;
+  /** Shared with the socket gateway so one cache serves both doors; built from authSecret when absent. */
+  authenticator?: Authenticator;
 }
 
 export interface PlatformsConfig {
@@ -313,29 +322,36 @@ export function createServer(deps: ServerDeps = {}): Express {
     });
   }
 
-  const authSecret = deps.authSecret ?? process.env.AUTH_JWT_SECRET;
+  const secret = deps.authSecret ?? process.env.AUTH_JWT_SECRET ?? '';
+  const authOn = secret !== '';
+  const allowLinks = deps.allowLinks ?? process.env.AUTH_ALLOW_LINKS === 'on';
+  const authenticator: Authenticator | null = authOn
+    ? (deps.authenticator ?? createAuthenticator({ secret, allowLinks, ...(deps.pool ? { pool: deps.pool } : {}) }))
+    : null;
 
-  app.use((req: Request & { orgId?: string; role?: string }, res: Response, next: NextFunction) => {
-    if (authSecret === undefined || authSecret === '') {
+  app.use((req: AuthedRequest, res: Response, next: NextFunction) => {
+    if (authenticator === null) {
       next();
       return;
     }
-
     const header = req.headers.authorization ?? '';
     const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';
-    const result = verifyJwt(token, authSecret);
-
-    if (!result.ok) {
-      // The reason goes to the log, not the response: telling a caller whether a
-      // token expired or was forged is telling them how close they got.
-      console.warn(JSON.stringify({ msg: 'rejected request', reason: result.reason }));
-      res.status(401).json({ error: 'unauthorized' });
-      return;
-    }
-
-    req.orgId = result.claims.org;
-    req.role = result.claims.role ?? 'service';
-    next();
+    // then(ok, err) rather than .catch: an error thrown by a later handler must not be
+    // answered here with a 401 after that handler has already replied.
+    authenticator.authenticate(token).then(
+      (result) => {
+        if (!result.ok) {
+          // The reason goes to the log, not the response: telling a caller whether a
+          // token expired or was revoked is telling them how close they got.
+          console.warn(JSON.stringify({ msg: 'rejected request', reason: result.reason }));
+          res.status(401).json({ error: 'unauthorized' });
+          return;
+        }
+        req.principal = result.principal;
+        next();
+      },
+      () => res.status(401).json({ error: 'unauthorized' }),
+    );
   });
 
   /**
@@ -343,14 +359,14 @@ export function createServer(deps: ServerDeps = {}): Express {
    * everything in the room except hand out more links, so a leaked one still expires.
    */
   const serviceOnly = (req: Request, res: Response): boolean => {
-    const role = (req as { role?: string }).role;
-    if (role === undefined || role === 'service') return true;
+    const principal = principalOf(req);
+    if (principal === null || principal.role === 'service') return true;
     res.status(403).json({ error: 'forbidden' });
     return false;
   };
 
   /** Null in development, where every org is visible and nothing is scoped. */
-  const orgOf = (req: Request): string | null => (req as { orgId?: string }).orgId ?? null;
+  const orgOf = (req: Request): string | null => principalOf(req)?.orgId ?? null;
 
   /**
    * 404 rather than 403 for another tenant's meeting. A 403 confirms it exists, and
@@ -365,8 +381,12 @@ export function createServer(deps: ServerDeps = {}): Express {
   // The bot asks for these and posts them; whoever can read the team's channel can
   // open the team's dashboard for thirty days.
   app.post('/api/links', (req, res) => {
-    if (authSecret === undefined || authSecret === '') {
+    if (!authOn) {
       res.status(501).json({ error: 'auth_not_configured' });
+      return;
+    }
+    if (!allowLinks) {
+      res.status(403).json({ error: 'links_disabled' });
       return;
     }
     if (!serviceOnly(req, res)) return;
@@ -375,14 +395,14 @@ export function createServer(deps: ServerDeps = {}): Express {
       res.status(401).json({ error: 'unauthorized' });
       return;
     }
-    const token = signJwt({ org, sub: 'link', role: 'viewer' }, authSecret, LINK_TTL_SECONDS);
+    const token = signJwt({ org, sub: 'link', role: 'viewer' }, secret, LINK_TTL_SECONDS);
     res.status(201).json({
       token,
       expiresAt: new Date(Date.now() + LINK_TTL_SECONDS * 1000).toISOString(),
     });
   });
 
-  app.post('/api/search', (req, res) => {
+  app.post('/api/search', requireRole('viewer'), (req, res) => {
     if (!deps.search) {
       res.status(501).json({ error: 'retrieval_not_available' });
       return;
@@ -428,6 +448,8 @@ export function createServer(deps: ServerDeps = {}): Express {
       // A person with a dashboard link may send ClauseTrace into their call. Opening a
       // meeting with no call to join stays the bot's (Discord, replays).
       if (meetingUrl === undefined && !serviceOnly(req, res)) return;
+      // Adding the bot to a call is a Member's action (spec role matrix).
+      if (meetingUrl !== undefined && !checkRole(req, res, 'member')) return;
       if (meetingUrl !== undefined && platformOfUrl(meetingUrl) === null) {
         res.status(400).json({ error: 'unsupported_meeting_link' });
         return;
@@ -486,7 +508,7 @@ export function createServer(deps: ServerDeps = {}): Express {
       segmentIds: z.array(z.string()).max(50).default([]),
     });
 
-    app.post('/api/meetings/:id/tickets', (req, res) => {
+    app.post('/api/meetings/:id/tickets', requireRole('member'), (req, res) => {
       const tickets = deps.tickets;
       if (!tickets) {
         res.status(501).json({ error: 'github_not_configured' });
@@ -509,7 +531,7 @@ export function createServer(deps: ServerDeps = {}): Express {
       );
     });
 
-    app.post('/api/meetings/:id/tickets/all', (req, res) => {
+    app.post('/api/meetings/:id/tickets/all', requireRole('member'), (req, res) => {
       const tickets = deps.tickets;
       if (!tickets) {
         res.status(501).json({ error: 'github_not_configured' });
@@ -533,7 +555,7 @@ export function createServer(deps: ServerDeps = {}): Express {
       );
     });
 
-    app.post('/api/brief', (req, res) => {
+    app.post('/api/brief', requireRole('viewer'), (req, res) => {
       if (!deps.brief) {
         res.status(501).json({ error: 'brief_not_available' });
         return;
@@ -563,7 +585,7 @@ export function createServer(deps: ServerDeps = {}): Express {
       })().catch(() => res.status(500).json({ error: 'read_failed' }));
     });
 
-    app.put('/api/meetings/:id/agenda', (req, res) => {
+    app.put('/api/meetings/:id/agenda', requireRole('member'), (req, res) => {
       const parsed = AgendaSchema.safeParse(req.body);
       const id = req.params.id;
       if (!parsed.success || !UUID.test(id)) {
@@ -593,7 +615,7 @@ export function createServer(deps: ServerDeps = {}): Express {
     // Anyone in the room can correct the classifier; their choice is final (spec §2 D4).
     const SetTypeSchema = z.object({ type: z.enum(PLAYBOOK_IDS) });
 
-    app.patch('/api/meetings/:id/type', (req, res) => {
+    app.patch('/api/meetings/:id/type', requireRole('member'), (req, res) => {
       const parsed = SetTypeSchema.safeParse(req.body);
       if (!parsed.success || !UUID.test(req.params.id)) {
         res.status(400).json({ error: 'invalid_body' });
@@ -613,7 +635,7 @@ export function createServer(deps: ServerDeps = {}): Express {
 
     // The ingest worker posts the consent notice into the voice channel, so only it
     // knows the message id. Recording it here is what makes consent auditable later.
-    app.post('/api/meetings/:id/consent', (req, res) => {
+    app.post('/api/meetings/:id/consent', requireRole('member'), (req, res) => {
       const parsed = ConsentSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: 'invalid_body' });
@@ -638,7 +660,7 @@ export function createServer(deps: ServerDeps = {}): Express {
       meetingId: z.string().uuid().optional(),
     });
 
-    app.post('/api/ask', (req, res) => {
+    app.post('/api/ask', requireRole('viewer'), (req, res) => {
       if (!deps.ask) {
         res.status(501).json({ error: 'ask_not_available' });
         return;
@@ -675,7 +697,7 @@ export function createServer(deps: ServerDeps = {}): Express {
         .catch(() => res.status(500).json({ error: 'read_failed' }));
     });
 
-    mountDocumentRoutes(app, { pool, ingest: deps.documents, orgOf });
+    mountDocumentRoutes(app, { pool, ingest: deps.documents, orgOf, requireWrite: requireRole('member') });
     mountGraphRoutes(app, { pool, orgOf });
     mountAnalyticsRoutes(app, { pool, orgOf });
 
@@ -684,7 +706,7 @@ export function createServer(deps: ServerDeps = {}): Express {
       meetingId: z.string().uuid().optional(),
     });
 
-    app.patch('/api/action-items/:id', (req, res) => {
+    app.patch('/api/action-items/:id', requireRole('member'), (req, res) => {
       const parsed = ActionStatusSchema.safeParse(req.body);
       if (!parsed.success || !UUID.test(req.params.id)) {
         res.status(400).json({ error: 'invalid_body' });
@@ -744,7 +766,7 @@ export function createServer(deps: ServerDeps = {}): Express {
 
     // §7.6. The study's clock lives in the event log rather than in somebody's
     // stopwatch, so every figure in the write-up is derived from the system.
-    app.post('/api/study/sessions', (req, res) => {
+    app.post('/api/study/sessions', requireRole('viewer'), (req, res) => {
       const parsed = StudySessionSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: 'invalid_body' });
@@ -755,7 +777,7 @@ export function createServer(deps: ServerDeps = {}): Express {
         .catch(() => res.status(500).json({ error: 'session_failed' }));
     });
 
-    app.post('/api/study/sessions/:id/events', (req, res) => {
+    app.post('/api/study/sessions/:id/events', requireRole('viewer'), (req, res) => {
       const parsed = StudyEventSchema.safeParse(req.body);
       if (!parsed.success || !UUID.test(req.params.id)) {
         res.status(400).json({ error: 'invalid_body' });
@@ -766,7 +788,7 @@ export function createServer(deps: ServerDeps = {}): Express {
         .catch(() => res.status(500).json({ error: 'event_failed' }));
     });
 
-    app.post('/api/study/sessions/:id/finish', (req, res) => {
+    app.post('/api/study/sessions/:id/finish', requireRole('viewer'), (req, res) => {
       const parsed = StudyFinishSchema.safeParse(req.body);
       if (!parsed.success || !UUID.test(req.params.id)) {
         res.status(400).json({ error: 'invalid_body' });
@@ -780,7 +802,7 @@ export function createServer(deps: ServerDeps = {}): Express {
         .catch(() => res.status(500).json({ error: 'finish_failed' }));
     });
 
-    app.post('/api/meetings/:id/consume', (req, res) => {
+    app.post('/api/meetings/:id/consume', requireRole('member'), (req, res) => {
       if (!deps.onConsume) {
         res.status(501).json({ error: 'consumer_not_available' });
         return;
@@ -797,7 +819,7 @@ export function createServer(deps: ServerDeps = {}): Express {
       })().catch(() => res.status(500).json({ error: 'consume_failed' }));
     });
 
-    app.post('/api/meetings/:id/close', (req, res) => {
+    app.post('/api/meetings/:id/close', requireRole('member'), (req, res) => {
       const id = req.params.id;
       void (async () => {
         const existing = await getMeeting(pool, id);

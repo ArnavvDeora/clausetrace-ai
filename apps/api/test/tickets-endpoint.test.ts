@@ -41,16 +41,16 @@ function recording(): { service: TicketService; filed: Array<[string, string]> }
 describe('tickets', () => {
   it('says which integrations are on, so the page only offers what works', async () => {
     const { service } = recording();
-    const on = await request(createServer({ pool, authSecret: AUTH, tickets: service })).get('/api/integrations').set('authorization', viewer(orgA)).expect(200);
+    const on = await request(createServer({ pool, authSecret: AUTH, allowLinks: true, tickets: service })).get('/api/integrations').set('authorization', viewer(orgA)).expect(200);
     expect(on.body).toMatchObject({ github: true });
-    const off = await request(createServer({ pool, authSecret: AUTH })).get('/api/integrations').set('authorization', viewer(orgA)).expect(200);
+    const off = await request(createServer({ pool, authSecret: AUTH, allowLinks: true })).get('/api/integrations').set('authorization', viewer(orgA)).expect(200);
     expect(off.body).toMatchObject({ github: false });
   });
 
   it('files one action item from the room', async () => {
     const { service, filed } = recording();
     const m = await createMeeting(pool, { orgId: orgA, title: 'm', severity: 'SEV-3' });
-    const res = await request(createServer({ pool, authSecret: AUTH, tickets: service }))
+    const res = await request(createServer({ pool, authSecret: AUTH, allowLinks: true, tickets: service }))
       .post(`/api/meetings/${m}/tickets`)
       .set('authorization', viewer(orgA))
       .send({ text: 'Write the docs', owner: 'Mei', segmentIds: ['s1'] })
@@ -69,7 +69,7 @@ describe('tickets', () => {
       ],
       decisions: [{ text: 'Not a ticket', segmentIds: ['s3'] }],
     });
-    const res = await request(createServer({ pool, authSecret: AUTH, tickets: service }))
+    const res = await request(createServer({ pool, authSecret: AUTH, allowLinks: true, tickets: service }))
       .post(`/api/meetings/${m}/tickets/all`)
       .set('authorization', viewer(orgA))
       .expect(200);
@@ -80,13 +80,13 @@ describe('tickets', () => {
   it('hides another team’s meeting, and is 501 with GitHub off', async () => {
     const { service, filed } = recording();
     const m = await createMeeting(pool, { orgId: orgA, title: 'm', severity: 'SEV-3' });
-    await request(createServer({ pool, authSecret: AUTH, tickets: service }))
+    await request(createServer({ pool, authSecret: AUTH, allowLinks: true, tickets: service }))
       .post(`/api/meetings/${m}/tickets`)
       .set('authorization', viewer(orgB))
       .send({ text: 'Sneaky', segmentIds: [] })
       .expect(404);
     expect(filed).toEqual([]);
-    await request(createServer({ pool, authSecret: AUTH }))
+    await request(createServer({ pool, authSecret: AUTH, allowLinks: true }))
       .post(`/api/meetings/${m}/tickets`)
       .set('authorization', viewer(orgA))
       .send({ text: 'x', segmentIds: [] })
