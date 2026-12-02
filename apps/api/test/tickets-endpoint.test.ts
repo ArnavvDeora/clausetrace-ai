@@ -13,7 +13,7 @@ const AUTH = 'a-test-secret-that-is-long-enough';
 let pool: Pool;
 let orgA: string;
 let orgB: string;
-const viewer = (org: string) => `Bearer ${signJwt({ org, role: 'viewer' }, AUTH, 3600)}`;
+const link = (org: string) => `Bearer ${signJwt({ org, role: 'viewer' }, AUTH, 3600)}`;
 
 beforeAll(async () => {
   pool = createPool();
@@ -41,9 +41,9 @@ function recording(): { service: TicketService; filed: Array<[string, string]> }
 describe('tickets', () => {
   it('says which integrations are on, so the page only offers what works', async () => {
     const { service } = recording();
-    const on = await request(createServer({ pool, authSecret: AUTH, allowLinks: true, tickets: service })).get('/api/integrations').set('authorization', viewer(orgA)).expect(200);
+    const on = await request(createServer({ pool, authSecret: AUTH, allowLinks: true, tickets: service })).get('/api/integrations').set('authorization', link(orgA)).expect(200);
     expect(on.body).toMatchObject({ github: true });
-    const off = await request(createServer({ pool, authSecret: AUTH, allowLinks: true })).get('/api/integrations').set('authorization', viewer(orgA)).expect(200);
+    const off = await request(createServer({ pool, authSecret: AUTH, allowLinks: true })).get('/api/integrations').set('authorization', link(orgA)).expect(200);
     expect(off.body).toMatchObject({ github: false });
   });
 
@@ -52,7 +52,7 @@ describe('tickets', () => {
     const m = await createMeeting(pool, { orgId: orgA, title: 'm', severity: 'SEV-3' });
     const res = await request(createServer({ pool, authSecret: AUTH, allowLinks: true, tickets: service }))
       .post(`/api/meetings/${m}/tickets`)
-      .set('authorization', viewer(orgA))
+      .set('authorization', link(orgA))
       .send({ text: 'Write the docs', owner: 'Mei', segmentIds: ['s1'] })
       .expect(200);
     expect(res.body).toMatchObject({ action: 'created', number: 1 });
@@ -71,7 +71,7 @@ describe('tickets', () => {
     });
     const res = await request(createServer({ pool, authSecret: AUTH, allowLinks: true, tickets: service }))
       .post(`/api/meetings/${m}/tickets/all`)
-      .set('authorization', viewer(orgA))
+      .set('authorization', link(orgA))
       .expect(200);
     expect(filed.map(([, t]) => t)).toEqual(['First', 'Second']);
     expect(res.body.results).toHaveLength(2);
@@ -82,13 +82,13 @@ describe('tickets', () => {
     const m = await createMeeting(pool, { orgId: orgA, title: 'm', severity: 'SEV-3' });
     await request(createServer({ pool, authSecret: AUTH, allowLinks: true, tickets: service }))
       .post(`/api/meetings/${m}/tickets`)
-      .set('authorization', viewer(orgB))
+      .set('authorization', link(orgB))
       .send({ text: 'Sneaky', segmentIds: [] })
       .expect(404);
     expect(filed).toEqual([]);
     await request(createServer({ pool, authSecret: AUTH, allowLinks: true }))
       .post(`/api/meetings/${m}/tickets`)
-      .set('authorization', viewer(orgA))
+      .set('authorization', link(orgA))
       .send({ text: 'x', segmentIds: [] })
       .expect(501);
   });

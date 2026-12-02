@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import request from 'supertest';
 import type { Express } from 'express';
 import type { Pool } from 'pg';
@@ -137,5 +137,21 @@ describe('legacy links and service tokens', () => {
   it('keeps the worker’s service token working on the routes it uses', async () => {
     await request(app).post('/api/meetings').set('authorization', `Bearer ${service()}`).send({ orgId: orgA, title: 'From Discord' }).expect(201);
     await request(app).post(`/api/meetings/${meeting}/consent`).set('authorization', `Bearer ${service()}`).send({ messageId: 'm2' }).expect(204);
+  });
+});
+
+describe('an authenticator that fails', () => {
+  it('answers 503, not 401, when the check itself breaks, and does not leak the token', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const broken = createServer({
+      pool,
+      authSecret: TEST_SECRET,
+      authenticator: { authenticate: async () => Promise.reject(new Error('db down')), invalidateUser: () => undefined },
+    });
+    const res = await request(broken).get(`/api/meetings/${meeting}`).set('authorization', 'Bearer secret-token-value');
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ error: 'auth_unavailable' });
+    expect(JSON.stringify(spy.mock.calls)).not.toContain('secret-token-value');
+    spy.mockRestore();
   });
 });

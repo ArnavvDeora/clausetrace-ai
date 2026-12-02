@@ -180,7 +180,8 @@ describe('tenant gaps', () => {
     let scope: unknown;
     const server = createServer({
       pool,
-      authSecret: SECRET, allowLinks: true,
+      authSecret: SECRET,
+      allowLinks: true,
       search: async (req) => {
         scope = req.scope;
         return [];

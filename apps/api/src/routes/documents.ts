@@ -12,7 +12,6 @@ export function mountDocumentRoutes(
     ingest: DocumentIngest | undefined;
     orgOf: (req: Request) => string | null;
     /** Upload and delete are a Member's (spec role matrix); reads are anyone's in the team. */
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- params stay typed by the route path
     requireWrite?: RequestHandler<any>;
   },
 ): void {

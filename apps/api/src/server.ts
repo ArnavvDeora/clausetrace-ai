@@ -350,7 +350,11 @@ export function createServer(deps: ServerDeps = {}): Express {
         req.principal = result.principal;
         next();
       },
-      () => res.status(401).json({ error: 'unauthorized' }),
+      (err: unknown) => {
+        // A failing check (database down) is the service's fault, not a bad token: say so, never log the token.
+        console.error(JSON.stringify({ msg: 'authenticator failed', error: err instanceof Error ? err.message : 'unknown' }));
+        res.status(503).json({ error: 'auth_unavailable' });
+      },
     );
   });
 

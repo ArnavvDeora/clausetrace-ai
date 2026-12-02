@@ -46,7 +46,8 @@ function harness(over: Partial<ServerDeps> = {}) {
   const closed: string[] = [];
   const app = createServer({
     pool,
-    authSecret: AUTH, allowLinks: true,
+    authSecret: AUTH,
+    allowLinks: true,
     platforms: { orgId, zoomWebhookSecret: ZOOM_SECRET, publicUrl: 'https://ct.example', recallWebhookToken: 'recall-hook-token' },
     onMeetingOpened: (id, _channel, platform) => opened.push([id, platform]),
     onMeetingClosed: (id) => closed.push(id),
