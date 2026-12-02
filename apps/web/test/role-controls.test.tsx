@@ -1,10 +1,11 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { useSession, type Role } from '../src/session.js';
 import { OpenItems } from '../src/panels/OpenItems.js';
 import { StateStepper } from '../src/components/StateStepper.js';
 import { JoinCall } from '../src/components/JoinCall.js';
 import { AgendaPanel } from '../src/panels/AgendaPanel.js';
+import { DocumentsPanel } from '../src/components/DocumentsPanel.js';
 
 const REASON = "Your role (Viewer) can't do this. Ask an Admin.";
 const signedInAs = (role: Role): void => useSession.setState({ status: 'user', role });
@@ -39,6 +40,21 @@ describe('controls a Viewer cannot use', () => {
     render(<StateStepper current="DETECTED" onSelect={() => {}} />);
     expect(screen.queryAllByRole('button')).toHaveLength(0);
     expect(screen.getByLabelText('Incident state')).toHaveAttribute('title', REASON);
+  });
+
+  it('puts the reason for a disabled upload on a wrapper that still receives the pointer', () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('[]', { status: 200 })));
+    signedInAs('viewer');
+    render(<DocumentsPanel apiUrl="http://api" orgId="o1" />);
+    const input = screen.getByLabelText('Upload a document');
+    expect(input).toBeDisabled();
+    const label = input.closest('label')!;
+    expect(label).not.toHaveAttribute('title');
+    expect(label.className).toContain('pointer-events-none');
+    const wrapper = label.parentElement!;
+    expect(wrapper).toHaveAttribute('title', REASON);
+    expect(wrapper.className).not.toContain('pointer-events-none');
+    vi.unstubAllGlobals();
   });
 
   it('hides removing agenda items and disables adding them', () => {

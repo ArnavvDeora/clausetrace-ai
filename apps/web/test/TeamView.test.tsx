@@ -104,4 +104,74 @@ describe('TeamView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Rename team' }));
     await waitFor(() => expect(useSession.getState().team?.name).toBe('Acme Ops'));
   });
+
+  it('says so when copying fails, instead of throwing or staying silent', async () => {
+    stubApi({
+      'GET /api/members': () => json([OWNER, MEMBER]),
+      'GET /api/invites': () => json([]),
+      'POST /api/members/u-mem/reset-link': () => json({ link: 'http://web/#reset=tok', expiresAt: '2026-12-03T00:00:00.000Z' }, 201),
+    });
+    signedInAs('admin');
+    render(<TeamView apiUrl={API} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset link for Mo' }));
+    await screen.findByTestId('reset-link');
+
+    // No clipboard at all (an insecure origin).
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByText('Copy failed — select the link and copy it')).toBeInTheDocument();
+
+    // A clipboard that refuses.
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: () => Promise.reject(new Error('denied')) } });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByText('Copy failed — select the link and copy it')).toBeInTheDocument();
+
+    // And a working one recovers.
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: () => Promise.resolve() } });
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    expect(screen.queryByText('Copy failed — select the link and copy it')).toBeNull();
+  });
+
+  it('asks before making someone an Owner, and cancelling leaves the role alone', async () => {
+    const spy = stubApi({ 'GET /api/members': () => json([OWNER, MEMBER]), 'GET /api/invites': () => json([]), 'PATCH /api/members/u-mem': () => json({ ...MEMBER, role: 'owner' }) });
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    signedInAs('owner');
+    render(<TeamView apiUrl={API} />);
+    const select = await screen.findByLabelText('Role for Mo');
+    fireEvent.change(select, { target: { value: 'owner' } });
+    expect(confirm).toHaveBeenCalledWith('Make Mo an Owner? Owners have full control of the team.');
+    expect(spy.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+    expect(select).toHaveValue('member');
+
+    confirm.mockReturnValue(true);
+    fireEvent.change(select, { target: { value: 'owner' } });
+    await waitFor(() => expect(spy.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true));
+  });
+
+  it('does not ask when the new role is not Owner', async () => {
+    stubApi({ 'GET /api/members': () => json([OWNER, MEMBER]), 'GET /api/invites': () => json([]), 'PATCH /api/members/u-mem': () => json({ ...MEMBER, role: 'viewer' }) });
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    signedInAs('owner');
+    render(<TeamView apiUrl={API} />);
+    fireEvent.change(await screen.findByLabelText('Role for Mo'), { target: { value: 'viewer' } });
+    await waitFor(() => expect(confirm).not.toHaveBeenCalled());
+  });
+
+  it('refreshes who you are after changing your own role', async () => {
+    const me = { user: { id: 'u-owner', email: 'olive@acme.dev', name: 'Olive' }, team: { id: 'o1', name: 'Acme' }, role: 'admin', aliases: [] };
+    const spy = stubApi({
+      'GET /api/members': () => json([OWNER, { ...MEMBER, role: 'owner' }]),
+      'GET /api/invites': () => json([]),
+      'PATCH /api/members/u-owner': () => json({ ...OWNER, role: 'admin' }),
+      'GET /api/auth/me': () => json(me),
+    });
+    useSession.setState({ status: 'user', apiUrl: API, role: 'owner', user: me.user, team: me.team, members: null });
+    render(<TeamView apiUrl={API} />);
+    fireEvent.change(await screen.findByLabelText('Role for Olive'), { target: { value: 'admin' } });
+    await waitFor(() => expect(useSession.getState().role).toBe('admin'));
+    expect(spy.mock.calls.some(([url]) => String(url).endsWith('/api/auth/me'))).toBe(true);
+  });
 });

@@ -3,6 +3,7 @@ import { Copy, Link2, Trash2, UserPlus } from 'lucide-react';
 import {
   cancelInvite,
   createInvite,
+  fetchMe,
   createResetLink,
   listInvites,
   listMembers,
@@ -15,7 +16,7 @@ import {
   type Role,
   type TeamMember,
 } from '../accountsApi.js';
-import { ROLE_LABEL, useCan, useSession } from '../session.js';
+import { applyMe, ROLE_LABEL, useCan, useSession } from '../session.js';
 
 const INVITABLE: InvitableRole[] = ['member', 'viewer', 'admin'];
 const OWNER_LOCK = 'Only an Owner can change an Owner.';
@@ -28,19 +29,37 @@ const errorText = (err: unknown): string => (err instanceof Error ? err.message 
 /** A link that exists only now: the api keeps its hash, never the link itself. */
 function CopyBox({ link, testId }: { link: string; testId: string }): JSX.Element {
   const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const copy = (): void => {
+    const done = (ok: boolean): void => {
+      setCopied(ok);
+      setFailed(!ok);
+    };
+    try {
+      // Absent on an insecure origin; writeText also rejects when the browser refuses.
+      const pending = navigator.clipboard?.writeText(link);
+      if (pending === undefined) done(false);
+      else pending.then(() => done(true)).catch(() => done(false));
+    } catch {
+      done(false);
+    }
+  };
   return (
-    <div className="flex items-center gap-2 rounded-xl border border-edge bg-ink-sunken px-3 py-2">
-      <code data-testid={testId} className="min-w-0 flex-1 truncate font-mono text-[12px] text-fg">
-        {link}
-      </code>
-      <button
-        type="button"
-        className={button}
-        onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}
-      >
-        <Copy className="size-3.5" aria-hidden="true" />
-        {copied ? 'Copied' : 'Copy'}
-      </button>
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-center gap-2 rounded-xl border border-edge bg-ink-sunken px-3 py-2">
+        <code data-testid={testId} className="min-w-0 flex-1 truncate font-mono text-[12px] text-fg">
+          {link}
+        </code>
+        <button type="button" className={button} onClick={copy}>
+          <Copy className="size-3.5" aria-hidden="true" />
+          {copied ? 'Copied' : 'Copy'}
+        </button>
+      </div>
+      {failed && (
+        <p role="status" className="text-[12px] text-signal-badText">
+          Copy failed — select the link and copy it
+        </p>
+      )}
     </div>
   );
 }
@@ -49,6 +68,7 @@ export function TeamView({ apiUrl }: { apiUrl: string }): JSX.Element {
   const canManage = useCan('admin');
   const actorRole = useSession((s) => s.role);
   const team = useSession((s) => s.team);
+  const selfId = useSession((s) => s.user?.id ?? null);
   const isOwner = actorRole === 'owner';
   const [members, setMembers] = useState<TeamMember[] | null>(null);
   const [invites, setInvites] = useState<PendingInvite[]>([]);
@@ -201,7 +221,22 @@ export function TeamView({ apiUrl }: { apiUrl: string }): JSX.Element {
                   value={m.role}
                   disabled={locked}
                   title={locked ? OWNER_LOCK : undefined}
-                  onChange={(e) => act(updateMember(apiUrl, m.userId, { role: e.target.value as Role }))}
+                  onChange={(e) => {
+                    const next = e.target.value as Role;
+                    if (next === 'owner' && !window.confirm(`Make ${name} an Owner? Owners have full control of the team.`)) {
+                      e.target.value = m.role;
+                      return;
+                    }
+                    const mine = m.userId === selfId;
+                    act(
+                      updateMember(apiUrl, m.userId, { role: next }).then(async () => {
+                        // Own role: the sidebar and the controls read it from the session.
+                        if (!mine) return;
+                        const me = await fetchMe(apiUrl);
+                        if (me !== null) applyMe(me);
+                      }),
+                    );
+                  }}
                 >
                   {options.map((r) => (
                     <option key={r} value={r}>

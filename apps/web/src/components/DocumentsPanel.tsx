@@ -98,23 +98,25 @@ export function DocumentsPanel({
             and live meetings are warned when a decision contradicts one.
           </p>
         </div>
-        <label
-          title={can.allowed ? undefined : can.reason}
-          className={`inline-flex cursor-pointer items-center gap-2 rounded-full bg-signal-info px-4 py-2 text-xs font-medium text-ink hover:bg-signal-info/90 ${
-            busy || !can.allowed ? 'pointer-events-none opacity-60' : ''
-          }`}
-        >
-          <Upload className="size-3.5" aria-hidden="true" />
-          {busy ? 'Reading…' : 'Upload document (.pdf / .docx / .md / .txt)'}
-          <input
-            type="file"
-            aria-label="Upload a document"
-            accept=".pdf,.docx,.md,.markdown,.txt"
-            className="sr-only"
-            disabled={busy || !can.allowed}
-            onChange={(e) => void onChoose(e)}
-          />
-        </label>
+        {/* The title sits on a wrapper that keeps pointer events: the disabled label has none. */}
+        <span title={can.allowed ? undefined : can.reason} className="inline-flex">
+          <label
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-full bg-signal-info px-4 py-2 text-xs font-medium text-ink hover:bg-signal-info/90 ${
+              busy || !can.allowed ? 'pointer-events-none opacity-60' : ''
+            }`}
+          >
+            <Upload className="size-3.5" aria-hidden="true" />
+            {busy ? 'Reading…' : 'Upload document (.pdf / .docx / .md / .txt)'}
+            <input
+              type="file"
+              aria-label="Upload a document"
+              accept=".pdf,.docx,.md,.markdown,.txt"
+              className="sr-only"
+              disabled={busy || !can.allowed}
+              onChange={(e) => void onChoose(e)}
+            />
+          </label>
+        </span>
       </header>
       {error !== null && (
         <p role="alert" className="rounded-xl border border-signal-bad/40 bg-signal-bad/10 px-3 py-2 text-[13px] text-signal-badText">
