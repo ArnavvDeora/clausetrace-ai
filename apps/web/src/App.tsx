@@ -38,6 +38,8 @@ export function App(): JSX.Element {
   // One-time links open whatever the session: the person following one has none yet.
   if (route.view === 'invite') return <AcceptInvite apiUrl={API_URL} token={route.token} mode="invite" />;
   if (route.view === 'setPassword') return <AcceptInvite apiUrl={API_URL} token={route.token} mode="reset" />;
+  // A link session (no account yet) can still reach sign-in to move to an account.
+  if (route.view === 'signin' && status === 'link') return <SignIn apiUrl={API_URL} />;
   if (status === 'loading') return <Loading />;
   if (status === 'signedOut') return <SignIn apiUrl={API_URL} />;
   return <Shell />;

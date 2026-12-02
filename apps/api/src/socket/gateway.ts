@@ -111,7 +111,8 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
         console.error(
           JSON.stringify({ msg: 'socket auth failed', error: err instanceof Error ? err.message : 'unknown' }),
         );
-        next(new Error('unauthorized'));
+        // A fault is not a refusal: the client must retry, not sign the person out.
+        next(new Error('auth_unavailable'));
       },
     );
   });
@@ -124,15 +125,24 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
     const principal = socket.data.principal as Principal | undefined;
     if (principal?.userId) void socket.join(userRoom(principal.userId, principal.orgId));
 
-    const permitted = async (meetingId: string): Promise<boolean> => {
-      if (deps.authorise === undefined) return true;
+    /**
+     * 'yes' | 'no' | 'unavailable'. A failed check is never a yes: failing open would
+     * make an outage in the auth path into a tenancy breach. But it is not a 'no'
+     * either, so the client can tell a fault (retry) from a refusal (sign out / not yours).
+     */
+    const permitted = async (meetingId: string): Promise<'yes' | 'no' | 'unavailable'> => {
+      if (deps.authorise === undefined) return 'yes';
       try {
-        return await deps.authorise(meetingId, token);
+        return (await deps.authorise(meetingId, token)) ? 'yes' : 'no';
       } catch {
-        // A failed check is a refusal. Failing open here would make an outage in the
-        // auth path into a tenancy breach.
-        return false;
+        return 'unavailable';
       }
+    };
+    /** Emits the refusal for a non-yes verdict; true when it did. */
+    const refused = (verdict: 'yes' | 'no' | 'unavailable'): boolean => {
+      if (verdict === 'yes') return false;
+      socket.emit('meeting:error', { error: verdict === 'no' ? 'forbidden' : 'auth_unavailable' });
+      return true;
     };
 
     socket.on('meeting:subscribe', (payload: unknown) => {
@@ -145,10 +155,7 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
         return;
       }
       void (async () => {
-        if (!(await permitted(parsed.data.meetingId))) {
-          socket.emit('meeting:error', { error: 'forbidden' });
-          return;
-        }
+        if (refused(await permitted(parsed.data.meetingId))) return;
         await socket.join(parsed.data.meetingId);
         deps.onSubscribe?.(parsed.data.meetingId);
         // Acknowledge, so a client knows when it is actually in the room.
@@ -165,13 +172,16 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
       }
 
       void (async () => {
-        if (!(await permitted(parsed.data.meetingId))) {
-          socket.emit('meeting:error', { error: 'forbidden' });
-          return;
-        }
+        if (refused(await permitted(parsed.data.meetingId))) return;
         // Re-read, not taken from the handshake: a demotion reaches an open socket too.
         if (deps.authenticate !== undefined) {
-          const fresh = await deps.authenticate(token).catch(() => null);
+          let fresh: Principal | null;
+          try {
+            fresh = await deps.authenticate(token);
+          } catch {
+            socket.emit('meeting:error', { error: 'auth_unavailable' });
+            return;
+          }
           if (fresh === null) {
             socket.emit('meeting:error', { error: 'forbidden' });
             return;
@@ -203,10 +213,7 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
       const { meetingId, lastSeq } = parsed.data;
 
       void (async () => {
-        if (!(await permitted(meetingId))) {
-          socket.emit('meeting:error', { error: 'forbidden' });
-          return;
-        }
+        if (refused(await permitted(meetingId))) return;
         await socket.join(meetingId);
         deps.onSubscribe?.(meetingId);
 

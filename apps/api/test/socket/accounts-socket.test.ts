@@ -121,7 +121,7 @@ describe('removal', () => {
 });
 
 describe('a failing authenticator', () => {
-  it('refuses the handshake instead of crashing, and never logs the token', async () => {
+  it('refuses the handshake as unavailable (not unauthorized) instead of crashing, and never logs the token', async () => {
     const server = createHttpServer();
     const gw = attachGateway(server, {
       pool,
@@ -141,7 +141,7 @@ describe('a failing authenticator', () => {
         auth: { token: 'secret-token-value' },
       });
       open.push(s);
-      expect((await once<Error>(s, 'connect_error')).message).toBe('unauthorized');
+      expect((await once<Error>(s, 'connect_error')).message).toBe('auth_unavailable');
     } finally {
       console.error = orig;
       await gw.close();
@@ -149,5 +149,67 @@ describe('a failing authenticator', () => {
     }
     expect(logged.join('\n')).toContain('db down');
     expect(logged.join('\n')).not.toContain('secret-token-value');
+  });
+});
+
+describe('a fault during a meeting request', () => {
+  async function withGateway(
+    deps: Parameters<typeof attachGateway>[1],
+    run: (s: Socket) => Promise<void>,
+  ): Promise<void> {
+    const server = createHttpServer();
+    const gw = attachGateway(server, deps);
+    await new Promise<void>((r) => server.listen(0, r));
+    const s = ioClient(`http://localhost:${(server.address() as AddressInfo).port}`, {
+      transports: ['websocket'],
+      forceNew: true,
+      reconnection: false,
+      auth: { token: 't' },
+    });
+    open.push(s);
+    try {
+      await once(s, 'connect');
+      await run(s);
+    } finally {
+      s.close();
+      await gw.close();
+      server.close();
+    }
+  }
+  const principal = { userId: 'u', orgId: 'o', role: 'member' as const };
+
+  it('reports auth_unavailable, not forbidden, when the per-meeting check throws', async () => {
+    await withGateway(
+      {
+        pool,
+        authenticate: async () => principal,
+        authorise: async () => {
+          throw new Error('db down');
+        },
+      },
+      async (s) => {
+        s.emit('meeting:subscribe', { meetingId: meetingA });
+        expect((await once<{ error: string }>(s, 'meeting:error')).error).toBe('auth_unavailable');
+      },
+    );
+  });
+
+  it('reports auth_unavailable when the set-state re-check throws', async () => {
+    let calls = 0;
+    await withGateway(
+      {
+        pool,
+        onSetState: async () => undefined,
+        authorise: async () => true,
+        authenticate: async () => {
+          if (++calls > 1) throw new Error('db down');
+          return principal;
+        },
+      },
+      async (s) => {
+        s.emit('meeting:setState', { meetingId: meetingA, state: 'INVESTIGATING', actor: null });
+        expect((await once<{ error: string }>(s, 'meeting:error')).error).toBe('auth_unavailable');
+      },
+    );
   });
 });

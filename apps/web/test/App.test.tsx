@@ -90,6 +90,25 @@ describe('App tabs', () => {
   });
 });
 
+describe('a link session', () => {
+  it('can reach the sign-in page', () => {
+    useSession.setState({ status: 'link', notice: null });
+    window.history.pushState({}, '', '/?view=signin');
+    render(<App />);
+    expect(screen.getByRole('heading', { name: /sign in to clausetrace/i })).toBeInTheDocument();
+  });
+});
+
+describe('a meeting the api refuses to a signed-in person', () => {
+  it('says the meeting is not in their team instead of showing an empty room', () => {
+    useSession.setState({ status: 'user', notice: null });
+    useMeetingStore.getState().setAccessDenied();
+    render(<App />);
+    expect(screen.getByRole('alert')).toHaveTextContent("This meeting isn't in your team");
+    expect(screen.queryByLabelText('Live transcript')).not.toBeInTheDocument();
+  });
+});
+
 describe('a refused token', () => {
   it('signs out and offers the sign-in page with the reason', async () => {
     const { UNAUTHORISED } = await import('../src/auth.js');

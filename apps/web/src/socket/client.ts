@@ -1,7 +1,7 @@
 import { io } from 'socket.io-client';
 import { ServerEventSchema, type IncidentState as IncidentLifecycleState } from '@clausetrace/shared';
 import { useMeetingStore, startFlushLoop } from '../store/meetingStore.js';
-import { announceUnauthorised, authToken } from '../auth.js';
+import { announceUnauthorised, authToken, tokenKind } from '../auth.js';
 
 /**
  * Two channels the shared event union does not carry yet: the server closing a meeting,
@@ -75,17 +75,41 @@ export function requestIncidentState(state: IncidentLifecycleState): boolean {
   return true;
 }
 
+/** How long to wait before asking again after the api could not check the session. */
+const RETRY_MS = 3_000;
+
 export function connectMeetingSocket(meetingId: string, url: string): () => void {
   const token = authToken();
   const socket = io(url, { transports: ['websocket'], ...(token ? { auth: { token } } : {}) });
 
-  // The api answers a token it will not accept with a forbidden error per meeting, and
-  // refuses the handshake outright for a removed or signed-out person.
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const later = (fn: () => void): void => {
+    const id = setTimeout(() => {
+      timers.delete(id);
+      fn();
+    }, RETRY_MS);
+    timers.add(id);
+  };
+
+  // `unauthorized` is the api refusing the token: only that ends the session. A fault on
+  // the api's side (`auth_unavailable`) is not the person's doing, so it must not sign
+  // them out; socket.io does not retry a refused handshake by itself, so ask again.
   socket.on('meeting:error', (e: { error?: string }) => {
-    if (e?.error === 'forbidden') announceUnauthorised();
+    if (e?.error === 'forbidden') {
+      // A signed-in person refused one meeting is looking at another team's meeting,
+      // which is not a reason to sign them out. A link is bound to its one team.
+      if (tokenKind() === 'user') useMeetingStore.getState().setAccessDenied();
+      else announceUnauthorised();
+    } else if (e?.error === 'auth_unavailable') {
+      later(() => socket.emit('meeting:resync', { meetingId, lastSeq: useMeetingStore.getState().lastSeq }));
+    }
   });
   socket.on('connect_error', (err: Error) => {
     if (err.message === 'unauthorized') announceUnauthorised();
+    else if (err.message === 'auth_unavailable') {
+      useMeetingStore.getState().setConnection('offline');
+      later(() => socket.connect());
+    }
   });
   const stopFlush = startFlushLoop(100);
   const store = useMeetingStore.getState();
@@ -127,6 +151,8 @@ export function connectMeetingSocket(meetingId: string, url: string): () => void
 
   return () => {
     setState = null;
+    for (const id of timers) clearTimeout(id);
+    timers.clear();
     stopFlush();
     socket.close();
   };

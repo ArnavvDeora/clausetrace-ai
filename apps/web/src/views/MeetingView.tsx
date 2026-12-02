@@ -131,6 +131,7 @@ export function MeetingView({ apiUrl, meetingId }: { apiUrl: string; meetingId: 
     };
   }, [apiUrl, orgId]);
 
+  const accessDenied = useMeetingStore((s) => s.accessDenied);
   const recommendations = useMeetingStore((s) => s.recommendations);
   const dismissed = useMeetingStore((s) => s.dismissedRecommendations);
   const advice = recommendations.filter((r) => !dismissed.includes(r.id)).length;
@@ -273,6 +274,19 @@ export function MeetingView({ apiUrl, meetingId }: { apiUrl: string; meetingId: 
     { id: 'notes', label: 'Notes', badge: noteCount, content: notesNode },
     { id: 'copilot', label: 'Copilot', badge: matchCount + liveCount, content: copilotNode },
   ];
+
+  if (accessDenied) {
+    return (
+      <div className="flex h-full items-center justify-center p-8" role="alert">
+        <div className="max-w-sm text-center">
+          <h1 className="text-base font-semibold text-fg-bright">This meeting isn't in your team</h1>
+          <p className="mt-2 text-sm text-fg-mid">
+            It belongs to another team, or it no longer exists. Pick one of your team's meetings from the sidebar.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
