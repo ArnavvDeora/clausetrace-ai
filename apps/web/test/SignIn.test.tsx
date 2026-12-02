@@ -41,6 +41,14 @@ describe('SignIn', () => {
     expect(useSession.getState().status).toBe('signedOut');
   });
 
+  it('offers Try again when the api was only unavailable', () => {
+    useSession.setState({ notice: "ClauseTrace can't be reached right now. Try again in a moment.", canRetry: true });
+    stubApi({ 'GET /api/auth/status': () => json({ accounts: true }) });
+    render(<SignIn apiUrl={API} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(useSession.getState().status).toBe('loading');
+  });
+
   it('shows the throttle message on 429', async () => {
     stubApi({
       'POST /api/auth/login': () =>

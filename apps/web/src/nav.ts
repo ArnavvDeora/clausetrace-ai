@@ -65,8 +65,9 @@ export function hrefFor(route: Route): string {
 
 const CHANGED = 'clausetrace:navigate';
 
-export function navigate(route: Route): void {
-  window.history.pushState({}, '', hrefFor(route));
+export function navigate(route: Route, opts: { replace?: boolean } = {}): void {
+  if (opts.replace) window.history.replaceState({}, '', hrefFor(route));
+  else window.history.pushState({}, '', hrefFor(route));
   window.dispatchEvent(new Event(CHANGED));
 }
 

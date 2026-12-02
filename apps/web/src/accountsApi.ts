@@ -52,10 +52,20 @@ export interface TeamMember {
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
 
+/** A refused request, with the status so a page can tell a gone link (410) from a server fault. */
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
 /** The api's own words when it gives them (a 403's reason, a 410's message). */
 async function failure(res: Response): Promise<never> {
   const body = (await res.json().catch(() => ({}))) as { message?: string; reason?: string; error?: string };
-  throw new Error(body.message ?? body.reason ?? body.error ?? `Request failed (${res.status})`);
+  throw new ApiError(body.message ?? body.reason ?? body.error ?? `Request failed (${res.status})`, res.status);
 }
 
 async function read<T>(res: Response): Promise<T> {

@@ -30,6 +30,8 @@ export interface SessionState {
   aliases: string[];
   /** Why the person is looking at the sign-in page, when it was not their choice. */
   notice: string | null;
+  /** The sign-in notice is about an api fault, not a refusal: offer "Try again". */
+  canRetry: boolean;
   /** The team, loaded on demand (Team page, transcript speaker matching). */
   members: TeamMember[] | null;
 }
@@ -37,7 +39,7 @@ export interface SessionState {
 const SIGNED_OUT = { user: null, team: null, role: null, aliases: [] as string[], members: null };
 
 /** 'open' until initSession says otherwise: a page rendered without it (tests) behaves as before accounts. */
-export const useSession = create<SessionState>(() => ({ status: 'open', apiUrl: '', notice: null, ...SIGNED_OUT }));
+export const useSession = create<SessionState>(() => ({ status: 'open', apiUrl: '', notice: null, canRetry: false, ...SIGNED_OUT }));
 
 export const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer' };
 const RANK: Record<Role, number> = { viewer: 0, member: 1, admin: 2, owner: 3 };
@@ -69,7 +71,7 @@ const fromMe = (me: Me) => ({ user: me.user, team: me.team, role: me.role, alias
 
 /** Called once, before the first render, after captureToken(). */
 export async function initSession(apiUrl: string): Promise<void> {
-  useSession.setState({ apiUrl, status: 'loading' });
+  useSession.setState({ apiUrl, status: 'loading', canRetry: false });
   const kind = tokenKind();
   if (kind === 'user') {
     let me: Me | null;
@@ -77,7 +79,7 @@ export async function initSession(apiUrl: string): Promise<void> {
       me = await fetchMe(apiUrl);
     } catch {
       // Unreachable or a 503 auth_unavailable: the token may still be good, so keep it.
-      useSession.setState({ status: 'signedOut', notice: "ClauseTrace can't be reached right now. Try again in a moment." });
+      useSession.setState({ status: 'signedOut', canRetry: true, notice: "ClauseTrace can't be reached right now. Try again in a moment." });
       return;
     }
     if (me === null) {

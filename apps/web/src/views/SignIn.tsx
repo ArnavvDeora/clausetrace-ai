@@ -1,11 +1,12 @@
 import { useState, type FormEvent, type JSX } from 'react';
 import { signIn } from '../accountsApi.js';
 import { navigate } from '../nav.js';
-import { applySignIn, useSession } from '../session.js';
+import { applySignIn, initSession, useSession } from '../session.js';
 import { AuthCard, authButton, authError, authField, authLabel } from './AuthCard.js';
 
 export function SignIn({ apiUrl }: { apiUrl: string }): JSX.Element {
   const notice = useSession((s) => s.notice);
+  const canRetry = useSession((s) => s.canRetry);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +19,7 @@ export function SignIn({ apiUrl }: { apiUrl: string }): JSX.Element {
     void signIn(apiUrl, email.trim(), password)
       .then((result) => {
         applySignIn(result);
-        navigate({ view: 'home' });
+        navigate({ view: 'home' }, { replace: true });
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
       .finally(() => setBusy(false));
@@ -29,6 +30,11 @@ export function SignIn({ apiUrl }: { apiUrl: string }): JSX.Element {
       {notice !== null && (
         <p role="status" className="mb-3 rounded-xl bg-ink-chip px-3 py-2 text-[13px] text-fg">
           {notice}
+          {canRetry && (
+            <button type="button" onClick={() => void initSession(apiUrl)} className="ml-2 font-medium text-signal-info underline">
+              Try again
+            </button>
+          )}
         </p>
       )}
       <form onSubmit={submit} className="flex flex-col gap-3">

@@ -6,6 +6,7 @@ import {
   setPasswordFromLink,
   type InviteInfo,
   type PasswordLinkInfo,
+  ApiError,
 } from '../accountsApi.js';
 import { navigate } from '../nav.js';
 import { applySignIn, ROLE_LABEL } from '../session.js';
@@ -18,11 +19,17 @@ export function AcceptInvite({ apiUrl, token, mode }: { apiUrl: string; token: s
   const [invite, setInvite] = useState<InviteInfo | null>(null);
   const [link, setLink] = useState<PasswordLinkInfo | null>(null);
   const [gone, setGone] = useState(false);
+  const [unreachable, setUnreachable] = useState(false);
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    // The token now lives in this component: take it out of the address bar and history.
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -36,8 +43,10 @@ export function AcceptInvite({ apiUrl, token, mode }: { apiUrl: string; token: s
             setLink(l);
             setName(l.name);
           });
-    load.catch(() => {
-      if (!cancelled) setGone(true);
+    load.catch((err: unknown) => {
+      if (cancelled) return;
+      if (err instanceof ApiError && err.status === 410) setGone(true);
+      else setUnreachable(true);
     });
     return () => {
       cancelled = true;
@@ -48,6 +57,13 @@ export function AcceptInvite({ apiUrl, token, mode }: { apiUrl: string; token: s
     return (
       <AuthCard title="This link no longer works">
         <p className="text-[14px] text-fg-mid">It has expired or was already used. Ask your admin for a new link.</p>
+      </AuthCard>
+    );
+  }
+  if (unreachable) {
+    return (
+      <AuthCard title="Can't reach ClauseTrace">
+        <p className="text-[14px] text-fg-mid">The server can't be reached right now. Reload this page in a moment to try again.</p>
       </AuthCard>
     );
   }
@@ -80,7 +96,7 @@ export function AcceptInvite({ apiUrl, token, mode }: { apiUrl: string; token: s
     void done
       .then((result) => {
         applySignIn(result);
-        navigate({ view: 'home' });
+        navigate({ view: 'home' }, { replace: true });
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)))
       .finally(() => setBusy(false));
@@ -105,11 +121,11 @@ export function AcceptInvite({ apiUrl, token, mode }: { apiUrl: string; token: s
         </label>
         <label className={authLabel}>
           Password
-          <input className={authField} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <input className={authField} type="password" autoComplete="new-password" required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
         <label className={authLabel}>
           Confirm password
-          <input className={authField} type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <input className={authField} type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </label>
         {error !== null && (
           <p role="alert" className={authError}>

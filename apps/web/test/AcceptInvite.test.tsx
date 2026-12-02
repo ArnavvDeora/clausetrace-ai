@@ -77,6 +77,23 @@ describe('AcceptInvite (invite)', () => {
   });
 });
 
+describe('AcceptInvite (hygiene)', () => {
+  it('takes the token out of the address bar once it has it', async () => {
+    window.history.pushState({}, '', '/#invite=tok-1');
+    stubApi({ 'GET /api/invites/tok-1': () => json(INVITE) });
+    render(<AcceptInvite apiUrl={API} token="tok-1" mode="invite" />);
+    await screen.findByRole('heading', { name: 'Join Acme' });
+    expect(window.location.hash).toBe('');
+    expect(window.location.href).not.toContain('tok-1');
+  });
+
+  it('says the server cannot be reached on a fault, not that the link is gone', async () => {
+    stubApi({ 'GET /api/invites/tok-1': () => json({ error: 'boom' }, 500) });
+    render(<AcceptInvite apiUrl={API} token="tok-1" mode="invite" />);
+    expect(await screen.findByRole('heading', { name: "Can't reach ClauseTrace" })).toBeInTheDocument();
+  });
+});
+
 describe('AcceptInvite (set password)', () => {
   it('sets the Owner’s first password from a one-time link', async () => {
     stubApi({
