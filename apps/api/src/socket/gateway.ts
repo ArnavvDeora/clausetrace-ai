@@ -19,6 +19,7 @@ import {
   type TranscriptSegmentEvent,
 } from '@clausetrace/shared';
 import { readSegmentsAfter } from '../db/segments.js';
+import { roleAtLeast, type Principal } from '../auth/roles.js';
 
 const REPLAY_LIMIT = 300;
 
@@ -57,6 +58,11 @@ export interface GatewayDeps {
    * scoped. Absent means development: everything is permitted.
    */
   authorise?: (meetingId: string, token: string | null) => Promise<boolean>;
+  /**
+   * The handshake check. A refused handshake never connects, so a removed or signed-out
+   * person cannot even open the socket. Absent means development: everyone connects.
+   */
+  authenticate?: (token: string | null) => Promise<Principal | null>;
 }
 
 export interface Gateway {
@@ -68,6 +74,8 @@ export interface Gateway {
    */
   broadcast(event: ServerEvent): void;
   close(): Promise<void>;
+  /** Closes every socket this person holds for this team (spec: removal disconnects). */
+  disconnectUser(userId: string, orgId: string): void;
 }
 
 export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gateway {
@@ -81,11 +89,40 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
     pingTimeout: 5_000,
   });
 
+  const userRoom = (userId: string, orgId: string): string => `user:${userId}:${orgId}`;
+
+  io.use((socket, next) => {
+    if (deps.authenticate === undefined) {
+      next();
+      return;
+    }
+    const token = typeof socket.handshake.auth?.token === 'string' ? socket.handshake.auth.token : null;
+    deps.authenticate(token).then(
+      (principal) => {
+        if (principal === null) {
+          next(new Error('unauthorized'));
+          return;
+        }
+        socket.data.principal = principal;
+        next();
+      },
+      (err: unknown) => {
+        // The message only: an error object could carry the request or the token.
+        console.error(
+          JSON.stringify({ msg: 'socket auth failed', error: err instanceof Error ? err.message : 'unknown' }),
+        );
+        next(new Error('unauthorized'));
+      },
+    );
+  });
+
   io.on('connection', (socket) => {
     // socket.io carries auth in the handshake rather than a header, and a browser
     // cannot set headers on a websocket.
     const token =
       typeof socket.handshake.auth?.token === 'string' ? socket.handshake.auth.token : null;
+    const principal = socket.data.principal as Principal | undefined;
+    if (principal?.userId) void socket.join(userRoom(principal.userId, principal.orgId));
 
     const permitted = async (meetingId: string): Promise<boolean> => {
       if (deps.authorise === undefined) return true;
@@ -131,6 +168,18 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
         if (!(await permitted(parsed.data.meetingId))) {
           socket.emit('meeting:error', { error: 'forbidden' });
           return;
+        }
+        // Re-read, not taken from the handshake: a demotion reaches an open socket too.
+        if (deps.authenticate !== undefined) {
+          const fresh = await deps.authenticate(token).catch(() => null);
+          if (fresh === null) {
+            socket.emit('meeting:error', { error: 'forbidden' });
+            return;
+          }
+          if (!roleAtLeast(fresh.role, 'member')) {
+            socket.emit('meeting:error', { error: 'forbidden_role' });
+            return;
+          }
         }
         try {
           await deps.onSetState?.(parsed.data);
@@ -199,6 +248,9 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
     io,
     broadcast(event) {
       io.to(event.meetingId).emit(event.type, event);
+    },
+    disconnectUser(userId, orgId) {
+      io.in(userRoom(userId, orgId)).disconnectSockets(true);
     },
     async close() {
       await io.close();

@@ -13,7 +13,8 @@ import {
   type RecommendationsEvent,
   type ServerEvent,
 } from '@clausetrace/shared';
-import { verifyJwt } from './auth/jwt.js';
+import { createAuthenticator } from './auth/session.js';
+import { createSocketAuth } from './auth/socket.js';
 import { getMeeting, setMeetingType, setTitleIfUnchanged } from './db/meetings.js';
 import { readSegmentsAfter } from './db/segments.js';
 import { readNotes, saveNotes, saveOutcomes } from './db/notes.js';
@@ -458,9 +459,19 @@ setInterval(() => {
     .catch((err: unknown) => console.error(JSON.stringify({ msg: 'idle sweep failed' }), err));
 }, 60_000).unref();
 
+const authSecret = process.env.AUTH_JWT_SECRET;
+const allowLinks = process.env.AUTH_ALLOW_LINKS === 'on';
+// One authenticator for both doors, so removing someone clears the cache the socket reads too.
+const authenticator =
+  authSecret === undefined || authSecret === '' ? null : createAuthenticator({ secret: authSecret, pool, allowLinks });
+
 const httpServer = createHttpServer(
   createServer({
     pool,
+    ...(authenticator ? { authenticator } : {}),
+    allowLinks,
+    // gateway is assigned below, before the server accepts its first request.
+    onMemberRemoved: (userId, orgId) => gateway.disconnectUser(userId, orgId),
     documents: { ingest: (orgId, filename, bytes) => ingestDocument({ pool, embedder }, { orgId, filename, bytes }) },
     onConsume: consume,
     search: (req) => search({ pool, embedder }, req),
@@ -506,29 +517,20 @@ const httpServer = createHttpServer(
       }),
   }),
 );
-const authSecret = process.env.AUTH_JWT_SECRET;
 console.log(
   JSON.stringify({
     msg: 'auth configured',
-    mode: authSecret === undefined || authSecret === '' ? 'open (development)' : 'jwt',
+    mode: authenticator === null ? 'open (development)' : 'accounts',
+    legacyLinks: allowLinks ? 'on' : 'off',
   }),
 );
 
 gateway = attachGateway(httpServer, {
   pool,
   onSubscribe: consume,
-  // The socket checks the same claim the http endpoints do. Without a secret every
-  // client is permitted, which is the development posture and is announced above.
-  authorise: async (meetingId, token) => {
-    if (authSecret === undefined || authSecret === '') return true;
-    if (token === null) return false;
-
-    const result = verifyJwt(token, authSecret);
-    if (!result.ok) return false;
-
-    const meeting = await getMeeting(pool, meetingId);
-    return meeting !== null && meeting.orgId === result.claims.org;
-  },
+  // The socket runs the same check as the HTTP middleware, from the same cache.
+  // Without a secret every client is permitted, which is the development posture.
+  ...(authenticator ? createSocketAuth(pool, authenticator) : {}),
   // Broadcast rather than reply: the commander who clicked applies the change through
   // the same reducer as everyone else, so there is exactly one path that moves state
   // on a client and it is the authoritative one.
