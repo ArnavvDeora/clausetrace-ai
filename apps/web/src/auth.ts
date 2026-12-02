@@ -1,8 +1,9 @@
 /**
- * The dashboard's login is the link the bot posts: `…/#t=<viewer token>`. The token
- * rides in the fragment so no server logs it, is kept so a reload stays signed in,
- * and is wiped from the address bar so a screenshot or a copied URL does not leak it.
- * In development there is no token and the api asks for none.
+ * The dashboard's session token: an account's, from signing in, or — while the api
+ * still allows them — a legacy link's (`…/#t=<viewer token>`). A link token rides in
+ * the fragment so no server logs it, and is wiped from the address bar so a screenshot
+ * or a copied URL does not leak it. In development there is no token and the api asks
+ * for none.
  */
 const KEY = 'clausetrace.token';
 
@@ -32,6 +33,29 @@ export function captureToken(): void {
 
 export function authToken(): string | null {
   return token;
+}
+
+/** Keeps a session token across reloads; null signs out. */
+export function setToken(next: string | null): void {
+  token = next;
+  try {
+    if (next === null) localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, next);
+  } catch {
+    // A private window: signed in for this tab only.
+  }
+}
+
+/** 'user' for an account's session, 'link' for a legacy dashboard link. Read, not trusted. */
+export function tokenKind(): 'user' | 'link' | null {
+  const payload = token?.split('.')[1];
+  if (!payload) return null;
+  try {
+    const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { kind?: unknown };
+    return claims.kind === 'user' ? 'user' : 'link';
+  } catch {
+    return null;
+  }
 }
 
 /** The team the token is for. Read, not trusted: the api checks the signature. */

@@ -79,9 +79,13 @@ export function connectMeetingSocket(meetingId: string, url: string): () => void
   const token = authToken();
   const socket = io(url, { transports: ['websocket'], ...(token ? { auth: { token } } : {}) });
 
-  // The api answers a token it will not accept with a forbidden error per meeting.
+  // The api answers a token it will not accept with a forbidden error per meeting, and
+  // refuses the handshake outright for a removed or signed-out person.
   socket.on('meeting:error', (e: { error?: string }) => {
     if (e?.error === 'forbidden') announceUnauthorised();
+  });
+  socket.on('connect_error', (err: Error) => {
+    if (err.message === 'unauthorized') announceUnauthorised();
   });
   const stopFlush = startFlushLoop(100);
   const store = useMeetingStore.getState();
@@ -92,8 +96,10 @@ export function connectMeetingSocket(meetingId: string, url: string): () => void
     socket.emit('meeting:resync', { meetingId, lastSeq: useMeetingStore.getState().lastSeq });
   });
 
-  socket.on('disconnect', () => {
+  socket.on('disconnect', (reason: string) => {
     store.setConnection('offline');
+    // The server closed it on purpose: the person was removed from the team.
+    if (reason === 'io server disconnect') announceUnauthorised();
   });
 
   for (const name of SERVER_EVENTS) {
