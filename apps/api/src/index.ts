@@ -11,7 +11,6 @@ import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
 import { attachGateway, type Gateway } from './socket/gateway.js';
 import {
-  citationLabel,
   statusForLevel,
   type ContradictionEvent,
   type MatchHistoricalEvent,
@@ -55,7 +54,7 @@ import {
 } from './pipeline/close.js';
 import { createBriefer } from './pipeline/brief.js';
 import { attachedDocuments, nearestAttachedPassages } from './db/meeting-documents.js';
-import { MAX_PASSAGES, createPassageSelector } from './pipeline/notes-documents.js';
+import { MAX_PASSAGES, conflictSource, createPassageSelector } from './pipeline/notes-documents.js';
 import { createTicketAgent } from './pipeline/tickets.js';
 import { createTicketService, type TicketService } from './pipeline/ticket-service.js';
 import { createGitHubClient } from './integrations/github.js';
@@ -278,10 +277,7 @@ function consume(meetingId: string): void {
               (contradictions.get(meetingId) ?? []).map((c) => ({
                 decision: c.decision,
                 reason: c.reason,
-                source:
-                  c.previous.kind === 'document'
-                    ? `${c.previous.title} (${citationLabel(c.previous.docKind, c.previous.locator)})`
-                    : `the decision of ${c.previous.date}`,
+                source: conflictSource(c.previous),
               })),
           },
           // Every update may carry a decision the team has already made differently.
@@ -421,9 +417,8 @@ async function briefMeeting(meetingId: string): Promise<void> {
   const meeting = await getMeeting(pool, meetingId);
   if (meeting === null) return;
   // Each attached document's summary first: one call each, shared with the attach hook.
-  for (const d of await attachedDocuments(pool, meetingId)) {
-    if (d.summary === null) await summarizer.ensure(d.id);
-  }
+  // ensure() shares one call per document and never rejects, so they can run together.
+  await Promise.all((await attachedDocuments(pool, meetingId)).filter((d) => d.summary === null).map((d) => summarizer.ensure(d.id)));
   const brief = await briefer.brief({ orgId: meeting.orgId, topic: meeting.title, excludeMeetingId: meetingId, meetingId });
   await saveBrief(pool, meetingId, brief);
   broadcast({ type: 'brief:ready', meetingId, seq: `${Date.now()}-0`, brief });

@@ -1,4 +1,4 @@
-import { citationLabel, type AgendaItem } from '@clausetrace/shared';
+import { citationLabel, documentKindLabel, type AgendaItem, type ContradictionEvent } from '@clausetrace/shared';
 import type { PassageCandidate } from '../db/meeting-documents.js';
 import { defang, quoted } from './untrusted.js';
 
@@ -23,6 +23,16 @@ export function passageQueries(input: { conflicts: string[]; agenda: AgendaItem[
   const wanted = [...input.conflicts, ...open].map((q) => q.trim()).filter(Boolean);
   const queries = wanted.length > 0 ? wanted : [input.title.trim()].filter(Boolean);
   return [...new Set(queries)].slice(0, MAX_QUERIES);
+}
+
+/**
+ * How a conflict is named to the notes call. A document's title already ends in its locator
+ * ("auth.md · Tokens"), so only its kind is added; repeating the locator reads as two places.
+ */
+export function conflictSource(previous: ContradictionEvent['previous']): string {
+  return previous.kind === 'document'
+    ? `${previous.title} (${documentKindLabel(previous.docKind ?? 'other')})`
+    : `the decision of ${previous.date}`;
 }
 
 /** Each passage at its best score over every query, best first, weak ones dropped. */

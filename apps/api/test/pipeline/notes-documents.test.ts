@@ -3,6 +3,7 @@ import type { PassageCandidate } from '../../src/db/meeting-documents.js';
 import {
   MAX_PASSAGE_CHARS,
   bestWindow,
+  conflictSource,
   createPassageSelector,
   documentsBlock,
   passageQueries,
@@ -118,5 +119,18 @@ describe('quoted text and blank passages', () => {
   it('never gives a blank passage a slot', () => {
     const ranked = rankPassages([{ query: 'q', candidates: [cand('blank', 0.99, '   '), cand('a', 0.5)] }]);
     expect(ranked.map((r) => r.passageId)).toEqual(['a']);
+  });
+});
+
+describe('conflictSource', () => {
+  const base = { docId: 'd', title: 'auth.md · Tokens', date: '2026-11-20', meetingId: null, locator: 'Tokens', excerpt: 'x' };
+  it('names a document by its title and kind, with the locator once', () => {
+    const src = conflictSource({ ...base, kind: 'document', docKind: 'design' });
+    expect(src).toBe('auth.md · Tokens (design doc)');
+    expect(src.match(/Tokens/g)).toHaveLength(1);
+  });
+  it('says "document" for an unknown kind, and dates a decision', () => {
+    expect(conflictSource({ ...base, kind: 'document', docKind: null })).toBe('auth.md · Tokens (document)');
+    expect(conflictSource({ ...base, kind: 'decision', docKind: null, locator: null, excerpt: null })).toBe('the decision of 2026-11-20');
   });
 });

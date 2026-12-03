@@ -63,7 +63,7 @@ export async function attachedDocuments(pool: Pool, meetingId: string): Promise<
             (select left(k.symptoms, 240) from knowledge_docs k
               where k.document_id = d.id
               order by split_part(k.source_url, '/', 4)::int limit 1) as excerpt
-       from meeting_documents md join documents d on d.id = md.document_id
+       from meeting_documents md join documents d on d.id = md.document_id and d.org_id = md.org_id
       where md.meeting_id = $1
       order by array_position($2::text[], d.kind::text), md.attached_at, d.filename`,
     [meetingId, [...BRIEF_KIND_ORDER]],
@@ -112,7 +112,7 @@ export async function nearestAttachedPassages(
     `select k.id, d.id as document_id, d.filename, d.kind, k.root_cause, k.symptoms,
             (1 - min(c.embedding <=> $2::vector))::float8 as score
        from meeting_documents md
-       join documents d on d.id = md.document_id
+       join documents d on d.id = md.document_id and d.org_id = md.org_id
        join knowledge_docs k on k.document_id = d.id
        join knowledge_chunks c on c.doc_id = k.id and c.kind = 'PASSAGE'
       where md.meeting_id = $1

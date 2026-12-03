@@ -5,6 +5,7 @@ import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { createMeeting, createOrg } from '../../src/db/meetings.js';
 import { storeDocument } from '../../src/db/documents.js';
+import { attachedDocumentTerms } from '../../src/db/glossary.js';
 import {
   MAX_ATTACHED,
   attachDocument,
@@ -127,5 +128,36 @@ describe("nearestAttachedPassages", () => {
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ documentId: attached, filename: "scan-design.md", kind: "design", locator: "Intro" });
     expect(out[0]!.score).toBeCloseTo(1, 5);
+  });
+});
+
+describe('another team’s document is never read through a meeting', () => {
+  it('returns nothing for a link row that crosses teams (defence in depth, not reachable through attach)', async () => {
+    const meeting = await createMeeting(pool, { orgId, title: 'Mine', severity: 'SEV-3' });
+    const theirs = (
+      await storeDocument(pool, {
+        orgId: otherOrg,
+        filename: 'theirs.md',
+        mime: 'text/markdown',
+        bytes: 10,
+        pages: null,
+        contentHash: randomUUID(),
+        kind: 'design',
+        passages: [{ text: 'Their secret plan.', locator: 'Plan', embedding: vec(0), entities: [{ type: 'TECH', canonicalValue: 'Nginx' }] }],
+      })
+    ).document.id;
+    // attachDocument refuses this; the row is forged to prove the reads do not rely on that alone.
+    await pool.query('insert into meeting_documents (meeting_id, document_id, org_id) values ($1, $2, $3)', [meeting, theirs, orgId]);
+    expect(await attachedDocuments(pool, meeting)).toEqual([]);
+    expect(await nearestAttachedPassages(pool, meeting, vec(0), 5)).toEqual([]);
+    expect(await attachedDocumentTerms(pool, meeting)).toEqual([]);
+  });
+
+  it('still reads the meeting’s own documents the same way', async () => {
+    const meeting = await createMeeting(pool, { orgId, title: 'Own', severity: 'SEV-3' });
+    const mine = await doc('mine.md', 'design');
+    await attachDocument(pool, { orgId, meetingId: meeting, documentId: mine, attachedBy: null });
+    expect((await attachedDocuments(pool, meeting)).map((d) => d.id)).toEqual([mine]);
+    expect((await nearestAttachedPassages(pool, meeting, vec(0), 5)).map((p) => p.documentId)).toEqual([mine]);
   });
 });

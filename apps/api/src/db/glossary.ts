@@ -57,7 +57,8 @@ export async function attachedDocumentTerms(pool: Pool, meetingId: string, cap =
   const { rows } = await pool.query<{ term: string }>(
     `select de.canonical_value as term
        from meeting_documents md
-       join knowledge_docs k on k.document_id = md.document_id
+       join documents d on d.id = md.document_id and d.org_id = md.org_id
+       join knowledge_docs k on k.document_id = d.id
        join doc_entities de on de.doc_id = k.id
       where md.meeting_id = $1 and de.type::text <> all($3::text[])
       group by de.canonical_value
