@@ -1,5 +1,6 @@
-import type { Pool } from 'pg';
-import type { PersonTasks, Task, TaskStatus } from '@clausetrace/shared';
+import type { Pool, PoolClient } from 'pg';
+import type { NoteBullet, PersonTasks, Task, TaskStatus, TaskUpdateEvent } from '@clausetrace/shared';
+import { notesKey, pairBullets } from '../pipeline/task-match.js';
 import type { Db } from './accounts.js';
 
 /** Every column a Task needs, with the assignee's name and the meeting's title. */
@@ -162,4 +163,178 @@ export async function openTasksByPerson(pool: Db | Pool, orgId: string): Promise
     g.tasks.push({ id: r.id, title: r.title, dueDate: r.due_date });
   }
   return groups;
+}
+
+export interface TaskSync {
+  orgId: string;
+  meetingId: string;
+  /** Tasks created or changed by this pass. */
+  upserted: string[];
+  deleted: string[];
+  created: number;
+}
+
+interface MeetingTaskRow {
+  id: string;
+  title: string;
+  notes_key: string | null;
+  notes_text: string | null;
+  segment_ids: string[];
+  github_issue_url: string | null;
+}
+
+/** One writer per meeting at a time: the live sync, the close pass and a voice ticket. */
+async function inMeetingLock<T>(
+  pool: Pool,
+  meetingId: string,
+  fn: (client: PoolClient, orgId: string, existing: MeetingTaskRow[]) => Promise<T>,
+): Promise<T | null> {
+  const client = await pool.connect();
+  try {
+    await client.query('begin');
+    await client.query('select pg_advisory_xact_lock(hashtext($1))', [`tasks:${meetingId}`]);
+    const m = await client.query<{ org_id: string }>('select org_id from meetings where id = $1', [meetingId]);
+    if (m.rows[0] === undefined) {
+      await client.query('rollback');
+      return null;
+    }
+    const { rows } = await client.query<MeetingTaskRow>(
+      `select id, title, notes_key, notes_text, segment_ids, github_issue_url
+         from tasks where meeting_id = $1 and source = 'meeting' order by created_at, id`,
+      [meetingId],
+    );
+    const out = await fn(client, m.rows[0].org_id, rows);
+    await client.query('commit');
+    return out;
+  } catch (err) {
+    await client.query('rollback').catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+const candidates = (rows: MeetingTaskRow[]) =>
+  rows.map((r) => ({ id: r.id, text: r.notes_text ?? r.title, segmentIds: r.segment_ids, filed: r.github_issue_url !== null }));
+
+function freeKey(base: string, used: Set<string>): string {
+  let key = base;
+  for (let n = 2; used.has(key); n++) key = `${base}#${n}`;
+  used.add(key);
+  return key;
+}
+
+/**
+ * The bullet's wording and cited lines always; its title, owner, assignee and due only
+ * while no person has edited the task. Status is never the notes' to set.
+ */
+async function applyBullet(client: PoolClient, orgId: string, taskId: string, bullet: NoteBullet): Promise<void> {
+  const owner = bullet.owner?.trim() || null;
+  const assignee = owner === null ? null : await matchAssignee(client, orgId, owner);
+  await client.query(
+    `update tasks set
+        notes_text = $2,
+        segment_ids = (select array(select distinct unnest(segment_ids || $3::text[]))),
+        title = case when edited_by_user then title else $2 end,
+        owner_text = case when edited_by_user or $4::text is null then owner_text else $4 end,
+        assignee_user_id = case when edited_by_user or $4::text is null then assignee_user_id else $5::uuid end,
+        due_phrase = case when edited_by_user or $6::text is null then due_phrase else $6 end,
+        due_date = case when edited_by_user or $6::text is null then due_date else $7::date end,
+        updated_at = now()
+      where id = $1`,
+    [taskId, bullet.text, bullet.segmentIds, owner, assignee, bullet.due?.phrase ?? null, bullet.due?.date ?? null],
+  );
+}
+
+async function insertBullet(client: PoolClient, orgId: string, meetingId: string, bullet: NoteBullet, key: string): Promise<string> {
+  const owner = bullet.owner?.trim() || null;
+  const assignee = owner === null ? null : await matchAssignee(client, orgId, owner);
+  const { rows } = await client.query<{ id: string }>(
+    `insert into tasks (org_id, meeting_id, title, notes_text, notes_key, owner_text, assignee_user_id,
+                        due_phrase, due_date, segment_ids, source)
+     values ($1, $2, $3, $3, $4, $5, $6, $7, $8, $9, 'meeting') returning id`,
+    [orgId, meetingId, bullet.text, key, owner, assignee, bullet.due?.phrase ?? null, bullet.due?.date ?? null, bullet.segmentIds],
+  );
+  return rows[0]!.id;
+}
+
+/**
+ * Every action item of a notes version becomes (or stays) a task, keyed by
+ * (meeting_id, notes_key). `final` is the close pass: only then may a task the notes
+ * dropped be deleted, and only if nobody touched it, it has no issue, it is still open
+ * and no voice ticket made it.
+ */
+export async function syncMeetingTasks(
+  pool: Pool,
+  meetingId: string,
+  bullets: NoteBullet[],
+  opts: { final: boolean },
+): Promise<TaskSync> {
+  const result = await inMeetingLock(pool, meetingId, async (client, orgId, existing) => {
+    const pairs = pairBullets(candidates(existing), bullets);
+    const used = new Set(existing.map((e) => e.notes_key).filter((k): k is string => k !== null));
+    const upserted: string[] = [];
+    let created = 0;
+    for (const [i, bullet] of bullets.entries()) {
+      const taskId = pairs.get(i);
+      if (taskId !== undefined) {
+        await applyBullet(client, orgId, taskId, bullet);
+        upserted.push(taskId);
+      } else {
+        upserted.push(await insertBullet(client, orgId, meetingId, bullet, freeKey(notesKey(bullet.text), used)));
+        created++;
+      }
+    }
+    let deleted: string[] = [];
+    if (opts.final) {
+      const { rows } = await client.query<{ id: string }>(
+        `delete from tasks
+          where meeting_id = $1 and source = 'meeting' and not edited_by_user and github_issue_url is null
+            and status = 'open' and notes_key not like 'voice:%' and not (id = any($2::uuid[]))
+          returning id`,
+        [meetingId, upserted],
+      );
+      deleted = rows.map((r) => r.id);
+    }
+    return { orgId, meetingId, upserted, deleted, created };
+  });
+  return result ?? { orgId: '', meetingId, upserted: [], deleted: [], created: 0 };
+}
+
+/**
+ * "Make a ticket for that": the task the issue hangs on, made now rather than at close.
+ * It joins an existing task for the same work; its key says a voice ticket made it.
+ */
+export async function ensureTask(
+  pool: Pool,
+  meetingId: string,
+  item: { text: string; owner?: string | null; segmentIds: string[] },
+): Promise<{ task: Task; sync: TaskSync }> {
+  const result = await inMeetingLock(pool, meetingId, async (client, orgId, existing) => {
+    const bullet: NoteBullet = { text: item.text, segmentIds: item.segmentIds, owner: item.owner ?? null };
+    const match = pairBullets(candidates(existing), [bullet]).get(0);
+    let id = match;
+    let created = 0;
+    if (id === undefined) {
+      const used = new Set(existing.map((e) => e.notes_key).filter((k): k is string => k !== null));
+      id = await insertBullet(client, orgId, meetingId, bullet, freeKey(`voice:${notesKey(item.text)}`, used));
+      created = 1;
+    }
+    const task = (await getTask(client, orgId, id))!;
+    return { task, sync: { orgId, meetingId, upserted: created === 1 ? [id] : [], deleted: [], created } };
+  });
+  if (result === null) throw new Error(`meeting ${meetingId} not found`);
+  return result;
+}
+
+export async function setTaskIssue(db: Db, id: string, number: number, url: string): Promise<void> {
+  await db.query('update tasks set github_issue_number = $2, github_issue_url = $3, updated_at = now() where id = $1', [id, number, url]);
+}
+
+export function syncEvents(sync: TaskSync): TaskUpdateEvent[] {
+  if (sync.orgId === '') return [];
+  const events: TaskUpdateEvent[] = [];
+  if (sync.upserted.length > 0) events.push({ type: 'task:update', orgId: sync.orgId, meetingId: sync.meetingId, taskIds: sync.upserted, action: 'upsert' });
+  if (sync.deleted.length > 0) events.push({ type: 'task:update', orgId: sync.orgId, meetingId: sync.meetingId, taskIds: sync.deleted, action: 'delete' });
+  return events;
 }
