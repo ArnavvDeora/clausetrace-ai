@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import * as tasksDb from '../../src/db/tasks.js';
 import type { Pool } from 'pg';
 import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
@@ -67,6 +68,20 @@ describe('meeting notes', () => {
     await saveOutcomes(pool, id);
     const { rows } = await pool.query('select count(*)::int as n from action_items where meeting_id = $1', [id]);
     expect(rows[0].n).toBe(0);
+  });
+
+  it('a failing task sync still stores the notes and does not throw out of save', async () => {
+    const id = await createMeeting(pool, { orgId, title: 'sync-fails', severity: 'SEV-3' });
+    const spy = vi.spyOn(tasksDb, 'syncMeetingTasks').mockRejectedValueOnce(new Error('boom'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await expect(saveLiveNotes(pool, id, 1, notes('Use Postgres'))).resolves.toBeNull();
+      expect(log).toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+      log.mockRestore();
+    }
+    expect((await readNotes(pool, id))!.version).toBe(1);
   });
 
   it('a live save syncs tasks, but one landing after the meeting closed does not bring back what close deleted (writer order)', async () => {

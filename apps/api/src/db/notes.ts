@@ -36,7 +36,8 @@ export async function saveNotes(
  * The live save: store the version, and when it was stored on a meeting still open,
  * reconcile its bullets into tasks. A save landing after close only stores the notes:
  * the close pass has already settled the tasks and must not be undone (writer order).
- * Null when no sync ran.
+ * Null when no sync ran. The sync is best-effort: the notes are stored by then, and a failing
+ * sync must not make the notes engine skip its broadcasts, so it is logged, not thrown.
  */
 export async function saveLiveNotes(
   pool: Pool,
@@ -45,12 +46,17 @@ export async function saveLiveNotes(
   notes: MeetingNotes,
 ): Promise<TaskSync | null> {
   if (!(await saveNotes(pool, meetingId, version, notes))) return null;
-  const { rows } = await pool.query<{ closed_at: Date | null }>('select closed_at from meetings where id = $1', [meetingId]);
-  if (rows[0] === undefined || rows[0].closed_at !== null) return null;
-  return syncMeetingTasks(pool, meetingId, notes.action_items ?? [], { final: false });
+  try {
+    const { rows } = await pool.query<{ closed_at: Date | null }>('select closed_at from meetings where id = $1', [meetingId]);
+    if (rows[0] === undefined || rows[0].closed_at !== null) return null;
+    return await syncMeetingTasks(pool, meetingId, notes.action_items ?? [], { final: false });
+  } catch (err) {
+    console.error(JSON.stringify({ msg: 'task sync failed', meetingId, version }), err);
+    return null;
+  }
 }
 
-/** Run at close. Unique (meeting_id, text) makes a redelivered close a no-op. */
+/** Run at close. Decisions are unique per (meeting_id, text); action items reconcile into tasks by notes_key (final pass, orphans removed), so a redelivered close changes nothing. */
 export async function saveOutcomes(
   pool: Pool,
   meetingId: string,

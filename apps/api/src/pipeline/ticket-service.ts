@@ -29,10 +29,10 @@ export function createTicketService(deps: {
     const meeting = await getMeeting(deps.pool, meetingId);
     if (meeting === null) throw new Error(`meeting ${meetingId} not found`);
     const row = await ensureActionItem(deps.pool, meetingId, item);
-    deps.onTaskChanged?.({ type: 'task:update', orgId: meeting.orgId, meetingId, taskIds: [row.id], action: 'upsert' });
     if (row.issue !== null) {
       return { action: 'created', number: row.issue.number, url: row.issue.url, steps: 0, decidedBy: 'llm' };
     }
+    deps.onTaskChanged?.({ type: 'task:update', orgId: meeting.orgId, meetingId, taskIds: [row.id], action: 'upsert' });
 
     const { rows } = await deps.pool.query<{ external_id: string; speaker: string | null; text: string }>(
       `select external_id, speaker, text from transcript_segments
