@@ -19,7 +19,7 @@ import { createSocketAuth } from './auth/socket.js';
 import { getMeeting, setMeetingType, setTitleIfUnchanged } from './db/meetings.js';
 import { readSegmentsAfter } from './db/segments.js';
 import { readNotes, saveLiveNotes, saveOutcomes } from './db/notes.js';
-import { syncEvents, type TaskSync } from './db/tasks.js';
+import { openTasksByPerson, syncEvents, type TaskSync } from './db/tasks.js';
 import { getPlaybook } from '@clausetrace/playbooks';
 import { chooseLlm, llmProviderNames } from './llm.js';
 import { answerQuestion } from './qa.js';
@@ -345,6 +345,7 @@ const briefer = createBriefer({
   material: (orgId, excludeMeetingId) =>
     briefMaterial(pool, orgId, excludeMeetingId ? { excludeMeetingId } : {}),
   openItems: (orgId) => openActionItems(pool, orgId),
+  openTasks: (orgId) => openTasksByPerson(pool, orgId),
   decisions: (orgId, topic, excludeMeetingId) =>
     search(
       { pool, embedder },

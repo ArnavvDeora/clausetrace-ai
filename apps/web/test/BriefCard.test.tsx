@@ -55,4 +55,25 @@ describe('BriefCard', () => {
     expect(screen.getByText('Nothing earlier on this yet.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /use as agenda/i })).not.toBeInTheDocument();
   });
+
+  it('lists open tasks per person, unassigned last, with due dates', () => {
+    render(
+      <BriefCard
+        brief={{
+          ...brief,
+          openTasks: [
+            { userId: 'u1', name: 'Asha', tasks: [{ id: 'a', title: 'Ship the login page', dueDate: '2026-12-05' }] },
+            { userId: null, name: null, tasks: [{ id: 'b', title: 'Ask legal', dueDate: null }] },
+          ],
+        }}
+        hasAgenda={false}
+        onUseAgenda={async () => {}}
+      />,
+    );
+    const section = screen.getByRole('region', { name: 'Open tasks' });
+    expect(section).toHaveTextContent('Asha');
+    expect(section).toHaveTextContent('Ship the login page · due 2026-12-05');
+    expect(section).toHaveTextContent('Unassigned');
+    expect(section).toHaveTextContent('Ask legal');
+  });
 });
