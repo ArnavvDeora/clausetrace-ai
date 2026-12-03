@@ -138,7 +138,7 @@ exist when it runs. Afterwards, reassign anything left unassigned on the Tasks p
 
 Check after deploy:
 
-    sudo docker compose exec -T postgres psql -U clausetrace -c "select count(*) from action_items" -c "select count(*) from tasks where notes_key like 'legacy:%'"
+    sudo docker compose exec -T postgres psql -U postgres clausetrace -c "select count(*) from action_items" -c "select count(*) from tasks where notes_key like 'legacy:%'"
 
 The two counts match. To see a live notes → task round trip without a call:
 

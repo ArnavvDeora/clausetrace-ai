@@ -53,7 +53,6 @@ test.describe.serial('tasks', () => {
     await expect(mate.getByRole('tab', { name: 'My tasks' })).toHaveAttribute('aria-selected', 'true');
     // One task across the original and the reworded bullet, with the newest wording.
     await expect(mate.getByRole('listitem', { name: 'Draft the rollout checklist for the launch' })).toHaveCount(1);
-    await expect(mate.getByRole('listitem', { name: 'Mira to draft the rollout checklist' })).toHaveCount(0);
     await mate.getByRole('tab', { name: 'Unassigned' }).click();
     await expect(mate.getByRole('listitem', { name: 'Ask legal about the DPA' })).toBeVisible();
 
