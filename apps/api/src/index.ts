@@ -229,6 +229,8 @@ function consume(meetingId: string): void {
           meetingId,
           llm,
           initial,
+          // The accepted glossary as the spelling reference (spec §3), from the same cache as repair.
+          glossary: async () => (meeting ? glossaries.get(meeting.orgId).terms : []),
           ...(meeting ? { startedAt: meeting.createdAt } : {}),
           filedTickets: async () =>
             (await meetingActionItems(pool, meetingId)).filter((a) => a.issue !== null).map((a) => a.text),
