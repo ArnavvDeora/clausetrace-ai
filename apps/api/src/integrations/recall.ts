@@ -44,8 +44,11 @@ export const AUTOMATIC_LEAVE = {
   waiting_room_timeout: 600,
   /** In the call, but nobody else ever joined, for 10 minutes. */
   noone_joined_timeout: 600,
-  /** Everyone else left: go after 90 s, so a reloaded tab or a rejoin through the lobby does not end the meeting. */
-  everyone_left_timeout: { timeout: 90, activate_after: null },
+  /**
+   * Everyone else left: go after 20 s. Long enough to survive a reloaded tab, short enough that
+   * the bot is gone when people come back (testers found it still in the call after a 2-minute break).
+   */
+  everyone_left_timeout: { timeout: 20, activate_after: null },
   /** Ten minutes of silence, once the call has run 5 minutes. */
   silence_detection: { timeout: 600, activate_after: 300 },
 } as const;
