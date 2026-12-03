@@ -92,6 +92,29 @@ link, and the worker's service token as well, so mint a new one with `scripts/mi
 The knowledge graph (decisions, documents, people, conflicts, each edge with its evidence) is at
 `/?graph=1`, linked from the front page. A document node links back to the Documents list.
 
+## Team glossary
+
+Under Documents, the Glossary lists your team's own words. After every upload and every
+closed meeting, ClauseTrace suggests terms it found: technologies, identifiers, instance
+types, versions, service names, and capitalised names said or written at least twice.
+Nothing is accepted on its own. A Member, Admin or Owner accepts, edits or dismisses each
+suggestion, or adds a term by hand with how it tends to be misheard ("razor pay" for Razorpay).
+Viewers can read the glossary.
+
+Accepted terms do three things, with no extra model calls:
+
+- **Live transcription.** They are sent to Deepgram when a meeting starts, after that
+  meeting's agenda and before the terms the team says most. Up to 50 terms and 300 tokens
+  go, most-used first. The page names any term past the cap.
+- **Repair.** Their sounds-like spellings are repaired in that team's transcripts, right
+  after the built-in fixes. A spelling is matched as whole words, never as a pattern, and
+  never in another team's meetings.
+- **Notes.** The notes calls are told to spell up to 40 of them exactly as written.
+
+`GET /api/glossary`, `POST /api/glossary` `{ term, soundsLike }`, and
+`PATCH /api/glossary/:id` `{ term?, soundsLike?, status: 'accepted' | 'dismissed' }`.
+Removing a term dismisses it, so later meetings do not suggest it again.
+
 ## Tasks
 
 Every action item becomes a task, matched to a team member by name or alias; Tasks page (My
@@ -260,6 +283,8 @@ stand behind:
 | `pnpm eval:postmortems` | schema validity; `--judge` adds the rubric **and its agreement with human ratings** |
 | `pnpm latency:report <log>` | p50/p95 per stage from a captured run |
 | `pnpm study:report` | the MTTR study: n, mean, SD, Cohen's d with CI, Welch's t |
+
+`node --env-file=.env scripts/eval-call.mjs --glossary fixtures/eval-v2/call1/glossary.json` replays Call 1 with a team glossary (Stage 3). Both live runs finished with 0 errors. Base: entities presentAfterRepair 100%, decisions recall 80% (it missed the composite-index/Redis 60s decision), action items recall 100%, junk 0. With the glossary: the same four numbers, plus glossary terms in the transcript 8/8 and in the notes 6/8 (cart, Razorpay, t3.medium, GitHub Actions, EC2, v2.4; not Nginx, Sentry).
 
 The test split refuses to be scored without `--final`, and every use is dated in
 `fixtures/benchmark/test-runs.log`. The post-mortem judge prints **UNVALIDATED** rather
