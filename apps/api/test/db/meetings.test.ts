@@ -154,7 +154,7 @@ describe('listMeetings', () => {
       `insert into decisions (org_id, meeting_id, text) values ($1, $2, 'Keep logs 7 days'), ($1, $2, 'Cap retries at 3')`,
       [org, id],
     );
-    await pool.query(`insert into action_items (org_id, meeting_id, text) values ($1, $2, 'Patch retry.ts')`, [org, id]);
+    await pool.query(`insert into tasks (org_id, meeting_id, title, source) values ($1, $2, 'Patch retry.ts', 'meeting')`, [org, id]);
     const [item] = await listMeetings(pool, org);
     expect(item).toMatchObject({ decisions: 2, actionItems: 1, conflicts: 0, speakers: [] });
   });
