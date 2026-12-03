@@ -92,6 +92,16 @@ link, and the worker's service token as well, so mint a new one with `scripts/mi
 The knowledge graph (decisions, documents, people, conflicts, each edge with its evidence) is at
 `/?graph=1`, linked from the front page. A document node links back to the Documents list.
 
+## Tasks
+
+Every action item becomes a task, matched to a team member by name or alias; Tasks page (My
+tasks, Team tasks, Unassigned), editable from the meeting page; open tasks per person in the
+pre-meeting brief; Viewers can change the status of their own tasks only.
+
+API: `GET /api/tasks?assignee=me|<id>|none&status=&meeting=`, `POST /api/tasks`,
+`PATCH /api/tasks/:id`, `DELETE /api/tasks/:id`. The socket event `task:update` is sent per
+team so open pages refresh.
+
 ## Team insights
 
 `/?view=insights`, linked from the sidebar, shows how a team meets over the last 7, 30 or

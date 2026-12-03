@@ -1,0 +1,11 @@
+{
+  "title": "Tasks replay",
+  "versions": [
+    { "action_items": [{ "text": "Mira to draft the rollout checklist", "segmentIds": ["s1"], "owner": "Mira" }] },
+    { "action_items": [{ "text": "Draft the rollout checklist for the launch", "segmentIds": ["s1", "s4"], "owner": "mira mate", "due": { "phrase": "by Friday", "date": null } }] },
+    { "action_items": [
+      { "text": "Draft the rollout checklist for the launch", "segmentIds": ["s1", "s4"], "owner": "mira mate", "due": { "phrase": "by Friday", "date": null } },
+      { "text": "Ask legal about the DPA", "segmentIds": ["s6"], "owner": "Somebody Else" }
+    ] }
+  ]
+}

@@ -12,12 +12,14 @@ import {
   type MatchHistoricalEvent,
   type RecommendationsEvent,
   type ServerEvent,
+  type TaskUpdateEvent,
 } from '@clausetrace/shared';
 import { createAuthenticator } from './auth/session.js';
 import { createSocketAuth } from './auth/socket.js';
 import { getMeeting, setMeetingType, setTitleIfUnchanged } from './db/meetings.js';
 import { readSegmentsAfter } from './db/segments.js';
-import { readNotes, saveNotes, saveOutcomes } from './db/notes.js';
+import { readNotes, saveLiveNotes, saveOutcomes } from './db/notes.js';
+import { openTasksByPerson, syncEvents, type TaskSync } from './db/tasks.js';
 import { getPlaybook } from '@clausetrace/playbooks';
 import { chooseLlm, llmProviderNames } from './llm.js';
 import { answerQuestion } from './qa.js';
@@ -140,6 +142,16 @@ function broadcast(event: ServerEvent): void {
   }
   gateway.broadcast(event);
 }
+/** gateway is assigned before the server takes requests; tasks change only after that. */
+const broadcastTask = (event: TaskUpdateEvent): void => gateway.broadcastTask(event);
+/** Called only with a sync that has already committed (the db functions return after commit). */
+const announceSync = (sync: TaskSync | null): void => {
+  try {
+    if (sync !== null) for (const e of syncEvents(sync)) broadcastTask(e);
+  } catch (err) {
+    console.error(JSON.stringify({ msg: 'task announce failed' }), err);
+  }
+};
 const controlRedis = createRedis();
 let gateway: Gateway;
 
@@ -207,7 +219,9 @@ function consume(meetingId: string): void {
           },
           playbook: async () =>
             getPlaybook((await getMeeting(pool, meetingId))?.type ?? 'brainstorm'),
-          save: (version, notes) => saveNotes(pool, meetingId, version, notes),
+          save: async (version, notes) => {
+            announceSync(await saveLiveNotes(pool, meetingId, version, notes));
+          },
           // "Make a ticket for that": filed while the room is still talking.
           onTicketRequested: (item) => {
             void tickets?.file(meetingId, item).catch((err: unknown) =>
@@ -325,6 +339,7 @@ const tickets: TicketService | undefined =
         }),
         ...(process.env.PUBLIC_URL ? { publicUrl: process.env.PUBLIC_URL } : {}),
         emit: (event) => broadcast(event),
+        onTaskChanged: broadcastTask,
       })
     : undefined;
 console.log(JSON.stringify({ msg: 'tickets configured', github: tickets ? process.env.GITHUB_REPO : 'off (needs GITHUB_TOKEN and GITHUB_REPO)' }));
@@ -334,6 +349,7 @@ const briefer = createBriefer({
   material: (orgId, excludeMeetingId) =>
     briefMaterial(pool, orgId, excludeMeetingId ? { excludeMeetingId } : {}),
   openItems: (orgId) => openActionItems(pool, orgId),
+  openTasks: (orgId) => openTasksByPerson(pool, orgId),
   decisions: (orgId, topic, excludeMeetingId) =>
     search(
       { pool, embedder },
@@ -403,7 +419,9 @@ function meetingClosed(
   checkers.delete(meetingId);
   // A meeting left open for half a day by a crash: closed, but no model is spent on it.
   if (info.reason === 'stale') {
-    void saveOutcomes(pool, meetingId).catch((err: unknown) =>
+    void saveOutcomes(pool, meetingId)
+      .then((saved) => announceSync(saved.tasks))
+      .catch((err: unknown) =>
       console.error(JSON.stringify({ msg: 'outcomes failed', meetingId }), err),
     );
     console.log(JSON.stringify({ msg: 'stale meeting closed without a summary', meetingId }));
@@ -422,9 +440,10 @@ function meetingClosed(
         ),
       ))
     .then(() => saveOutcomes(pool, meetingId))
-    .then((saved) =>
-      console.log(JSON.stringify({ msg: 'outcomes saved', meetingId, ...saved })),
-    )
+    .then((saved) => {
+      announceSync(saved.tasks);
+      console.log(JSON.stringify({ msg: 'outcomes saved', meetingId, decisions: saved.decisions, actionItems: saved.actionItems }));
+    })
     .catch((err: unknown) =>
       console.error(JSON.stringify({ msg: 'outcomes failed', meetingId }), err),
     )
@@ -477,6 +496,7 @@ const httpServer = createHttpServer(
     search: (req) => search({ pool, embedder }, req),
     ask: (q) => answerQuestion({ llm, search: (req) => search({ pool, embedder }, req) }, q),
     brief: (q) => briefer.brief(q),
+    onTaskChanged: broadcastTask,
     ...(tickets ? { tickets } : {}),
     onAgendaChanged: (meetingId, items) =>
       broadcast({ type: 'agenda:update', meetingId, seq: `${Date.now()}-0`, items }),

@@ -164,8 +164,8 @@ describe('word counting, action items and the window', () => {
       ],
     });
     await saveOutcomes(pool, recent);
-    await pool.query("update action_items set status = 'done' where meeting_id = $1 and text = 'Done one'", [recent]);
-    await pool.query("update action_items set due = current_date - 3 where meeting_id = $1 and text = 'Late one'", [recent]);
+    await pool.query("update tasks set status = 'done' where meeting_id = $1 and title = 'Done one'", [recent]);
+    await pool.query("update tasks set due_date = current_date - 3 where meeting_id = $1 and title = 'Late one'", [recent]);
 
     const yesterday = await createMeeting(pool, { orgId: orgC, title: 'Yesterday', severity: 'SEV-3' });
     await pool.query("update meetings set created_at = now() - interval '1 day' where id = $1", [yesterday]);
@@ -190,6 +190,20 @@ describe('word counting, action items and the window', () => {
     const a = await readTeamAnalytics(pool, orgC, 30);
     expect(a.totals.actionItems).toEqual({ total: 3, open: 2, done: 1, overdue: 1 });
     expect(a.completionRate).toBeCloseTo(1 / 3);
+  });
+
+  it('counts done and overdue from tasks: in progress is open, manual tasks count, done is never overdue', async () => {
+    const org = await createOrg(pool, `analytics-tasks-${randomUUID()}`);
+    await createMeeting(pool, { orgId: org, title: 'Any', severity: 'SEV-3' });
+    await pool.query(
+      `insert into tasks (org_id, title, status, due_date, source) values
+         ($1, 'a', 'in_progress', current_date - 1, 'manual'),
+         ($1, 'b', 'done', current_date - 5, 'manual'),
+         ($1, 'c', 'open', null, 'manual')`,
+      [org],
+    );
+    const a = await readTeamAnalytics(pool, org, 30);
+    expect(a.totals.actionItems).toEqual({ total: 3, open: 2, done: 1, overdue: 1 });
   });
 
   it('only includes meetings inside the window, and byWeek sums to the total', async () => {

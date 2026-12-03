@@ -1,4 +1,4 @@
-import type { MeetingClosedEvent, RecommendationsEvent } from '@clausetrace/shared';
+import type { MeetingClosedEvent, RecommendationsEvent, TaskUpdateEvent } from '@clausetrace/shared';
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import type { Pool } from 'pg';
@@ -73,6 +73,8 @@ export interface Gateway {
    * wrong channel would be dropped at the schema boundary without a word.
    */
   broadcast(event: ServerEvent): void;
+  /** To the whole team (and the task's meeting room, for development's unsigned sockets). */
+  broadcastTask(event: TaskUpdateEvent): void;
   close(): Promise<void>;
   /** Closes every socket this person holds for this team (spec: removal disconnects). */
   disconnectUser(userId: string, orgId: string): void;
@@ -90,6 +92,7 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
   });
 
   const userRoom = (userId: string, orgId: string): string => `user:${userId}:${orgId}`;
+  const teamRoom = (orgId: string): string => `team:${orgId}`;
 
   io.use((socket, next) => {
     if (deps.authenticate === undefined) {
@@ -124,6 +127,7 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
       typeof socket.handshake.auth?.token === 'string' ? socket.handshake.auth.token : null;
     const principal = socket.data.principal as Principal | undefined;
     if (principal?.userId) void socket.join(userRoom(principal.userId, principal.orgId));
+    if (principal) void socket.join(teamRoom(principal.orgId));
 
     /**
      * 'yes' | 'no' | 'unavailable'. A failed check is never a yes: failing open would
@@ -255,6 +259,11 @@ export function attachGateway(httpServer: HttpServer, deps: GatewayDeps): Gatewa
     io,
     broadcast(event) {
       io.to(event.meetingId).emit(event.type, event);
+    },
+    broadcastTask(event) {
+      // One emit to the union of rooms: a socket in both gets it once.
+      const rooms = event.meetingId ? [teamRoom(event.orgId), event.meetingId] : [teamRoom(event.orgId)];
+      io.to(rooms).emit('task:update', event);
     },
     disconnectUser(userId, orgId) {
       io.in(userRoom(userId, orgId)).disconnectSockets(true);

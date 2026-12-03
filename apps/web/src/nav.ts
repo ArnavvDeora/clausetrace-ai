@@ -8,6 +8,7 @@ import { useEffect, useState, type MouseEvent } from 'react';
  *   ?graph=1         the knowledge graph
  *   ?view=documents  the team's documents
  *   ?view=insights   team insights
+ *   ?view=tasks      the team's tasks
  *   ?view=team       the team (Owner/Admin)
  *   ?view=profile    my profile
  *   ?view=signin     sign in
@@ -23,13 +24,14 @@ export type Route =
   | { view: 'graph' }
   | { view: 'documents' }
   | { view: 'insights' }
+  | { view: 'tasks' }
   | { view: 'team' }
   | { view: 'profile' }
   | { view: 'signin' }
   | { view: 'invite'; token: string }
   | { view: 'setPassword'; token: string };
 
-const QUERY_VIEWS = ['documents', 'insights', 'team', 'profile', 'signin'] as const;
+const QUERY_VIEWS = ['documents', 'insights', 'tasks', 'team', 'profile', 'signin'] as const;
 type QueryView = (typeof QUERY_VIEWS)[number];
 
 /** Invite and reset tokens ride in the fragment, like the old link tokens: no server logs them. */

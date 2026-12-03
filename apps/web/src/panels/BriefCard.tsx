@@ -73,6 +73,23 @@ export function BriefCard({
           )}
         </div>
       )}
+      {open && brief.openTasks !== undefined && brief.openTasks.length > 0 && (
+        <section aria-label="Open tasks" className="mt-3">
+          <h3 className="mb-1 text-[11px] font-semibold uppercase tracking-label text-fg-faint">Open tasks</h3>
+          <ul className="flex flex-col gap-1.5">
+            {brief.openTasks.map((p) => (
+              <li key={p.userId ?? 'unassigned'} className="text-[13px] text-fg-body">
+                <span className="font-medium text-fg-bright">{p.name ?? 'Unassigned'}</span>
+                <ul className="ml-3 list-disc">
+                  {p.tasks.map((t) => (
+                    <li key={t.id}>{t.dueDate ? `${t.title} · due ${t.dueDate}` : t.title}</li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </section>
   );
 }

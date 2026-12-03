@@ -157,7 +157,7 @@ describe('tenant gaps', () => {
 
   it('refuses to mark another org’s action item done', async () => {
     const { rows } = await pool.query(
-      `insert into action_items (org_id, meeting_id, text) values ($1, $2, 'ship it') returning id`,
+      `insert into tasks (org_id, meeting_id, title, source) values ($1, $2, 'ship it', 'meeting') returning id`,
       [orgA, meetingInA],
     );
     await request(app())
@@ -165,7 +165,7 @@ describe('tenant gaps', () => {
       .set('authorization', `Bearer ${tokenFor(orgB)}`)
       .send({ status: 'done' })
       .expect(404);
-    const after = await pool.query('select status from action_items where id = $1', [rows[0].id]);
+    const after = await pool.query('select status::text as status from tasks where id = $1', [rows[0].id]);
     expect(after.rows[0].status).toBe('open');
   });
 

@@ -27,13 +27,14 @@ import { createAuthenticator, type Authenticator } from './auth/session.js';
 import { mountPublicTeamRoutes, mountTeamRoutes } from './routes/team.js';
 import { mountAccountRoutes, mountPublicAccountRoutes, type AccountRouteDeps } from './routes/accounts.js';
 import { checkRole, principalOf, requireRole, type AuthedRequest } from './auth/roles.js';
-import type { AgendaItem, Brief } from '@clausetrace/shared';
+import type { AgendaItem, Brief, TaskUpdateEvent } from '@clausetrace/shared';
 import { readAgenda, readBrief, saveAgenda } from './db/briefs.js';
 import type { TicketService } from './pipeline/ticket-service.js';
 import { readNotes } from './db/notes.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { findMeetingByExternal, linkPlatform } from './db/platforms.js';
 import { mountDocumentRoutes } from './routes/documents.js';
+import { mountTaskRoutes } from './routes/tasks.js';
 import { mountGraphRoutes } from './routes/graph.js';
 import { mountAnalyticsRoutes } from './routes/analytics.js';
 import type { DocumentIngest } from './documents/ingest.js';
@@ -157,6 +158,8 @@ export interface ServerDeps {
   webUrl?: string;
   /** A member was removed from a team: index.ts closes their sockets for it. */
   onMemberRemoved?: (userId: string, orgId: string) => void;
+  /** A task changed through the api: index.ts tells the team's open pages. */
+  onTaskChanged?: (event: TaskUpdateEvent) => void;
 }
 
 export interface PlatformsConfig {
@@ -731,6 +734,7 @@ export function createServer(deps: ServerDeps = {}): Express {
     });
 
     mountDocumentRoutes(app, { pool, ingest: deps.documents, orgOf, requireWrite: requireRole('member') });
+    mountTaskRoutes(app, { pool, orgOf, ...(deps.onTaskChanged ? { announce: deps.onTaskChanged } : {}) });
     mountGraphRoutes(app, { pool, orgOf });
     mountAnalyticsRoutes(app, { pool, orgOf });
 
@@ -752,7 +756,14 @@ export function createServer(deps: ServerDeps = {}): Express {
         parsed.data.meetingId,
         orgOf(req),
       )
-        .then((ok) => (ok ? res.status(204).end() : res.status(404).json({ error: 'not_found' })))
+        .then((hit) => {
+          if (hit === null) {
+            res.status(404).json({ error: 'not_found' });
+            return;
+          }
+          deps.onTaskChanged?.({ type: 'task:update', orgId: hit.orgId, meetingId: hit.meetingId, taskIds: [req.params.id], action: 'upsert' });
+          res.status(204).end();
+        })
         .catch(() => res.status(500).json({ error: 'update_failed' }));
     });
 

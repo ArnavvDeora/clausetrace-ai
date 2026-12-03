@@ -280,6 +280,8 @@ interface MeetingStore extends IncidentState {
   dismissSuggestion(): void;
   focusEntity(entityId: string | null): void;
   highlightSegments(ids: string[]): void;
+  /** Sets the highlight outright (no toggle), so a deep link can apply it any number of times. */
+  setHighlightedSegments(ids: string[]): void;
   filterSpeaker(name: string | null): void;
   togglePos(): void;
   dismissRecommendation(id: string): void;
@@ -349,6 +351,10 @@ export const useMeetingStore = create<MeetingStore>((set) => ({
     set((state) => ({
       highlightedSegmentIds: state.highlightedSegmentIds.join('|') === ids.join('|') ? [] : ids,
     }));
+  },
+
+  setHighlightedSegments(ids) {
+    set({ highlightedSegmentIds: ids });
   },
 
   filterSpeaker(name) {

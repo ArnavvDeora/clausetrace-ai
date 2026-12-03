@@ -110,3 +110,36 @@ describe('the pre-meeting brief', () => {
     expect(b.generatedBy).toBe('template');
   });
 });
+
+describe('open tasks per person', () => {
+  it('lists each person’s open tasks, capped, unassigned last, even when nothing else is known', async () => {
+    const many = Array.from({ length: 7 }, (_, i) => ({ id: `t${i}`, title: `Task ${i}`, dueDate: null }));
+    const briefer = createBriefer({
+      llm: null,
+      material: async () => ({ summaries: [], openQuestions: [], notCovered: [] }),
+      openItems: async () => [],
+      decisions: async () => [],
+      openTasks: async () => [
+        { userId: '3f8a1c2e-0000-4000-8000-000000000021', name: 'Asha', tasks: many },
+        { userId: null, name: null, tasks: [{ id: 'u1', title: 'Nobody’s', dueDate: '2026-12-05' }] },
+      ],
+    });
+    const brief = await briefer.brief({ orgId: ORG, topic: 'Launch' });
+    expect(brief.generatedBy).toBe('empty');
+    expect(brief.openTasks).toEqual([
+      { userId: '3f8a1c2e-0000-4000-8000-000000000021', name: 'Asha', tasks: many.slice(0, 5) },
+      { userId: null, name: null, tasks: [{ id: 'u1', title: 'Nobody’s', dueDate: '2026-12-05' }] },
+    ]);
+  });
+
+  it('still briefs when the task lookup fails', async () => {
+    const briefer = createBriefer({
+      llm: null,
+      material: async () => ({ summaries: [], openQuestions: [], notCovered: [] }),
+      openItems: async () => [],
+      decisions: async () => [],
+      openTasks: async () => Promise.reject(new Error('db down')),
+    });
+    expect((await briefer.brief({ orgId: ORG, topic: 'x' })).openTasks).toEqual([]);
+  });
+});

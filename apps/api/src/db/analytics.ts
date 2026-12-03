@@ -38,7 +38,7 @@ export async function readTeamAnalytics(pool: Pool, orgId: string, days: number)
                 (select max(t.ts) from transcript_segments t where t.meeting_id = m.id and t.is_final))
                 - m.created_at) as seconds,
               (select count(*) from decisions d where d.meeting_id = m.id) as decisions,
-              (select count(*) from action_items a where a.meeting_id = m.id) as action_items,
+              (select count(*) from tasks a where a.meeting_id = m.id) as action_items,
               (select count(*) from memory_conflicts c where c.meeting_id = m.id) as conflicts,
               coalesce(w.speakers, 0) as speakers,
               coalesce(w.top_words, 0) as top_words,
@@ -58,11 +58,11 @@ export async function readTeamAnalytics(pool: Pool, orgId: string, days: number)
     ),
     pool.query(
       `select count(*) as total,
-              count(*) filter (where a.status = 'open') as open,
+              count(*) filter (where a.status <> 'done') as open,
               count(*) filter (where a.status = 'done') as done,
-              count(*) filter (where a.status = 'open' and a.due < current_date) as overdue
-         from action_items a join meetings m on m.id = a.meeting_id
-        where ${WINDOW}`,
+              count(*) filter (where a.status <> 'done' and a.due_date < current_date) as overdue
+         from tasks a
+        where a.org_id = $1 and a.created_at >= (current_date - ($2::int - 1))`,
       [orgId, days],
     ),
     pool.query(
@@ -145,9 +145,9 @@ export async function readMeetingAnalytics(pool: Pool, meetingId: string): Promi
               - m.created_at) as seconds,
             (select count(*) from decisions d where d.meeting_id = m.id) as decisions,
             (select count(*) from memory_conflicts c where c.meeting_id = m.id) as conflicts,
-            (select count(*) from action_items a where a.meeting_id = m.id) as total,
-            (select count(*) from action_items a where a.meeting_id = m.id and a.status = 'open') as open,
-            (select count(*) from action_items a where a.meeting_id = m.id and a.status = 'done') as done
+            (select count(*) from tasks a where a.meeting_id = m.id) as total,
+            (select count(*) from tasks a where a.meeting_id = m.id and a.status <> 'done') as open,
+            (select count(*) from tasks a where a.meeting_id = m.id and a.status = 'done') as done
        from meetings m where m.id = $1`,
     [meetingId],
   );

@@ -8,7 +8,8 @@ import {
   User,
 } from 'lucide-react';
 import type { Playbook } from '@clausetrace/playbooks';
-import type { MeetingNotes, NoteBullet } from '@clausetrace/shared';
+import type { MeetingNotes, NoteBullet, Task, TaskStatus } from '@clausetrace/shared';
+import { TaskControls } from '../components/TaskControls.js';
 import { useMeetingStore } from '../store/meetingStore.js';
 
 /** Outcomes first, discussion last: what a reader came for, in the order they want it. */
@@ -32,11 +33,19 @@ export function NotesSections({
   playbook,
   sections,
   fileTicket,
+  tasks = [],
+  members = [],
+  editTask,
 }: {
   playbook: Playbook;
   sections: MeetingNotes;
   /** Files an action item in the team's tracker. Absent: GitHub is not set up here. */
   fileTicket?: (bullet: NoteBullet) => Promise<void>;
+  /** The meeting's tasks; an action item shows the one whose notesText is its wording. */
+  tasks?: Task[];
+  members?: Array<{ userId: string; name: string }>;
+  /** Absent (frozen summary): the plain owner chip is shown. */
+  editTask?: (task: Task, patch: { assigneeUserId?: string | null; dueDate?: string | null; status?: TaskStatus }) => Promise<void>;
 }): JSX.Element {
   const tickets = useMeetingStore((s) => s.tickets);
   const highlighted = useMeetingStore((s) => s.highlightedSegmentIds);
@@ -50,6 +59,7 @@ export function NotesSections({
   const [showCited, setShowCited] = useState<Record<string, boolean>>({});
   const lineById = new Map(segments.map((seg) => [seg.segmentId, seg]));
 
+  const taskByText = new Map(tasks.filter((t) => t.notesText !== null).map((t) => [t.notesText!, t]));
   const ordered = [...playbook.sections].sort((a, b) => rank(a.key) - rank(b.key));
 
   return (
@@ -130,8 +140,13 @@ export function NotesSections({
                       </div>
                       {(isAction || b.segmentIds.length > 0) && (
                         <div className="flex flex-wrap items-center gap-1.5 px-2 pb-0.5">
-                          {isAction && (
-                            <>
+                          {isAction && (() => {
+                            const task = taskByText.get(b.text);
+                            if (task !== undefined && editTask !== undefined) {
+                              return <TaskControls task={task} members={members} onChange={(patch) => editTask(task, patch)} />;
+                            }
+                            return (
+                              <>
                               <span
                                 className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-ink-panel px-2 py-0.5 text-[11px] font-medium ${
                                   b.owner ? 'text-fg-mid' : 'text-fg-faint'
@@ -149,8 +164,9 @@ export function NotesSections({
                                   {due.date !== null ? `${due.phrase} · ${due.date}` : due.phrase}
                                 </span>
                               )}
-                            </>
-                          )}
+                              </>
+                            );
+                          })()}
                           {b.segmentIds.length > 0 && (
                             <button
                               type="button"

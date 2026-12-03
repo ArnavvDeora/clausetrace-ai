@@ -192,7 +192,7 @@ export async function listMeetings(
     `select m.id, m.title, m.type, m.created_at, m.closed_at,
             coalesce(s.summary, p.summary) as summary,
             (select count(*) from decisions d where d.meeting_id = m.id) as decisions,
-            (select count(*) from action_items a where a.meeting_id = m.id) as action_items,
+            (select count(*) from tasks a where a.meeting_id = m.id) as action_items,
             (select count(*) from memory_conflicts c where c.meeting_id = m.id) as conflicts,
             (select coalesce(array_agg(x.speaker order by x.first_said), '{}')
                from (select t.speaker, min(t.ts) as first_said

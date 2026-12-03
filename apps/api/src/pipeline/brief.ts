@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { completeJson, type Llm } from '@clausetrace/llm';
-import type { Brief, BriefSource } from '@clausetrace/shared';
+import type { Brief, BriefSource, PersonTasks } from '@clausetrace/shared';
 import type { BriefMaterial } from '../db/briefs.js';
 import type { OpenActionItem } from '../db/actions.js';
 
@@ -19,6 +19,8 @@ export interface BriefDeps {
   openItems: (orgId: string) => Promise<OpenActionItem[]>;
   /** The team's earlier decisions nearest the topic. */
   decisions: (orgId: string, topic: string, excludeMeetingId?: string) => Promise<DecisionRef[]>;
+  /** Open tasks grouped by person (stage 2). Absent: the brief has no task list. */
+  openTasks?: (orgId: string) => Promise<PersonTasks[]>;
 }
 
 export interface Briefer {
@@ -48,6 +50,9 @@ const SYSTEM_PROMPT = [
 /** Enough to brief, few enough that a person reads all of it. */
 const LIMITS = { summary: 5, decision: 5, action: 8, question: 6, agenda: 6 } as const;
 
+/** Enough to see who owes what before the meeting, short enough to read. */
+export const BRIEF_TASK_LIMITS = { people: 8, perPerson: 5 } as const;
+
 const firstSentence = (text: string): string => {
   const m = /^.+?[.!?](\s|$)/.exec(text.trim());
   return (m ? m[0] : text).trim();
@@ -56,10 +61,11 @@ const firstSentence = (text: string): string => {
 export function createBriefer(deps: BriefDeps): Briefer {
   return {
     async brief({ orgId, topic, excludeMeetingId }) {
-      const [material, items, decisions] = await Promise.all([
+      const [material, items, decisions, people] = await Promise.all([
         deps.material(orgId, excludeMeetingId),
         deps.openItems(orgId),
         deps.decisions(orgId, topic, excludeMeetingId).catch(() => []),
+        deps.openTasks ? deps.openTasks(orgId).catch(() => []) : Promise.resolve(undefined),
       ]);
 
       // Numbered once, in one order, so the prompt, the citations and the page agree.
@@ -95,7 +101,11 @@ export function createBriefer(deps: BriefDeps): Briefer {
       const notCovered = material.notCovered.slice(0, LIMITS.agenda);
       for (const a of notCovered) add('agenda', a.title, a.date, a.meetingId, `Never reached: ${a.text}`);
 
-      const base = { topic, sources, notCovered: notCovered.map((a) => a.text) };
+      const openTasks =
+        people === undefined
+          ? undefined
+          : people.slice(0, BRIEF_TASK_LIMITS.people).map((p) => ({ ...p, tasks: p.tasks.slice(0, BRIEF_TASK_LIMITS.perPerson) }));
+      const base = { topic, sources, notCovered: notCovered.map((a) => a.text), ...(openTasks ? { openTasks } : {}) };
 
       if (sources.length === 0) {
         return {

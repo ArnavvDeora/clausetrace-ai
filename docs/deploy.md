@@ -128,6 +128,22 @@ From `/opt/clausetrace/deploy`:
 7. Once everyone has signed in, remove `AUTH_ALLOW_LINKS=on` from `.env` and run
    `sudo docker compose up -d`.
 
+### Tasks (stage 2)
+
+Migration `019_tasks.sql` runs on api start. It copies every existing action item into `tasks` once
+(owners matched to members by name, first name or alias; ambiguous or unknown owners stay unassigned)
+and leaves `action_items` in place, no longer written. Run `create-owner.mjs` and invite the team
+**before** the update if you want old action items assigned: the copy matches against members that
+exist when it runs. Afterwards, reassign anything left unassigned on the Tasks page (Unassigned tab).
+
+Check after deploy:
+
+    sudo docker compose exec -T postgres psql -U postgres clausetrace -c "select count(*) from action_items" -c "select count(*) from tasks where notes_key like 'legacy:%'"
+
+The two counts match (the second is 0 if you had no action items before). Do not run
+`scripts/replay-notes.mjs` against production: it writes a real meeting with junk tasks, and
+refuses to run unless `REPLAY_ALLOW=1` is set, for test and development databases only.
+
 ## When something goes wrong
 
 | Symptom | Likely cause |
