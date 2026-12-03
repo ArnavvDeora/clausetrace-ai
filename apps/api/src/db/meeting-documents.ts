@@ -86,3 +86,48 @@ export async function documentsInOrg(pool: Pool, orgId: string, ids: string[]): 
   const found = new Set(rows.map((r) => r.id as string));
   return ids.filter((id) => found.has(id));
 }
+
+export interface PassageCandidate {
+  /** The passage's knowledge_docs id: what a citation points at. */
+  passageId: string;
+  documentId: string;
+  filename: string;
+  kind: DocumentKind;
+  locator: string;
+  text: string;
+  /** Cosine similarity to the query. */
+  score: number;
+}
+
+const vector = (e: Float32Array): string => `[${Array.from(e).join(',')}]`;
+
+/** An exact scan of one meeting's attached passages: a handful of documents, so cheap. */
+export async function nearestAttachedPassages(
+  pool: Pool,
+  meetingId: string,
+  embedding: Float32Array,
+  limit: number,
+): Promise<PassageCandidate[]> {
+  const { rows } = await pool.query(
+    `select k.id, d.id as document_id, d.filename, d.kind, k.root_cause, k.symptoms,
+            (1 - min(c.embedding <=> $2::vector))::float8 as score
+       from meeting_documents md
+       join documents d on d.id = md.document_id
+       join knowledge_docs k on k.document_id = d.id
+       join knowledge_chunks c on c.doc_id = k.id and c.kind = 'PASSAGE'
+      where md.meeting_id = $1
+      group by k.id, d.id
+      order by min(c.embedding <=> $2::vector) + 0
+      limit $3`,
+    [meetingId, vector(embedding), limit],
+  );
+  return rows.map((r) => ({
+    passageId: r.id as string,
+    documentId: r.document_id as string,
+    filename: r.filename as string,
+    kind: r.kind as DocumentKind,
+    locator: (r.root_cause as string | null) ?? '',
+    text: (r.symptoms as string | null) ?? '',
+    score: Number(r.score),
+  }));
+}

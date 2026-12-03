@@ -54,7 +54,8 @@ import {
   sweepStaleMeetings,
 } from './pipeline/close.js';
 import { createBriefer } from './pipeline/brief.js';
-import { attachedDocuments } from './db/meeting-documents.js';
+import { attachedDocuments, nearestAttachedPassages } from './db/meeting-documents.js';
+import { MAX_PASSAGES, createPassageSelector } from './pipeline/notes-documents.js';
 import { createTicketAgent } from './pipeline/tickets.js';
 import { createTicketService, type TicketService } from './pipeline/ticket-service.js';
 import { createGitHubClient } from './integrations/github.js';
@@ -240,6 +241,12 @@ function consume(meetingId: string): void {
           initial,
           // The accepted glossary as the spelling reference (spec §3), from the same cache as repair.
           glossary: async () => (meeting ? glossaries.get(meeting.orgId).terms : []),
+          // At most 3 short passages from this meeting's attached documents (spec §4):
+          // local embeddings and an exact scan, no model call.
+          documents: createPassageSelector({
+            embed: (text) => embedder.embed(text),
+            nearest: (embedding) => nearestAttachedPassages(pool, meetingId, embedding, MAX_PASSAGES),
+          }),
           ...(meeting ? { startedAt: meeting.createdAt } : {}),
           filedTickets: async () =>
             (await meetingActionItems(pool, meetingId)).filter((a) => a.issue !== null).map((a) => a.text),

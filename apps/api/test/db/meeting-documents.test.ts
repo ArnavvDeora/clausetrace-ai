@@ -11,6 +11,7 @@ import {
   attachedDocuments,
   detachDocument,
   documentsInOrg,
+  nearestAttachedPassages,
 } from '../../src/db/meeting-documents.js';
 
 let pool: Pool;
@@ -113,5 +114,18 @@ describe('attaching documents to a meeting', () => {
     const mine = await doc('ok.md');
     const theirs = await doc('no.md', 'other', otherOrg);
     expect(await documentsInOrg(pool, orgId, [mine, theirs])).toEqual([mine]);
+  });
+});
+
+describe("nearestAttachedPassages", () => {
+  it("scans only this meeting’s attached passages, nearest first, with kind and locator", async () => {
+    const meeting = await createMeeting(pool, { orgId, title: "Scan", severity: "SEV-3" });
+    const attached = await doc("scan-design.md", "design");
+    await doc("scan-unattached.md", "other");
+    await attachDocument(pool, { orgId, meetingId: meeting, documentId: attached, attachedBy: null });
+    const out = await nearestAttachedPassages(pool, meeting, vec(0), 3);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ documentId: attached, filename: "scan-design.md", kind: "design", locator: "Intro" });
+    expect(out[0]!.score).toBeCloseTo(1, 5);
   });
 });

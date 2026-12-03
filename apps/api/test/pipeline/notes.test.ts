@@ -443,6 +443,86 @@ describe('recommendations', () => {
     await engine.flush();
     expect(llm.calls[0]!.messages[0]!.content).not.toContain('recommendations');
   });
+
+  it("sends attached passages in the call and turns a cited passage into a citation", async () => {
+    n = 0;
+    const llm = new FakeLlm().reply("notes", {
+      sections: { decisions: [{ text: "Access tokens last one hour", segmentIds: ["s1"] }] },
+      recommendations: [
+        { kind: "advice", text: "The design doc says 15 minutes; agree which wins.", segmentIds: ["s1"], doc: 1 },
+        { kind: "advice", text: "Rotate the signing key.", segmentIds: ["s1"], doc: 7 },
+        { kind: "advice", text: "Review the audit log.", segmentIds: ["s1"], doc: 0 },
+      ],
+    });
+    const recs: RecommendationsEvent[] = [];
+    const asked: string[][] = [];
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      playbook: async () => PLAYBOOKS.planning,
+      save: async () => undefined,
+      emit: () => undefined,
+      recommendations: { emit: (e) => recs.push(e), conflicts: () => [{ decision: "Access tokens last one hour", reason: "r", source: "s" }] },
+      documents: {
+        passages: async (queries) => {
+          asked.push(queries);
+          return [{ docId: "k1", label: "design doc · Tokens", filename: "auth.md", text: "Access tokens last 15 minutes." }];
+        },
+      },
+    });
+    engine.add(seg("access tokens should last one hour"));
+    await engine.flush();
+
+    expect(asked[0]).toEqual(["Access tokens last one hour"]);
+    const user = llm.calls[0]!.messages[1]!.content;
+    expect(user).toContain('[D1] design doc · Tokens (auth.md): "Access tokens last 15 minutes."');
+    expect(user.indexOf("Conflicts with team memory")).toBeLessThan(user.indexOf("[D1]"));
+    expect(user.indexOf("[D1]")).toBeLessThan(user.indexOf("New transcript lines"));
+    expect(llm.calls[0]!.messages[0]!.content).toContain('"doc"');
+    expect(recs[0]!.items[0]!.cites).toEqual({ docId: "k1", label: "design doc · Tokens" });
+    expect(recs[0]!.items[1]!.cites).toBeUndefined();
+    expect(recs[0]!.items[2]!.cites).toBeUndefined();
+  });
+
+  it("sends exactly the old prompt when no passages are found", async () => {
+    n = 0;
+    const llm = new FakeLlm().reply("notes", { sections: {}, recommendations: [] });
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      playbook: async () => PLAYBOOKS.planning,
+      save: async () => undefined,
+      emit: () => undefined,
+      recommendations: { emit: () => undefined },
+      documents: { passages: async () => [] },
+    });
+    engine.add(seg("hello"));
+    await engine.flush();
+    expect(llm.calls[0]!.messages[0]!.content).not.toContain('"doc"');
+    expect(llm.calls[0]!.messages[1]!.content).not.toContain("Attached documents");
+  });
+
+  it("carries on with the notes when the passage selector fails", async () => {
+    n = 0;
+    const llm = new FakeLlm().reply("notes", { sections: { decisions: [{ text: "Ship it", segmentIds: ["s1"] }] }, recommendations: [] });
+    const errors: unknown[] = [];
+    const saved: number[] = [];
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      playbook: async () => PLAYBOOKS.planning,
+      save: async (v) => void saved.push(v),
+      emit: () => undefined,
+      onError: (e) => errors.push(e),
+      recommendations: { emit: () => undefined },
+      documents: { passages: async () => { throw new Error("embedder down"); } },
+    });
+    engine.add(seg("ship it"));
+    await engine.flush();
+    expect(saved).toEqual([1]);
+    expect(errors).toHaveLength(1);
+    expect(llm.calls[0]!.messages[1]!.content).not.toContain("Attached documents");
+  });
 });
 
 describe('Call 1 rules (CT-02, 05, 06, 07, 16)', () => {
