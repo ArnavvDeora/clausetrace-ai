@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState, type JSX } from 'react';
 import { TASK_STATUSES, type Task, type TaskStatus } from '@clausetrace/shared';
-import { TaskControls, STATUS_LABEL } from '../components/TaskControls.js';
+import { STATUS_LABEL } from '../components/TaskControls.js';
+import { TaskBoard } from '../components/TaskBoard.js';
 import { connectTaskSocket } from '../socket/tasks.js';
 import { createTaskApi, fetchTasks, patchTask } from '../tasksApi.js';
 import { loadMembers, useCan, useSession } from '../session.js';
-import { hrefFor } from '../nav.js';
 
 type Tab = 'mine' | 'team' | 'unassigned';
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -67,9 +67,24 @@ export function TasksView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
   const meetings = [...new Map(everyTask.filter((t) => t.meetingId).map((t) => [t.meetingId!, t.meetingTitle ?? 'Meeting'])).entries()];
   const memberOptions = members.map((m) => ({ userId: m.userId, name: m.name || m.email }));
 
+  /** Moves the card at once, then saves; a refusal puts it back and says why. */
+  const patch = (task: Task, change: Parameters<typeof patchTask>[2]): Promise<void> => {
+    setTasks((list) => list.map((x) => (x.id === task.id ? { ...x, ...change } : x)));
+    return patchTask(apiUrl, task.id, change, orgId)
+      .then(() => load())
+      .catch((err: unknown) => {
+        load();
+        setError(err instanceof Error ? err.message : 'Could not save.');
+        throw err;
+      });
+  };
+
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-4 p-6">
-      <h1 className="text-[18px] font-semibold text-fg-bright">Tasks</h1>
+    <div className="mx-auto flex max-w-6xl flex-col gap-4 p-6">
+      <div>
+        <h1 className="text-[18px] font-semibold text-fg-bright">Tasks</h1>
+        <p className="text-[12px] text-fg-faint">Columns are states, rows are meetings. Drag a card across to change its state.</p>
+      </div>
       <div role="tablist" className="flex gap-2">
         {TABS.filter((x) => x.id !== 'mine' || status === 'user').map((x) => (
           <button
@@ -125,28 +140,7 @@ export function TasksView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
       {error !== null && <p role="alert" className="text-[13px] text-signal-bad">{error}</p>}
       {shown.length === 0 && error === null && <p className="text-[13px] text-fg-faint">Nothing here.</p>}
 
-      <ul className="flex flex-col gap-2">
-        {shown.map((t) => (
-          <li key={t.id} aria-label={t.title} className="flex flex-col gap-1 rounded-xl bg-ink-chip p-2.5">
-            <div className="flex items-start justify-between gap-2">
-              <span className={`text-[13px] ${t.status === 'done' ? 'text-fg-faint line-through' : 'text-fg-body'}`}>{t.title}</span>
-              {isOverdue(t, day) && <span className="rounded-full bg-signal-bad/15 px-2 text-[11px] text-signal-bad">Overdue</span>}
-            </div>
-            <div className="flex flex-wrap items-center gap-2 text-[11px] text-fg-faint">
-              <TaskControls task={t} members={memberOptions} onChange={(patch) => patchTask(apiUrl, t.id, patch, orgId).then(load)} />
-              {t.meetingId !== null && (
-                <a
-                  href={`${hrefFor({ view: 'meeting', meetingId: t.meetingId })}${t.segmentIds[0] ? `#line=${encodeURIComponent(t.segmentIds[0])}` : ''}`}
-                  className="underline hover:text-fg-mid"
-                >
-                  {t.meetingTitle ?? 'Meeting'}
-                </a>
-              )}
-              {t.githubIssueUrl && <a href={t.githubIssueUrl} className="underline">#{t.githubIssueNumber}</a>}
-            </div>
-          </li>
-        ))}
-      </ul>
+      {shown.length > 0 && <TaskBoard tasks={shown} members={memberOptions} day={day} onPatch={patch} />}
     </div>
   );
 }

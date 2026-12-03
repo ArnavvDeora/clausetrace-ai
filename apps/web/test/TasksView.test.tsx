@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import type { Task } from '@clausetrace/shared';
 import { TasksView, sortMine, today } from '../src/views/TasksView.js';
 import { useSession } from '../src/session.js';
+import { lanesOf } from '../src/components/TaskBoard.js';
 import { stubApi, json } from './stubApi.js';
 
 vi.mock('../src/socket/tasks.js', () => ({ connectTaskSocket: () => () => undefined }));
@@ -40,9 +41,11 @@ describe('TasksView', () => {
     });
     render(<TasksView apiUrl="http://api" orgId={ORG} />);
     const row = await screen.findByRole('listitem', { name: 'Fix the 502' });
-    expect(within(row).getByText('Overdue')).toBeInTheDocument();
-    expect(within(row).getByRole('link', { name: 'Planning' })).toHaveAttribute('href', expect.stringContaining('meeting=3f8a1c2e-0000-4000-8000-000000000099'));
-    expect(within(row).getByRole('link', { name: 'Planning' })).toHaveAttribute('href', expect.stringContaining('#line=s7'));
+    expect(within(row).getByText(/^Overdue/)).toBeInTheDocument();
+    const line = within(row).getByRole('link', { name: 'Where it was said in Planning' });
+    expect(line).toHaveAttribute('href', expect.stringContaining('meeting=3f8a1c2e-0000-4000-8000-000000000099'));
+    expect(line).toHaveAttribute('href', expect.stringContaining('#line=s7'));
+    expect(within(screen.getByRole('group', { name: 'Planning' })).getByRole('link', { name: 'Planning' })).toBeInTheDocument();
   });
 
   it('asks the api for my, unassigned and filtered team tasks', async () => {
@@ -105,5 +108,70 @@ describe('today', () => {
       if (was === undefined) delete process.env.TZ;
       else process.env.TZ = was;
     }
+  });
+});
+
+describe('the board', () => {
+  const M = '3f8a1c2e-0000-4000-8000-0000000000c3';
+
+  it('moves a dragged card to the column it is dropped on and saves the new state', async () => {
+    let saved: unknown = null;
+    const spy = stubApi({
+      'GET /api/tasks': () => json([t('50', { title: 'Ship it', meetingId: M, meetingTitle: 'Standup' })]),
+      'GET /api/members': () => json([]),
+      'PATCH /api/tasks/3f8a1c2e-0000-4000-8000-000000000050': (init) => {
+        saved = JSON.parse(String(init?.body));
+        return json(t('50', { title: 'Ship it', meetingId: M, meetingTitle: 'Standup', status: 'in_progress' }));
+      },
+    });
+    render(<TasksView apiUrl="http://api" orgId={ORG} />);
+    const card = await screen.findByRole('listitem', { name: 'Ship it' });
+    expect(card).toHaveAttribute('draggable', 'true');
+    fireEvent.dragStart(card);
+    const target = screen.getByRole('list', { name: 'Standup: In progress' });
+    fireEvent.dragOver(target);
+    fireEvent.drop(target);
+    expect(within(target).getByRole('listitem', { name: 'Ship it' })).toBeInTheDocument();
+    await waitFor(() => expect(saved).toMatchObject({ status: 'in_progress' }));
+    expect(spy).toHaveBeenCalled();
+  });
+
+  it('puts the card back and says why when the save is refused', async () => {
+    stubApi({
+      'GET /api/tasks': () => json([t('51', { title: 'Nope', meetingId: M, meetingTitle: 'Standup' })]),
+      'GET /api/members': () => json([]),
+      'PATCH /api/tasks/3f8a1c2e-0000-4000-8000-000000000051': () => json({ error: 'Not allowed' }, 403),
+    });
+    render(<TasksView apiUrl="http://api" orgId={ORG} />);
+    const card = await screen.findByRole('listitem', { name: 'Nope' });
+    fireEvent.dragStart(card);
+    const done = screen.getByRole('list', { name: 'Standup: Done' });
+    fireEvent.dragOver(done);
+    fireEvent.drop(done);
+    await screen.findByRole('alert');
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Standup: Open' })).getByRole('listitem', { name: 'Nope' })).toBeInTheDocument());
+  });
+
+  it("does not let a Viewer drag someone else's task", async () => {
+    useSession.setState({ role: 'viewer' });
+    stubApi({ 'GET /api/tasks': () => json([t('52', { title: 'Theirs', assigneeUserId: 'u9', assigneeName: 'Mo' })]), 'GET /api/members': () => json([]) });
+    render(<TasksView apiUrl="http://api" orgId={ORG} />);
+    expect(await screen.findByRole('listitem', { name: 'Theirs' })).toHaveAttribute('draggable', 'false');
+  });
+});
+
+describe('lanesOf', () => {
+  it('groups by meeting in arrival order, with tasks from no meeting last', () => {
+    const lanes = lanesOf([
+      t('60', { title: 'a' }),
+      t('61', { title: 'b', meetingId: 'm1', meetingTitle: 'One' }),
+      t('62', { title: 'c', meetingId: 'm2', meetingTitle: 'Two' }),
+      t('63', { title: 'd', meetingId: 'm1', meetingTitle: 'One' }),
+    ]);
+    expect(lanes.map((l) => [l.title, l.tasks.map((x) => x.title)])).toEqual([
+      ['One', ['b', 'd']],
+      ['Two', ['c']],
+      ['Not from a meeting', ['a']],
+    ]);
   });
 });
