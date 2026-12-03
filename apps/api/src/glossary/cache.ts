@@ -1,4 +1,4 @@
-import { compileSoundsLike, type AliasRule } from '@clausetrace/nlp';
+import { capKeyterms, compileSoundsLike, type AliasRule } from '@clausetrace/nlp';
 
 /** What one team's meetings repair with: accepted terms and their sounds-like rules. */
 export interface TeamGlossary {
@@ -10,6 +10,8 @@ export const EMPTY_GLOSSARY: TeamGlossary = { terms: [], rules: [] };
 export const GLOSSARY_TTL_MS = 60_000;
 /** Repair rules come from every accepted term, not only the 50 sent as keyterms. */
 export const RULES_CAP = 500;
+/** After a failed load a team is not reloaded for this long, so an outage is not retried per line. */
+export const FAILURE_BACKOFF_MS = 10_000;
 
 export interface GlossaryCache {
   /** Synchronous, for the per-line repair: the last loaded glossary; a stale one reloads in the background. */
@@ -30,12 +32,22 @@ export function createGlossaryCache(deps: {
   /** The latest load started per team: an older load finishing later is not stored. */
   const generation = new Map<string, number>();
   const background = new Set<string>();
+  const failedAt = new Map<string, number>();
 
   async function refresh(orgId: string): Promise<TeamGlossary> {
     const gen = (generation.get(orgId) ?? 0) + 1;
     generation.set(orgId, gen);
-    const rows = await deps.load(orgId);
-    const value: TeamGlossary = { terms: rows.map((r) => r.term), rules: compileSoundsLike(rows) };
+    let rows: Array<{ term: string; soundsLike: string[] }>;
+    try {
+      rows = await deps.load(orgId);
+    } catch (err) {
+      failedAt.set(orgId, now());
+      throw err;
+    }
+    failedAt.delete(orgId);
+    // The fuzzy dictionary is what the ASR is boosted with: the same top terms (rows are
+    // by uses) the worker sends, while every accepted term keeps its spelling rules.
+    const value: TeamGlossary = { terms: capKeyterms(rows.map((r) => r.term)), rules: compileSoundsLike(rows) };
     if (generation.get(orgId) === gen) entries.set(orgId, { value, at: now() });
     return value;
   }
@@ -43,7 +55,9 @@ export function createGlossaryCache(deps: {
   return {
     get(orgId) {
       const entry = entries.get(orgId);
-      if ((entry === undefined || now() - entry.at > ttl) && !background.has(orgId)) {
+      const failed = failedAt.get(orgId);
+      const backingOff = failed !== undefined && now() - failed < FAILURE_BACKOFF_MS;
+      if ((entry === undefined || now() - entry.at > ttl) && !background.has(orgId) && !backingOff) {
         background.add(orgId);
         void refresh(orgId)
           .catch((err: unknown) => deps.onError?.(err))

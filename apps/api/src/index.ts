@@ -3,6 +3,7 @@ import { consumeAsrHealth, consumeSourceStatus, createRedis, lastEntryMs, publis
 import { createServer } from './server.js';
 import { ingestDocument } from './documents/ingest.js';
 import { acceptedTerms } from './db/glossary-terms.js';
+import { createTeamOrgResolver } from './glossary/team-org.js';
 import { createGlossaryCache, EMPTY_GLOSSARY, RULES_CAP } from './glossary/cache.js';
 import { suggestFromDocument, suggestFromMeeting, withSuggestions } from './glossary/suggest.js';
 import { platformsFromEnv } from './integrations/config.js';
@@ -176,21 +177,26 @@ function consume(meetingId: string): void {
   });
 
   // The team's sounds-like spellings, loaded before the first line arrives when it can be.
-  let teamOrg: string | null = null;
-  void getMeeting(pool, meetingId)
-    .then((m) => {
-      if (m === null) return;
-      teamOrg = m.orgId;
-      return glossaries.refresh(m.orgId);
-    })
-    .catch((err: unknown) => console.error(JSON.stringify({ msg: 'glossary load failed', meetingId }), err));
+  // A failed lookup is retried from a later line (createTeamOrgResolver), not given up on.
+  const team = createTeamOrgResolver({
+    lookup: async () => (await getMeeting(pool, meetingId))?.orgId ?? null,
+    onFound: (orgId) => {
+      glossaries
+        .refresh(orgId)
+        .catch((err: unknown) => console.error(JSON.stringify({ msg: 'glossary load failed', meetingId }), err));
+    },
+    onError: (err) => console.error(JSON.stringify({ msg: 'glossary team lookup failed', meetingId }), err),
+  });
 
   const enricher = createEnricher({
     pool,
     meetingId,
     extractor,
     keyterms,
-    teamGlossary: () => (teamOrg === null ? EMPTY_GLOSSARY : glossaries.get(teamOrg)),
+    teamGlossary: () => {
+      const orgId = team.get();
+      return orgId === null ? EMPTY_GLOSSARY : glossaries.get(orgId);
+    },
     search: (req) => search({ pool, embedder }, req),
     emit: broadcast,
     // A meeting that cannot be read is not searched unscoped: that would reach into
