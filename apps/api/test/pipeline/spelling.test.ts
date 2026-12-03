@@ -68,11 +68,22 @@ describe('the notes calls', () => {
   });
 
   it('leaves the call exactly as before without a glossary', async () => {
-    const llm = new FakeLlm().reply('notes', { sections: {} });
-    const e = engine(llm);
-    for (let i = 0; i < 8; i++) e.add(seg(`line ${i}`));
-    await e.tick();
-    expect(llm.calls[0]!.messages.at(-1)!.content).not.toContain('Team glossary');
+    const lines = Array.from({ length: 8 }, (_, i) => seg(`line ${i}`));
+    const promptWith = async (glossary?: () => Promise<string[]>): Promise<string> => {
+      const llm = new FakeLlm().reply('notes', { sections: {} });
+      const e = engine(llm, glossary);
+      for (let i = 0; i < 8; i++) e.add(lines[i]!);
+      await e.tick();
+      return llm.calls[0]!.messages.at(-1)!.content;
+    };
+    const without = await promptWith();
+    // No terms, or terms that cannot be read, are the same bytes as no glossary dep at all.
+    expect(await promptWith(async () => [])).toBe(without);
+    expect(await promptWith(async () => { throw new Error('db down'); })).toBe(without);
+    // And a glossary adds only its reference block: removing it gives back the same prompt.
+    const withTerms = await promptWith(async () => ['Razorpay']);
+    expect(withTerms.replace(spellingReference(['Razorpay']), '')).toBe(without);
+    expect(withTerms).not.toBe(without);
   });
 
   it('carries on when the glossary cannot be read', async () => {
