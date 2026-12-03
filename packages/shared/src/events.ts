@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PLAYBOOK_IDS } from '@clausetrace/playbooks';
+import { PersonTasksSchema } from './tasks.js';
 
 export const EntityTypeSchema = z.enum([
   'ERROR_CODE',
@@ -276,6 +277,8 @@ export const BriefSchema = z.object({
   notCovered: z.array(z.string()),
   suggestedAgenda: z.array(z.string()),
   sources: z.array(BriefSourceSchema),
+  /** Open tasks per person (stage 2). Optional: briefs stored before it still parse. */
+  openTasks: z.array(PersonTasksSchema).optional(),
   /** 'empty' when the team has no memory on this yet: said plainly, not padded. */
   generatedBy: z.enum(['llm', 'template', 'empty']),
 });
