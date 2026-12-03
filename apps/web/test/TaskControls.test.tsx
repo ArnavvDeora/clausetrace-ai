@@ -61,6 +61,13 @@ describe('TaskControls', () => {
     expect(screen.getByRole('option', { name: 'Unassigned (said: Kabir)' })).toBeInTheDocument();
   });
 
+  it('does not say "said: X" on a task that is assigned', () => {
+    signedIn('member', 'u-member');
+    render(<TaskControls task={task} members={members} onChange={async () => {}} />);
+    expect(screen.queryByRole('option', { name: /said:/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Unassigned' })).toBeInTheDocument();
+  });
+
   it('shows the api’s reason when an edit is refused', async () => {
     signedIn('member', 'u-member');
     const onChange = vi.fn(async () => Promise.reject(new Error('That person is not in this team.')));

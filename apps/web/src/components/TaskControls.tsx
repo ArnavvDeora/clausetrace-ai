@@ -44,7 +44,7 @@ export function TaskControls({
     setError(null);
     void onChange(patch).catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not save.'));
   };
-  const unassigned = task.ownerText ? `Unassigned (said: ${task.ownerText})` : 'Unassigned';
+  const unassigned = task.assigneeUserId === null && task.ownerText ?`Unassigned (said: ${task.ownerText})` : 'Unassigned';
   const known = members.some((m) => m.userId === task.assigneeUserId);
 
   return (
