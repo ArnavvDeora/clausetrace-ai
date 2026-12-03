@@ -34,6 +34,7 @@ import { readNotes } from './db/notes.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { findMeetingByExternal, linkPlatform } from './db/platforms.js';
 import { mountDocumentRoutes } from './routes/documents.js';
+import { mountTaskRoutes } from './routes/tasks.js';
 import { mountGraphRoutes } from './routes/graph.js';
 import { mountAnalyticsRoutes } from './routes/analytics.js';
 import type { DocumentIngest } from './documents/ingest.js';
@@ -733,6 +734,7 @@ export function createServer(deps: ServerDeps = {}): Express {
     });
 
     mountDocumentRoutes(app, { pool, ingest: deps.documents, orgOf, requireWrite: requireRole('member') });
+    mountTaskRoutes(app, { pool, orgOf, ...(deps.onTaskChanged ? { announce: deps.onTaskChanged } : {}) });
     mountGraphRoutes(app, { pool, orgOf });
     mountAnalyticsRoutes(app, { pool, orgOf });
 
