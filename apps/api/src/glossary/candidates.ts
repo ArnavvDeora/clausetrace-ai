@@ -1,0 +1,64 @@
+import { extractEntities } from '@clausetrace/extract';
+import { MAX_CANDIDATES } from '../db/glossary-terms.js';
+
+/** Entity types that are vocabulary (spec §3). Numbers, statuses and paths are not. */
+export const SUGGESTED_TYPES: ReadonlySet<string> = new Set(['TECH', 'IDENTIFIER', 'INSTANCE', 'VERSION', 'SERVICE_NAME']);
+
+/**
+ * Two to four capitalised words in a row: "Payment Team", "Project Falcon Two".
+ * Linear: the repeat is bounded, and each word is followed by a separator its own
+ * class cannot match, so nothing can be tried two ways.
+ */
+const NAME = /\b[A-Z][A-Za-z0-9]*(?:[ -][A-Z][A-Za-z0-9]*){1,3}\b/g;
+/** A sentence can start with any of these; they are not part of the name that follows. */
+const LEADING = new Set([
+  'a', 'an', 'the', 'so', 'and', 'but', 'or', 'then', 'okay', 'ok', 'yes', 'no', 'yeah', 'we', 'i', 'you',
+  'this', 'that', 'also', 'hi', 'hey', 'if', 'when', 'our', 'my', 'for', 'in', 'on', 'at', 'to', 'is', 'it', 'let', 'maybe',
+]);
+const MIN_NAME_REPEATS = 2;
+
+/** "The Project Falcon" → "Project Falcon"; null when one word or none is left. */
+function trimName(raw: string): string | null {
+  let name = raw;
+  for (;;) {
+    const first = /^([A-Za-z0-9]+)[ -]/.exec(name);
+    if (first === null || !LEADING.has(first[1]!.toLowerCase())) break;
+    name = name.slice(first[0].length);
+  }
+  return /[ -]/.test(name) ? name : null;
+}
+
+/**
+ * Terms worth suggesting from a document or a transcript (spec §3): the vocabulary types
+ * the regex extractor finds, as written, plus capitalised multi-word names said or written
+ * at least twice. Ranked by how often they occur. No model is called.
+ */
+export function glossaryCandidates(text: string, max = MAX_CANDIDATES): string[] {
+  const found = new Map<string, { term: string; first: number; count: number }>();
+  const add = (term: string, at: number, count: number): void => {
+    const key = term.toLowerCase();
+    const seen = found.get(key);
+    if (seen) seen.count += count;
+    else found.set(key, { term, first: at, count });
+  };
+
+  for (const e of extractEntities(text)) {
+    if (SUGGESTED_TYPES.has(e.type) && /[A-Za-z]/.test(e.rawValue)) add(e.rawValue.trim(), e.start, 1);
+  }
+
+  const names = new Map<string, { name: string; count: number; first: number }>();
+  for (const m of text.matchAll(NAME)) {
+    const name = trimName(m[0]);
+    if (name === null) continue;
+    const key = name.toLowerCase();
+    const seen = names.get(key);
+    if (seen) seen.count++;
+    else names.set(key, { name, count: 1, first: m.index ?? 0 });
+  }
+  for (const n of names.values()) if (n.count >= MIN_NAME_REPEATS) add(n.name, n.first, n.count);
+
+  return [...found.values()]
+    .sort((a, b) => b.count - a.count || a.first - b.first)
+    .slice(0, max)
+    .map((f) => f.term);
+}
