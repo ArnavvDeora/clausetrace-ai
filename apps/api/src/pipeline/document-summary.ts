@@ -16,10 +16,13 @@ export function clipWords(text: string, max: number): string {
   return words.length <= max ? words.join(' ') : `${words.slice(0, max).join(' ')}…`;
 }
 
+/** No `<` survives, so no tag of any spelling can appear inside the block. */
+const defang = (text: string): string => text.replaceAll('<', '‹');
+
 /** Document text goes in as data: the closing tag cannot be forged from inside it. */
 function quoted(filename: string, passages: string[]): string {
-  const body = passages.join('\n\n').replace(/<\/?document>/gi, '');
-  return `Filename: ${JSON.stringify(filename)}\n<document>\n${body}\n</document>`;
+  const body = defang(passages.join('\n\n'));
+  return `Filename: ${JSON.stringify(defang(filename))}\n<document>\n${body}\n</document>`;
 }
 
 export interface DocumentSummarizer {
