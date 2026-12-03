@@ -59,7 +59,8 @@ begin
          a.due, a.status::task_status, a.segment_ids, a.issue_number, a.issue_url,
          'meeting', 'legacy:' || a.id, a.text, a.created_at, a.created_at
     from action_items a
-   where not exists (select 1 from tasks t where t.meeting_id = a.meeting_id and t.notes_key = 'legacy:' || a.id);
+   where btrim(a.text) <> ''
+     and not exists (select 1 from tasks t where t.meeting_id = a.meeting_id and t.notes_key = 'legacy:' || a.id);
   get diagnostics n = row_count;
   return n;
 end $$;
