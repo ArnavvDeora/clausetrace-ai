@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { FakeLlm } from '@clausetrace/llm';
 import { PLAYBOOKS } from '@clausetrace/playbooks';
 import type {
@@ -936,4 +936,48 @@ describe('owners written before the room named them (C1 follow-up)', () => {
     await engine.flush();
     expect(events[1]!.notes.action_items![0]!.owner).toBe('Kabir');
   });
-});
+});  it.each([['null', null], ['a label', 'D1'], ['a fraction', 2.5]])('keeps a recommendation whose "doc" is %s, without a citation', async (_n, doc) => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', {
+      sections: {},
+      recommendations: [{ kind: 'advice', text: 'Agree which wins.', segmentIds: ['s1'], doc }],
+    });
+    const recs: RecommendationsEvent[] = [];
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      playbook: async () => PLAYBOOKS.planning,
+      save: async () => undefined,
+      emit: () => undefined,
+      recommendations: { emit: (e) => recs.push(e) },
+      documents: { passages: async () => [{ docId: 'k1', label: 'design doc', filename: 'a.md', text: 'Tokens.' }, { docId: 'k2', label: 'plan', filename: 'b.md', text: 'More.' }] },
+    });
+    engine.add(seg('tokens'));
+    await engine.flush();
+    expect(recs[0]!.items).toHaveLength(1);
+    expect(recs[0]!.items[0]!.cites).toBeUndefined();
+  });
+
+  it('reads the title for passages only when nothing else is being weighed', async () => {
+    n = 0;
+    const llm = new FakeLlm().reply('notes', { sections: {}, recommendations: [] });
+    const read = vi.fn(async () => 'Auth review');
+    const asked: string[][] = [];
+    const engine = createNotesEngine({
+      meetingId: ID,
+      llm,
+      playbook: async () => PLAYBOOKS.planning,
+      save: async () => undefined,
+      emit: () => undefined,
+      title: { read, save: async () => true, emit: () => undefined },
+      agenda: { read: async () => [{ text: 'Token lifetime', status: 'pending' as const, segmentIds: [] }], save: async () => undefined, emit: () => undefined },
+      recommendations: { emit: () => undefined },
+      documents: { passages: async (q) => { asked.push(q); return []; } },
+    });
+    engine.add(seg('hello'));
+    await engine.flush();
+    expect(asked[0]).toEqual(['Token lifetime']);
+    expect(read).toHaveBeenCalledTimes(1); // only the placeholder-title check
+  });
+
+

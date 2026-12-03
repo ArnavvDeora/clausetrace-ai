@@ -185,7 +185,8 @@ const RecommendationAnswer = z.object({
   segmentIds: z.array(z.string()),
   agendaItem: z.string().trim().min(1).max(200).optional(),
   state: IncidentStateSchema.optional(),
-  doc: z.number().int().optional(),
+  // Tolerant: a null or "D1" from the model must not cost the whole recommendation.
+  doc: z.unknown().optional(),
 });
 
 /** At most this many cards: advice that scrolls is advice nobody reads. */
@@ -466,7 +467,9 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       let passages: CitedPassage[] = [];
       if (deps.documents && recommending) {
         try {
-          const title = (await deps.title?.read()) ?? '';
+          // The title is only a last-resort query, so read it only when nothing else is being weighed.
+          const weighing = conflicts.length > 0 || agenda.some((a) => a.status !== 'decided');
+          const title = weighing ? '' : ((await deps.title?.read()) ?? '');
           passages = await deps.documents.passages(
             passageQueries({ conflicts: conflicts.map((c) => c.decision), agenda, title }),
           );
@@ -605,6 +608,8 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       if (r.kind === 'agenda' && (r.agendaItem === undefined || deps.agenda === undefined)) continue;
       if (r.kind === 'agenda' && onAgenda.has(r.agendaItem!.toLowerCase())) continue;
       if (r.kind === 'state' && (!lifecycle || r.state === undefined)) continue;
+      const cited =
+        typeof r.doc === 'number' && Number.isInteger(r.doc) && r.doc >= 1 ? passages[r.doc - 1] : undefined;
       const id = recommendationId(r.kind, r.text);
       if (seen.has(id)) continue;
       seen.add(id);
@@ -615,9 +620,7 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
         segmentIds,
         ...(r.kind === 'agenda' ? { agendaItem: r.agendaItem! } : {}),
         ...(r.kind === 'state' ? { state: r.state! } : {}),
-        ...(r.doc !== undefined && passages[r.doc - 1] !== undefined
-          ? { cites: { docId: passages[r.doc - 1]!.docId, label: passages[r.doc - 1]!.label } }
-          : {}),
+        ...(cited !== undefined ? { cites: { docId: cited.docId, label: cited.label } } : {}),
       });
       if (out.length === MAX_RECOMMENDATIONS) break;
     }
