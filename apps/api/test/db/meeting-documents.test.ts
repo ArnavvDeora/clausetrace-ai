@@ -1,0 +1,98 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import type { Pool } from 'pg';
+import { randomUUID } from 'node:crypto';
+import { createPool } from '../../src/db/pool.js';
+import { runMigrations } from '../../src/db/migrate.js';
+import { createMeeting, createOrg } from '../../src/db/meetings.js';
+import { storeDocument } from '../../src/db/documents.js';
+import {
+  MAX_ATTACHED,
+  attachDocument,
+  attachedDocuments,
+  detachDocument,
+  documentsInOrg,
+} from '../../src/db/meeting-documents.js';
+
+let pool: Pool;
+let orgId: string;
+let otherOrg: string;
+const vec = (x: number) => {
+  const v = new Float32Array(384).fill(0);
+  v[0] = 1;
+  v[1] = x;
+  return v;
+};
+const doc = async (filename: string, kind: 'design' | 'incident' | 'policy' | 'other' = 'other', org = orgId) =>
+  (
+    await storeDocument(pool, {
+      orgId: org,
+      filename,
+      mime: 'text/markdown',
+      bytes: 100,
+      pages: null,
+      contentHash: `${filename}-${randomUUID()}`,
+      kind,
+      passages: [{ text: `${filename} opens with this sentence about tokens.`, locator: 'Intro', embedding: vec(0), entities: [] }],
+    })
+  ).document.id;
+
+beforeAll(async () => {
+  pool = createPool();
+  await runMigrations(pool);
+  orgId = await createOrg(pool, `md-${randomUUID()}`);
+  otherOrg = await createOrg(pool, `md-other-${randomUUID()}`);
+});
+afterAll(async () => {
+  await pool.query('delete from documents where org_id = any($1::uuid[])', [[orgId, otherOrg]]);
+  await pool.end();
+});
+
+describe('attaching documents to a meeting', () => {
+  it('attaches once, says so the second time, and lists incident and design first', async () => {
+    const meeting = await createMeeting(pool, { orgId, title: 'Auth review', severity: 'SEV-3' });
+    const policy = await doc('policy.md', 'policy');
+    const design = await doc('design.md', 'design');
+    const incident = await doc('incident.md', 'incident');
+    for (const id of [policy, design, incident]) {
+      expect(await attachDocument(pool, { orgId, meetingId: meeting, documentId: id, attachedBy: null })).toBe('attached');
+    }
+    expect(await attachDocument(pool, { orgId, meetingId: meeting, documentId: policy, attachedBy: null })).toBe('already');
+    const list = await attachedDocuments(pool, meeting);
+    expect(list.map((d) => d.kind)).toEqual(['incident', 'design', 'policy']);
+    expect(list[0]).toMatchObject({ filename: 'incident.md', summary: null, attachedBy: null });
+    expect(list[0]!.excerpt).toContain('opens with this sentence');
+  });
+
+  it('refuses another team’s document or meeting as not found', async () => {
+    const meeting = await createMeeting(pool, { orgId, title: 'Mine', severity: 'SEV-3' });
+    const theirs = await doc('theirs.md', 'other', otherOrg);
+    expect(await attachDocument(pool, { orgId, meetingId: meeting, documentId: theirs, attachedBy: null })).toBe('not_found');
+    const mine = await doc('mine.md');
+    expect(await attachDocument(pool, { orgId: otherOrg, meetingId: meeting, documentId: mine, attachedBy: null })).toBe('not_found');
+    expect(await attachedDocuments(pool, meeting)).toEqual([]);
+  });
+
+  it(`stops at ${MAX_ATTACHED} documents`, async () => {
+    const meeting = await createMeeting(pool, { orgId, title: 'Many', severity: 'SEV-3' });
+    for (let i = 0; i < MAX_ATTACHED; i++) {
+      await attachDocument(pool, { orgId, meetingId: meeting, documentId: await doc(`d${i}.md`), attachedBy: null });
+    }
+    expect(await attachDocument(pool, { orgId, meetingId: meeting, documentId: await doc('one-more.md'), attachedBy: null })).toBe('too_many');
+    expect(await attachedDocuments(pool, meeting)).toHaveLength(MAX_ATTACHED);
+  });
+
+  it('detaches in its own team only', async () => {
+    const meeting = await createMeeting(pool, { orgId, title: 'Detach', severity: 'SEV-3' });
+    const id = await doc('detach.md');
+    await attachDocument(pool, { orgId, meetingId: meeting, documentId: id, attachedBy: null });
+    expect(await detachDocument(pool, otherOrg, meeting, id)).toBe(false);
+    expect(await detachDocument(pool, orgId, meeting, id)).toBe(true);
+    expect(await attachedDocuments(pool, meeting)).toEqual([]);
+  });
+
+  it('says which ids are the team’s documents', async () => {
+    const mine = await doc('ok.md');
+    const theirs = await doc('no.md', 'other', otherOrg);
+    expect(await documentsInOrg(pool, orgId, [mine, theirs])).toEqual([mine]);
+  });
+});

@@ -1,5 +1,6 @@
 import type { Pool } from 'pg';
 import type { EntityType } from '@clausetrace/extract';
+import type { DocumentKind } from '@clausetrace/shared';
 import { inTransaction, refreshIdf } from './memory.js';
 import type { Match } from '../retrieval/search.js';
 
@@ -17,6 +18,8 @@ export interface DocumentWrite {
   bytes: number;
   pages: number | null;
   contentHash: string;
+  /** Set on first upload only; the same file again keeps the kind it has. */
+  kind?: DocumentKind;
   passages: PassageWrite[];
 }
 
@@ -28,6 +31,9 @@ export interface DocumentRow {
   pages: number | null;
   passages: number;
   uploadedAt: string;
+  kind: DocumentKind;
+  /** ≤ 120 words, made on first attach; null until then. */
+  summary: string | null;
   /** The opening of the first passage, so a list can show what the file is about. List only. */
   excerpt?: string | null;
 }
@@ -38,7 +44,7 @@ const vector = (e: Float32Array): string => `[${Array.from(e).join(',')}]`;
 export const passageTitle = (filename: string, locator: string): string =>
   locator ? `${filename} · ${locator}` : filename;
 
-const COLUMNS = 'id, filename, mime, bytes, pages, passages, uploaded_at';
+const COLUMNS = 'id, filename, mime, bytes, pages, passages, uploaded_at, kind, summary';
 
 function toRow(r: Record<string, unknown>): DocumentRow {
   return {
@@ -49,6 +55,8 @@ function toRow(r: Record<string, unknown>): DocumentRow {
     pages: r.pages === null ? null : Number(r.pages),
     passages: Number(r.passages),
     uploadedAt: new Date(r.uploaded_at as string).toISOString(),
+    kind: r.kind as DocumentKind,
+    summary: (r.summary as string | null) ?? null,
   };
 }
 
@@ -59,11 +67,11 @@ export async function storeDocument(
 ): Promise<{ document: DocumentRow; created: boolean }> {
   return inTransaction(pool, async (client) => {
     const inserted = await client.query(
-      `insert into documents (org_id, filename, mime, bytes, pages, passages, content_hash)
-       values ($1, $2, $3, $4, $5, $6, $7)
+      `insert into documents (org_id, filename, mime, bytes, pages, passages, content_hash, kind)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
        on conflict (org_id, content_hash) do nothing
        returning ${COLUMNS}`,
-      [w.orgId, w.filename, w.mime, w.bytes, w.pages, w.passages.length, w.contentHash],
+      [w.orgId, w.filename, w.mime, w.bytes, w.pages, w.passages.length, w.contentHash, w.kind ?? 'other'],
     );
     if (inserted.rowCount === 0) {
       const existing = await client.query(
@@ -126,6 +134,26 @@ export async function listDocuments(pool: Pool, orgId: string): Promise<Document
 /** Another team's id is "not there", the same as a wrong id. */
 export async function deleteDocument(pool: Pool, orgId: string, id: string): Promise<boolean> {
   const res = await pool.query('delete from documents where id = $1 and org_id = $2', [id, orgId]);
+  return (res.rowCount ?? 0) > 0;
+}
+
+/** Another team's id is "not there", as for delete. */
+export async function setDocumentKind(pool: Pool, orgId: string, id: string, kind: DocumentKind): Promise<DocumentRow | null> {
+  const { rows } = await pool.query(
+    `update documents set kind = $3 where id = $1 and org_id = $2 returning ${COLUMNS}`,
+    [id, orgId, kind],
+  );
+  return rows[0] ? toRow(rows[0]) : null;
+}
+
+export async function readDocument(pool: Pool, id: string): Promise<DocumentRow | null> {
+  const { rows } = await pool.query(`select ${COLUMNS} from documents where id = $1`, [id]);
+  return rows[0] ? toRow(rows[0]) : null;
+}
+
+/** First writer wins: a summary, once made, is the document's. */
+export async function saveSummaryIfMissing(pool: Pool, documentId: string, summary: string): Promise<boolean> {
+  const res = await pool.query('update documents set summary = $2 where id = $1 and summary is null', [documentId, summary]);
   return (res.rowCount ?? 0) > 0;
 }
 

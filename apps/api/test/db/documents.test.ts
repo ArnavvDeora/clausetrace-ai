@@ -11,6 +11,9 @@ import {
   documentPassages,
   passageTitle,
   nearestPassages,
+  setDocumentKind,
+  saveSummaryIfMissing,
+  readDocument,
 } from '../../src/db/documents.js';
 import { search } from '../../src/retrieval/search.js';
 
@@ -143,5 +146,34 @@ describe('nearestPassages', () => {
     const empty = await createOrg(pool, `documents-nearest-empty-${randomUUID()}`);
     await storeDocument(pool, write(randomUUID(), orgId));
     expect(await nearestPassages(pool, empty, vec(0), 5)).toEqual([]);
+  });
+});
+
+describe('document kind and summary', () => {
+  it('stores a kind given on upload, "other" otherwise, and no summary yet', async () => {
+    const plain = await storeDocument(pool, write(`kind-a-${randomUUID()}`));
+    expect(plain.document).toMatchObject({ kind: 'other', summary: null });
+    const design = await storeDocument(pool, { ...write(`kind-b-${randomUUID()}`), kind: 'design' });
+    expect(design.document.kind).toBe('design');
+  });
+
+  it('keeps an existing document’s kind when the same file is uploaded again', async () => {
+    const hash = `kind-c-${randomUUID()}`;
+    await storeDocument(pool, { ...write(hash), kind: 'runbook' });
+    const again = await storeDocument(pool, { ...write(hash), kind: 'policy' });
+    expect(again).toMatchObject({ created: false, document: { kind: 'runbook' } });
+  });
+
+  it('changes a kind in its own team only', async () => {
+    const { document } = await storeDocument(pool, write(`kind-d-${randomUUID()}`));
+    expect(await setDocumentKind(pool, otherOrg, document.id, 'incident')).toBeNull();
+    expect((await setDocumentKind(pool, orgId, document.id, 'incident'))?.kind).toBe('incident');
+  });
+
+  it('caches a summary once and never overwrites it', async () => {
+    const { document } = await storeDocument(pool, write(`sum-${randomUUID()}`));
+    expect(await saveSummaryIfMissing(pool, document.id, 'First.')).toBe(true);
+    expect(await saveSummaryIfMissing(pool, document.id, 'Second.')).toBe(false);
+    expect((await readDocument(pool, document.id))?.summary).toBe('First.');
   });
 });
