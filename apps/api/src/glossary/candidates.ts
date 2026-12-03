@@ -28,6 +28,17 @@ function trimName(raw: string): string | null {
   return /[ -]/.test(name) ? name : null;
 }
 
+const isWordChar = (c: string | undefined): boolean => c !== undefined && /[a-z0-9_]/.test(c);
+
+/** How often a lower-cased term stands alone in lower-cased text (extractEntities dedupes, so count here). */
+function countWord(lower: string, term: string): number {
+  let n = 0;
+  for (let i = lower.indexOf(term); i !== -1; i = lower.indexOf(term, i + term.length)) {
+    if (!isWordChar(lower[i - 1]) && !isWordChar(lower[i + term.length])) n++;
+  }
+  return Math.max(n, 1);
+}
+
 /**
  * Terms worth suggesting from a document or a transcript (spec §3): the vocabulary types
  * the regex extractor finds, as written, plus capitalised multi-word names said or written
@@ -38,12 +49,13 @@ export function glossaryCandidates(text: string, max = MAX_CANDIDATES): string[]
   const add = (term: string, at: number, count: number): void => {
     const key = term.toLowerCase();
     const seen = found.get(key);
-    if (seen) seen.count += count;
+    if (seen) seen.count = Math.max(seen.count, count);
     else found.set(key, { term, first: at, count });
   };
+  const lower = text.toLowerCase();
 
   for (const e of extractEntities(text)) {
-    if (SUGGESTED_TYPES.has(e.type) && /[A-Za-z]/.test(e.rawValue)) add(e.rawValue.trim(), e.start, 1);
+    if (SUGGESTED_TYPES.has(e.type) && /[A-Za-z]/.test(e.rawValue)) add(e.rawValue.trim(), e.start, countWord(lower, e.rawValue.trim().toLowerCase()));
   }
 
   const names = new Map<string, { name: string; count: number; first: number }>();
