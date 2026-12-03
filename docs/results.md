@@ -217,3 +217,28 @@ software this project chose not to pay for.
 
 That distinction is worth stating plainly in the write-up, because "not measured" and
 "measured and disappointing" are different claims, and only one of them is true here.
+
+## Call 1 replay with an attached design doc (Stage 4, 2026-12-03)
+
+`node --env-file=.env scripts/eval-call.mjs --glossary fixtures/eval-v2/call1/glossary.json [--doc fixtures/eval-v2/call1/design-doc.md]`, model: the Groq model the api's `chooseLlm` picks from the environment (not echoed by the script). One run each; the free tier's rate limit forced 5 and 7 waits, and a single run of an LLM replay is noisy (a one-item swing is 20 points on 5 decisions).
+
+| | base | + design doc |
+|---|---|---|
+| decisions recall (final) | 80% (4/5) | 60% (3/5) |
+| action items recall (final) | 100% | 100% |
+| owners accuracy | 67% (2/3) | 67% (2/3) |
+| due dates accuracy | 100% (3/3) | 67% (2/3) |
+| junk bullets | 0 | 0 |
+| checklist terms in repaired transcript | 100% | 100% |
+| glossary terms in final notes | 7/8 | 7/8 |
+| passages sent to the notes call (max) | n/a | 1 |
+| conflicts found | n/a (no document) | 1 |
+
+Conflicts with the doc: `updates · design doc · Tokens · Access tokens will expire in one hour and refresh tokens will last thirty days`.
+
+Notes on the run:
+
+- The replay's notes engine only carries passages when it also recommends (as live), so `--doc` enables `recommendations` in the engine; the base run does not. That is one more difference than the document alone.
+- A first `--doc` run without that (so zero passages sent, the document only in the repair dictionary and the checker) gave decisions 100%, actions 100%, due 67%, the same single conflict, 0 junk. Decision recall therefore moved between 60% and 100% across runs that differ only by the recommendation prompt: the drop to 3/5 is within one item of base and within run-to-run noise, not evidence the passage block distracts the model.
+- Document terms in the repair dictionary: 18 (user_id, JWT, access token, refresh token, Postgres, MongoDB, created_at, Redis, TTL, t3.medium, EC2, Nginx, Sentry, GitHub Actions, Razorpay, v2.4, p95, latency).
+- Only the Tokens conflict was found; the Redis TTL (60 s vs 300 s) was not flagged, because the composite-index/Redis decision is the one the model missed or the checker did not match above the similarity floor.
