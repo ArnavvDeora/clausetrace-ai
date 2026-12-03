@@ -48,4 +48,12 @@ describe('glossaryCandidates', () => {
     glossaryCandidates(adversarial);
     expect(performance.now() - t0).toBeLessThan(5000);
   });
+
+  it('runs in linear time on one unbroken 200 KB run with no sentence ends or newlines', () => {
+    let text = '';
+    for (let i = 0; text.length < 200_000; i++) text += `svc_${i}_id user_${i}_x v${i}.4 Falcon Team `;
+    const t0 = performance.now();
+    expect(glossaryCandidates(text).length).toBeGreaterThan(0);
+    expect(performance.now() - t0).toBeLessThan(5000);
+  });
 });

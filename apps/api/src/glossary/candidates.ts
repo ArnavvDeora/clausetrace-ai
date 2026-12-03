@@ -42,6 +42,26 @@ function countWord(lower: string, term: string): number {
 /** Sentences and lines. A full stop only ends one before whitespace, so t3.medium and v2.4 stay whole. */
 const CHUNK = /[.!?]+(?=\s|$)|\n+/;
 
+const MAX_CHUNK = 500;
+
+/** Sentences and lines, with their offsets; a longer run is wrapped at whitespace so the extractor never sees more than 500 characters. */
+function* chunks(text: string): Generator<{ chunk: string; at: number }> {
+  let offset = 0;
+  for (const piece of text.split(CHUNK)) {
+    let at = text.indexOf(piece, offset);
+    offset = at + piece.length;
+    let rest = piece;
+    while (rest.length > MAX_CHUNK) {
+      const cut = rest.lastIndexOf(' ', MAX_CHUNK);
+      const n = cut > 0 ? cut : MAX_CHUNK;
+      yield { chunk: rest.slice(0, n), at };
+      rest = rest.slice(n);
+      at += n;
+    }
+    yield { chunk: rest, at };
+  }
+}
+
 /**
  * Terms worth suggesting from a document or a transcript (spec §3): the vocabulary types
  * the regex extractor finds, as written, plus capitalised multi-word names said or written
@@ -51,10 +71,7 @@ export function glossaryCandidates(text: string, max = MAX_CANDIDATES): string[]
   const found = new Map<string, { term: string; first: number; count: number }>();
   // extractEntities dedupes within one call, so it runs per sentence and each term is counted
   // inside its own (short) chunk, then summed. Linear in the text, not terms x text.
-  let offset = 0;
-  for (const chunk of text.split(CHUNK)) {
-    const at = offset;
-    offset = text.indexOf(chunk, offset) + chunk.length;
+  for (const { chunk, at } of chunks(text)) {
     if (chunk.length < 2) continue;
     const lower = chunk.toLowerCase();
     const seenHere = new Set<string>();
