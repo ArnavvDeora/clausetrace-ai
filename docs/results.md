@@ -220,7 +220,7 @@ That distinction is worth stating plainly in the write-up, because "not measured
 
 ## Call 1 replay with an attached design doc (Stage 4, 2026-12-03)
 
-, model:  if set, else the default . The notes call only carries document passages when it is also recommending (as live), so  turns recommendations on;  turns them on without a document, which makes (a) the fair baseline for (b).
+`node --env-file=.env scripts/eval-call.mjs --glossary fixtures/eval-v2/call1/glossary.json [--recommend] [--doc fixtures/eval-v2/call1/design-doc.md]`, model: `GROQ_MODEL` if set, else the default `openai/gpt-oss-120b`. The notes call only carries document passages when it is also recommending (as live), so `--doc` turns recommendations on; `--recommend` turns them on without a document, which makes (a) the fair baseline for (b).
 
 | | base (no recs, no doc) | (a) recs, no doc | (b1) recs + doc | (b2) recs + doc |
 |---|---|---|---|---|
