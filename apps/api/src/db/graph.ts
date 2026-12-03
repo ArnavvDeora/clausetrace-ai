@@ -30,7 +30,7 @@ export async function readGraphRows(pool: Pool, orgId: string, days: number): Pr
       [orgId, days],
     ),
     pool.query(
-      `select t.id, t.meeting_id, t.title as text, coalesce(u.name, t.owner_text) as owner,
+      `select t.id, t.meeting_id, t.title as text, coalesce(t.owner_text, u.name) as owner,
               case when t.status = 'done' then 'done' else 'open' end as status
          from tasks t left join users u on u.id = t.assignee_user_id
         where t.org_id = $1 and t.meeting_id is not null and t.created_at >= ${since}`,
