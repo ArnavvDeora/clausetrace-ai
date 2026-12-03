@@ -80,4 +80,17 @@ describe('MeetingDocuments', () => {
     await userEvent.click(screen.getByRole('button', { name: /detach auth.md/i }));
     await waitFor(() => expect(screen.queryByText('auth.md')).not.toBeInTheDocument());
   });
+
+  it('shows the server’s reason when detaching is refused', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'DELETE') {
+        return new Response(JSON.stringify({ error: 'forbidden', reason: 'This needs the Member role or higher.' }), { status: 403 });
+      }
+      return new Response(JSON.stringify([attached]), { status: 200 });
+    }));
+    render(<MeetingDocuments apiUrl="http://api" orgId="o1" meetingId="m1" />);
+    await screen.findByText('auth.md');
+    await userEvent.click(screen.getByRole('button', { name: /detach auth.md/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This needs the Member role or higher.');
+  });
 });

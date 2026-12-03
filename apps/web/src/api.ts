@@ -290,15 +290,20 @@ export async function attachDocument(apiUrl: string, meetingId: string, document
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ documentId }),
   });
-  const body = (await res.json().catch(() => ({}))) as { documents?: MeetingDocument[]; message?: string; error?: string };
-  if (!res.ok || body.documents === undefined) throw new Error(body.message ?? body.error ?? `status ${res.status}`);
+  const body = (await res.json().catch(() => ({}))) as { documents?: MeetingDocument[]; message?: string; reason?: string; error?: string };
+  if (!res.ok || body.documents === undefined) throw new Error(body.reason ?? body.message ?? body.error ?? `status ${res.status}`);
   return body.documents;
 }
 
 export async function detachDocument(apiUrl: string, meetingId: string, documentId: string): Promise<void> {
   const res = await apiFetch(`${apiUrl}/api/meetings/${meetingId}/documents/${documentId}`, { method: 'DELETE' });
-  await expectOk(res, 'detach document');
+  if (!res.ok) {
+    // The server's own reason (a Viewer's 403, say), as attaching shows it.
+    const body = (await res.json().catch(() => ({}))) as { message?: string; reason?: string };
+    throw new Error(body.reason ?? body.message ?? 'Could not detach it.');
+  }
 }
+
 export async function deleteDocument(apiUrl: string, orgId: string, id: string): Promise<void> {
   const res = await apiFetch(`${apiUrl}/api/documents/${id}?orgId=${orgId}`, { method: 'DELETE' });
   await expectOk(res, 'delete document');

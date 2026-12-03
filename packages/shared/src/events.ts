@@ -329,7 +329,7 @@ export const RecommendationSchema = z.object({
   /** The attached-document passage this advice rests on, as the room should read it. */
   cites: z.object({ docId: z.string().min(1), label: z.string().min(1) }).optional(),
 });
-export type Recommendation= z.infer<typeof RecommendationSchema>;
+export type Recommendation = z.infer<typeof RecommendationSchema>;
 
 /** Replace semantics: each update is the whole current list. */
 export const RecommendationsEventSchema = z.object({

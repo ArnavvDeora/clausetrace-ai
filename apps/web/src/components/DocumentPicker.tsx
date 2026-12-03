@@ -13,6 +13,7 @@ export function DocumentPicker({
   onToggle,
   onUploaded,
   exclude = [],
+  max,
 }: {
   apiUrl: string;
   orgId: string;
@@ -21,23 +22,39 @@ export function DocumentPicker({
   onUploaded: (doc: DocumentItem) => void;
   /** Already attached: not offered again. */
   exclude?: string[];
+  /** The most documents a pick may reach; a pick beyond it is refused with a message, not dropped silently. */
+  max?: number;
 }): JSX.Element {
   const can = useCan('member');
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [kind, setKind] = useState<DocumentKind>('other');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const tip = can.allowed ? undefined : can.reason;
 
   useEffect(() => {
     let cancelled = false;
+    setLoadError(false);
     void fetchDocuments(apiUrl, orgId)
       .then((list) => !cancelled && setDocs(list))
-      .catch(() => !cancelled && setDocs([]));
+      .catch(() => !cancelled && setLoadError(true));
     return () => {
       cancelled = true;
     };
   }, [apiUrl, orgId]);
+
+  const full = max !== undefined && selected.length >= max;
+  const capMessage = `${max} is the most.`;
+
+  function toggle(id: string): void {
+    if (full && !selected.includes(id)) {
+      setError(capMessage);
+      return;
+    }
+    setError(null);
+    onToggle(id);
+  }
 
   async function onChoose(e: ChangeEvent<HTMLInputElement>): Promise<void> {
     const file = e.target.files?.[0];
@@ -48,7 +65,11 @@ export function DocumentPicker({
     try {
       const { document } = await uploadDocument(apiUrl, orgId, file, kind);
       setDocs((list) => [document, ...list.filter((d) => d.id !== document.id)]);
-      onUploaded(document);
+      if (full && !selected.includes(document.id)) {
+        setError(`Uploaded, but ${capMessage} It was not attached to this meeting.`);
+      } else {
+        onUploaded(document);
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Upload failed.');
     } finally {
@@ -60,6 +81,11 @@ export function DocumentPicker({
   return (
     <fieldset className="flex flex-col gap-1.5">
       <legend className="text-[12px] text-fg-faint">Documents for this meeting (optional)</legend>
+      {loadError && (
+        <p role="alert" className="text-[12px] text-signal-badText">
+          Could not load your documents. You can still upload one.
+        </p>
+      )}
       {offered.map((d) => (
         <label
           key={d.id}
@@ -71,7 +97,7 @@ export function DocumentPicker({
             checked={selected.includes(d.id)}
             disabled={!can.allowed}
             title={tip}
-            onChange={() => onToggle(d.id)}
+            onChange={() => toggle(d.id)}
           />
           {d.filename}
         </label>

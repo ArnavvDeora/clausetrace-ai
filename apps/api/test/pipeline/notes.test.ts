@@ -936,7 +936,10 @@ describe('owners written before the room named them (C1 follow-up)', () => {
     await engine.flush();
     expect(events[1]!.notes.action_items![0]!.owner).toBe('Kabir');
   });
-});  it.each([['null', null], ['a label', 'D1'], ['a fraction', 2.5]])('keeps a recommendation whose "doc" is %s, without a citation', async (_n, doc) => {
+});
+
+describe('document passages in the notes call', () => {
+  it.each([['null', null], ['a label', 'D1'], ['a fraction', 2.5]])('keeps a recommendation whose "doc" is %s, without a citation', async (_n, doc) => {
     n = 0;
     const llm = new FakeLlm().reply('notes', {
       sections: {},
@@ -979,5 +982,4 @@ describe('owners written before the room named them (C1 follow-up)', () => {
     expect(asked[0]).toEqual(['Token lifetime']);
     expect(read).toHaveBeenCalledTimes(1); // only the placeholder-title check
   });
-
-
+});

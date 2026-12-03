@@ -48,7 +48,7 @@ export function MeetingDocuments({
     setError(null);
     void detachDocument(apiUrl, meetingId, id)
       .then(() => setDocs((l) => l?.filter((x) => x.id !== id) ?? null))
-      .catch(() => setError('Could not detach it.'));
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not detach it.'));
   };
 
   if (docs === null && error === null) return null;

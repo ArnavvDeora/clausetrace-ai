@@ -117,25 +117,26 @@ export function DocumentsPanel({
             onChange={setUploadKind}
             disabled={!can.allowed}
             title={can.allowed ? undefined : can.reason}
-          />        {/* The title sits on a wrapper that keeps pointer events: the disabled label has none. */}
-        <span title={can.allowed ? undefined : can.reason} className="inline-flex">
-          <label
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-full bg-signal-info px-4 py-2 text-xs font-medium text-ink hover:bg-signal-info/90 ${
-              busy || !can.allowed ? 'pointer-events-none opacity-60' : ''
-            }`}
-          >
-            <Upload className="size-3.5" aria-hidden="true" />
-            {busy ? 'Reading…' : 'Upload document (.pdf / .docx / .md / .txt)'}
-            <input
-              type="file"
-              aria-label="Upload a document"
-              accept=".pdf,.docx,.md,.markdown,.txt"
-              className="sr-only"
-              disabled={busy || !can.allowed}
-              onChange={(e) => void onChoose(e)}
-            />
-          </label>
-        </span>
+          />
+          {/* The title sits on a wrapper that keeps pointer events: the disabled label has none. */}
+          <span title={can.allowed ? undefined : can.reason} className="inline-flex">
+            <label
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-full bg-signal-info px-4 py-2 text-xs font-medium text-ink hover:bg-signal-info/90 ${
+                busy || !can.allowed ? 'pointer-events-none opacity-60' : ''
+              }`}
+            >
+              <Upload className="size-3.5" aria-hidden="true" />
+              {busy ? 'Reading…' : 'Upload document (.pdf / .docx / .md / .txt)'}
+              <input
+                type="file"
+                aria-label="Upload a document"
+                accept=".pdf,.docx,.md,.markdown,.txt"
+                className="sr-only"
+                disabled={busy || !can.allowed}
+                onChange={(e) => void onChoose(e)}
+              />
+            </label>
+          </span>
         </div>
       </header>
       {error !== null && (
@@ -170,7 +171,8 @@ export function DocumentsPanel({
                   disabled={!can.allowed}
                   title={can.allowed ? undefined : can.reason}
                   onChange={(kind) => void onKind(d.id, kind)}
-                />                <span className="rounded-full bg-ink-chip px-2 py-0.5 text-[11px] text-fg-mid">
+                />
+                <span className="rounded-full bg-ink-chip px-2 py-0.5 text-[11px] text-fg-mid">
                   {kindOf(d)} · {size(d.bytes)} · {d.passages} passages
                   {d.pages !== null ? ` · ${d.pages} pages` : ''}
                 </span>

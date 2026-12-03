@@ -151,6 +151,7 @@ export function JoinCall({
             apiUrl={documents.apiUrl}
             orgId={documents.orgId}
             selected={documentIds}
+            max={MAX_DOCUMENTS}
             onToggle={(id) =>
               setDocumentIds((ids) =>
                 ids.includes(id)

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { JoinCall } from '../src/components/JoinCall.js';
 
@@ -7,6 +7,8 @@ function fill(link: string, title = 'Design review') {
   fireEvent.change(screen.getByLabelText(/what is it about/i), { target: { value: title } });
   fireEvent.click(screen.getByRole('button', { name: /send clausetrace/i }));
 }
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('JoinCall', () => {
   it('sends ClauseTrace into the call and opens its live view', async () => {
@@ -51,7 +53,6 @@ describe('JoinCall', () => {
     await waitFor(() =>
       expect(start).toHaveBeenCalledWith({ title: 'Design review', meetingUrl: 'https://meet.google.com/abc-defg-hij', documentIds: ['d1'] }),
     );
-    vi.unstubAllGlobals();
   });
 
   it('shows an unknown_document refusal in words', async () => {
@@ -67,7 +68,6 @@ describe('JoinCall', () => {
     );
     fill('https://meet.google.com/abc-defg-hij');
     expect(await screen.findByText(/no longer in your team/i)).toBeInTheDocument();
-    vi.unstubAllGlobals();
   });
 
   it('reminds you to let the bot in', () => {
