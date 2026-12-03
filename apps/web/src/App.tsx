@@ -14,6 +14,7 @@ import { useTheme, type Theme } from './theme.js';
 import { signOut, useSession } from './session.js';
 import { SignIn } from './views/SignIn.js';
 import { AcceptInvite } from './views/AcceptInvite.js';
+import { TasksView } from './views/TasksView.js';
 import { TeamView } from './views/TeamView.js';
 import { ProfileView } from './views/ProfileView.js';
 
@@ -168,6 +169,8 @@ function Shell(): JSX.Element {
             ) : (
               <InsightsView apiUrl={API_URL} orgId={orgId} />
             )
+          ) : route.view === 'tasks' ? (
+            orgId === null ? <NeedsTeam what="your tasks" /> : <TasksView apiUrl={API_URL} orgId={orgId} />
           ) : route.view === 'team' ? (
             status === 'user' ? <TeamView apiUrl={API_URL} /> : <NeedsAccount what="the team" />
           ) : route.view === 'profile' ? (

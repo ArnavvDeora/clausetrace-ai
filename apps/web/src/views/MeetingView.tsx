@@ -95,6 +95,12 @@ export function MeetingView({ apiUrl, meetingId }: { apiUrl: string; meetingId: 
   }, [meetingId]);
   useEffect(() => connectMeetingSocket(meetingId, apiUrl), [meetingId, apiUrl]);
 
+  // A link from the Tasks page names the line a task came from: light it up once.
+  useEffect(() => {
+    const line = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('line');
+    if (line) useMeetingStore.getState().highlightSegments([line]);
+  }, [meetingId]);
+
   // Memory belongs to the team, so it waits for the meeting to say which team that is.
   const orgId = useMeetingStore((s) => s.meeting?.orgId);
   // Incident-only affordances (lifecycle, severity) stay until the type is known, so an

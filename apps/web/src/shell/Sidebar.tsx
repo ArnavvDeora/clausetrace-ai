@@ -4,6 +4,7 @@ import {
   Clock,
   FileText,
   Home,
+  ListTodo,
   Moon,
   Network,
   PanelLeftClose,
@@ -33,6 +34,7 @@ export function whenLabel(iso: string, now = new Date()): string {
 
 const NAV: Array<{ route: Route; label: string; icon: typeof Home }> = [
   { route: { view: 'home' }, label: 'Home', icon: Home },
+  { route: { view: 'tasks' }, label: 'Tasks', icon: ListTodo },
   { route: { view: 'graph' }, label: 'Knowledge Graph', icon: Network },
   { route: { view: 'documents' }, label: 'Team Documents', icon: FileText },
   { route: { view: 'insights' }, label: 'Team Insights', icon: BarChart3 },

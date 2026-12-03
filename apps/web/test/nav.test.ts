@@ -82,3 +82,14 @@ describe('account routes', () => {
     expect(hrefFor({ view: 'signin' })).toBe('/?view=signin');
   });
 });
+
+describe('tasks route', () => {
+  it('routes ?view=tasks to the Tasks page and back', () => {
+    expect(parseRoute('?view=tasks')).toEqual({ view: 'tasks' });
+    expect(hrefFor({ view: 'tasks' })).toBe('/?view=tasks');
+  });
+
+  it('leaves a #line= fragment out of the route', () => {
+    expect(parseRoute('?meeting=abc', '#line=s7')).toEqual({ view: 'meeting', meetingId: 'abc' });
+  });
+});
