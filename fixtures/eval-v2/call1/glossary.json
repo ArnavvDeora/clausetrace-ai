@@ -1,0 +1,10 @@
+[
+  { "term": "cart", "soundsLike": ["card"] },
+  { "term": "Razorpay", "soundsLike": ["razor pay"] },
+  { "term": "Nginx", "soundsLike": ["engine x"] },
+  { "term": "t3.medium", "soundsLike": ["tv medium"] },
+  { "term": "Sentry", "soundsLike": [] },
+  { "term": "GitHub Actions", "soundsLike": [] },
+  { "term": "EC2", "soundsLike": [] },
+  { "term": "v2.4", "soundsLike": [] }
+]
