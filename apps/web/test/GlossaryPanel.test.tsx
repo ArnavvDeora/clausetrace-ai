@@ -13,11 +13,14 @@ const glossary = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function mockFetch(body: unknown = glossary()) {
+function mockFetch(body: unknown = glossary(), opts: { writes?: number; reads?: number } = {}) {
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
-    if (init?.method === 'PATCH' || init?.method === 'POST') return new Response(JSON.stringify({ term: t({}) }), { status: 200 });
+    if (init?.method === 'PATCH' || init?.method === 'POST') {
+      return new Response(JSON.stringify(opts.writes === 200 || opts.writes === undefined ? { term: t({}) } : { error: 'duplicate', message: 'That term is already in the glossary.' }), { status: opts.writes ?? 200 });
+    }
+    if (opts.reads !== undefined && opts.reads !== 200) return new Response('{}', { status: opts.reads });
     return new Response(JSON.stringify(body), { status: 200 });
   }));
   return calls;
@@ -86,5 +89,49 @@ describe('GlossaryPanel', () => {
     render(<GlossaryPanel apiUrl="http://api" orgId={ORG} />);
     expect(await screen.findByRole('note')).toHaveTextContent('Not sent to live transcription: Rarely Said');
     expect(screen.getByRole('note')).toHaveTextContent('50 most-used terms');
+    expect(screen.getByRole('note')).toHaveTextContent('still repaired in your transcripts');
+    expect(screen.getByRole('note')).not.toHaveTextContent(/spelled in the notes/);
+  });
+
+  it('always states the cap, even below it, without a not-sent list', async () => {
+    mockFetch();
+    render(<GlossaryPanel apiUrl="http://api" orgId={ORG} />);
+    const note = await screen.findByRole('note');
+    expect(note).toHaveTextContent('Live transcription takes the 50 most-used terms');
+    expect(note).not.toHaveTextContent('Not sent');
+  });
+
+  it('shows an error, not an empty glossary, when the glossary cannot be read', async () => {
+    mockFetch(glossary(), { reads: 500 });
+    render(<GlossaryPanel apiUrl="http://api" orgId={ORG} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the glossary');
+    expect(screen.queryByText('No accepted terms yet.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/No suggestions/)).not.toBeInTheDocument();
+  });
+
+  it('keeps what was typed in the add form when the write fails', async () => {
+    mockFetch(glossary(), { writes: 409 });
+    render(<GlossaryPanel apiUrl="http://api" orgId={ORG} />);
+    await userEvent.type(await screen.findByLabelText(/^new term$/i), 'Sentry');
+    await userEvent.type(screen.getByLabelText(/new term sounds like/i), 'century');
+    await userEvent.click(screen.getByRole('button', { name: /add term/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('already in the glossary');
+    expect(screen.getByLabelText(/^new term$/i)).toHaveValue('Sentry');
+    expect(screen.getByLabelText(/new term sounds like/i)).toHaveValue('century');
+  });
+
+  it('stays in edit mode when a save fails, and will not save an empty term', async () => {
+    const calls = mockFetch(glossary(), { writes: 409 });
+    render(<GlossaryPanel apiUrl="http://api" orgId={ORG} />);
+    const row = (await screen.findByText('Nginx')).closest('li')!;
+    await userEvent.click(within(row).getByRole('button', { name: /edit/i }));
+    await userEvent.click(within(row).getByRole('button', { name: /save/i }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(within(row).getByLabelText(/sounds like/i)).toBeInTheDocument();
+    const term = within(row).getByLabelText(/^term$/i);
+    await userEvent.clear(term);
+    await userEvent.click(within(row).getByRole('button', { name: /save/i }));
+    expect(sent(calls, 'PATCH')).toHaveLength(1);
+    expect(within(row).getByLabelText(/^term$/i)).toBeInTheDocument();
   });
 });

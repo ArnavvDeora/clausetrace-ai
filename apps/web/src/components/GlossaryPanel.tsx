@@ -18,30 +18,40 @@ export function GlossaryPanel({ apiUrl, orgId }: { apiUrl: string; orgId: string
   const can = useCan('member');
   const [glossary, setGlossary] = useState<Glossary | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [newTerm, setNewTerm] = useState('');
   const [newSpellings, setNewSpellings] = useState('');
 
   const reload = useCallback(() => {
     void fetchGlossary(apiUrl, orgId)
-      .then(setGlossary)
-      .catch(() => setGlossary({ suggested: [], accepted: [], cap: { terms: 50, tokens: 300 } }));
+      .then((g) => {
+        setGlossary(g);
+        setLoadFailed(false);
+      })
+      // A glossary that could not be read is an error, never an empty glossary.
+      .catch(() => setLoadFailed(true));
   }, [apiUrl, orgId]);
   useEffect(reload, [reload]);
 
-  async function run(action: () => Promise<unknown>): Promise<void> {
+  /** Runs a write; true only if it was saved, so a form keeps what was typed when it was not. */
+  async function run(action: () => Promise<unknown>): Promise<boolean> {
     setError(null);
+    let saved = true;
     try {
       await action();
     } catch (err) {
+      saved = false;
       setError(err instanceof Error ? err.message : 'Could not save the glossary.');
     }
     reload();
+    return saved;
   }
 
   async function onAdd(e: FormEvent): Promise<void> {
     e.preventDefault();
     if (newTerm.trim() === '') return;
-    await run(() => addGlossaryTerm(apiUrl, orgId, { term: newTerm.trim(), soundsLike: splitSpellings(newSpellings) }));
+    const saved = await run(() => addGlossaryTerm(apiUrl, orgId, { term: newTerm.trim(), soundsLike: splitSpellings(newSpellings) }));
+    if (!saved) return;
     setNewTerm('');
     setNewSpellings('');
   }
@@ -61,7 +71,7 @@ export function GlossaryPanel({ apiUrl, orgId }: { apiUrl: string; orgId: string
       </header>
       <p className="text-[13px] text-muted">
         Your team&apos;s own words. Accepted terms are sent to live transcription, repaired in your transcripts when they
-        are misheard, and spelled as written in the notes.
+        are misheard, and the most-used are spelled as written in the notes.
       </p>
 
       <form onSubmit={(e) => void onAdd(e)} className="flex flex-wrap items-end gap-2">
@@ -80,8 +90,15 @@ export function GlossaryPanel({ apiUrl, orgId }: { apiUrl: string; orgId: string
         <p role="alert" className="rounded-xl border border-signal-bad/40 bg-signal-bad/10 px-3 py-2 text-[13px] text-signal-badText">{error}</p>
       )}
 
+      {loadFailed && (
+        <p role="alert" className="rounded-xl border border-signal-bad/40 bg-signal-bad/10 px-3 py-2 text-[13px] text-signal-badText">
+          Could not load the glossary.{' '}
+          <button type="button" className={button} onClick={reload}>Try again</button>
+        </p>
+      )}
+
       {glossary === null ? (
-        <p className="text-[13px] text-muted">Loading the glossary…</p>
+        loadFailed ? null : <p className="text-[13px] text-muted">Loading the glossary…</p>
       ) : (
         <>
           <div>
@@ -101,13 +118,16 @@ export function GlossaryPanel({ apiUrl, orgId }: { apiUrl: string; orgId: string
 
           <div>
             <h3 className="mb-2 text-[13px] font-medium">Accepted</h3>
-            {notSent.length > 0 && (
-              <p role="note" className="mb-2 rounded-xl border border-line bg-panel px-3 py-2 text-[12px]">
-                Live transcription takes the {glossary.cap.terms} most-used terms (and at most {glossary.cap.tokens} tokens
-                in all; a meeting&apos;s agenda items go first). Not sent to live transcription: {notSent.map((t) => t.term).join(', ')}.
-                They are still repaired and spelled in the notes.
-              </p>
-            )}
+            <p role="note" className="mb-2 rounded-xl border border-line bg-panel px-3 py-2 text-[12px]">
+              Live transcription takes the {glossary.cap.terms} most-used terms (and at most {glossary.cap.tokens} tokens
+              in all; a meeting&apos;s agenda items go first).
+              {notSent.length > 0 && (
+                <>
+                  {' '}Not sent to live transcription: {notSent.map((t) => t.term).join(', ')}. They are still repaired in
+                  your transcripts when they are misheard.
+                </>
+              )}
+            </p>
             {glossary.accepted.length === 0 ? (
               <p className="text-[13px] text-muted">No accepted terms yet.</p>
             ) : (
@@ -130,8 +150,8 @@ function SuggestedRow(props: {
   term: GlossaryTerm;
   disabled: boolean;
   gate: (child: ReactNode) => JSX.Element;
-  onAccept: (term?: string) => Promise<void>;
-  onDismiss: () => Promise<void>;
+  onAccept: (term?: string) => Promise<boolean>;
+  onDismiss: () => Promise<boolean>;
 }): JSX.Element {
   const { term: t, disabled, gate } = props;
   const [editing, setEditing] = useState(false);
@@ -159,13 +179,21 @@ function AcceptedRow(props: {
   term: GlossaryTerm & { sent: boolean };
   disabled: boolean;
   gate: (child: ReactNode) => JSX.Element;
-  onSave: (term: string, soundsLike: string[]) => Promise<void>;
-  onRemove: () => Promise<void>;
+  onSave: (term: string, soundsLike: string[]) => Promise<boolean>;
+  onRemove: () => Promise<boolean>;
 }): JSX.Element {
   const { term: t, disabled, gate } = props;
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(t.term);
   const [spellings, setSpellings] = useState(t.soundsLike.join(', '));
+  /** Stays in edit mode when the write fails, and never sends an empty term. */
+  function save(): void {
+    const term = value.trim();
+    if (term === '') return;
+    void props.onSave(term, splitSpellings(spellings)).then((saved) => {
+      if (saved) setEditing(false);
+    });
+  }
   return (
     <li className="flex flex-wrap items-center gap-2 rounded-lg border border-line px-3 py-2 text-[13px]">
       {editing ? (
@@ -182,7 +210,7 @@ function AcceptedRow(props: {
       )}
       <span className="ml-auto flex gap-1">
         {editing
-          ? gate(<button type="button" disabled={disabled} className={button} onClick={() => void props.onSave(value.trim(), splitSpellings(spellings)).then(() => setEditing(false))}>Save</button>)
+          ? gate(<button type="button" disabled={disabled || value.trim() === ''} className={button} onClick={() => save()}>Save</button>)
           : gate(<button type="button" disabled={disabled} className={button} onClick={() => setEditing(true)}>Edit</button>)}
         {gate(<button type="button" disabled={disabled} className={button} aria-label={`Remove ${t.term}`} onClick={() => void props.onRemove()}>Remove</button>)}
       </span>
