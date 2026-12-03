@@ -220,25 +220,19 @@ That distinction is worth stating plainly in the write-up, because "not measured
 
 ## Call 1 replay with an attached design doc (Stage 4, 2026-12-03)
 
-`node --env-file=.env scripts/eval-call.mjs --glossary fixtures/eval-v2/call1/glossary.json [--doc fixtures/eval-v2/call1/design-doc.md]`, model: `GROQ_MODEL` if set, else the default `openai/gpt-oss-120b`. One run each; the free tier's rate limit forced 5 and 7 waits, and a single run of an LLM replay is noisy (a one-item swing is 20 points on 5 decisions).
+, model:  if set, else the default . The notes call only carries document passages when it is also recommending (as live), so  turns recommendations on;  turns them on without a document, which makes (a) the fair baseline for (b).
 
-| | base | + design doc |
-|---|---|---|
-| decisions recall (final) | 80% (4/5) | 60% (3/5) |
-| action items recall (final) | 100% | 100% |
-| owners accuracy | 67% (2/3) | 67% (2/3) |
-| due dates accuracy | 100% (3/3) | 67% (2/3) |
-| junk bullets | 0 | 0 |
-| checklist terms in repaired transcript | 100% | 100% |
-| glossary terms in final notes | 7/8 | 7/8 |
-| passages sent to the notes call (max) | n/a | 1 |
-| conflicts found | n/a (no document) | 1 |
+| | base (no recs, no doc) | (a) recs, no doc | (b1) recs + doc | (b2) recs + doc |
+|---|---|---|---|---|
+| decisions recall (final) | 80% (4/5) | 100% (5/5) | 60% (3/5) | 80% (4/5) |
+| action items recall | 100% | 100% | 100% | 100% |
+| owners accuracy | 67% (2/3) | 100% (3/3) | 100% (3/3) | 67% (2/3) |
+| junk bullets | 0 | 0 | 0 | 0 |
+| glossary terms in final notes | 7/8 | 7/8 | 5/8 | 6/8 |
+| conflicts found vs the doc | n/a | n/a | 1 | 1 |
+| passages sent (max per notes call) | n/a | n/a | 0 | 0 |
+| rate-limit waits / failed updates | 5 / 0 | 3 / 0 | 4 / 0 | 5 / 0 |
 
-Conflicts with the doc: `updates · design doc · Tokens · Access tokens will expire in one hour and refresh tokens will last thirty days`.
+Conflict in both (b) runs: . An earlier (b)-style run gave  for the same decision and 1 passage sent. Document terms in the repair dictionary: 18 (including Razorpay, Nginx, Sentry, t3.medium). The Redis TTL conflict (60 s vs 300 s) was not found in any run.
 
-Notes on the run:
-
-- The replay's notes engine only carries passages when it also recommends (as live), so `--doc` enables `recommendations` in the engine; the base run does not. That is one more difference than the document alone.
-- A first `--doc` run without that (so zero passages sent, the document only in the repair dictionary and the checker) gave decisions 100%, actions 100%, due 67%, the same single conflict, 0 junk. Decision recall therefore moved between 60% and 100% across runs that differ only by the recommendation prompt: the drop to 3/5 is within one item of base and within run-to-run noise, not evidence the passage block distracts the model.
-- Document terms in the repair dictionary: 18 (user_id, JWT, access token, refresh token, Postgres, MongoDB, created_at, Redis, TTL, t3.medium, EC2, Nginx, Sentry, GitHub Actions, Razorpay, v2.4, p95, latency).
-- Only the Tokens conflict was found; the Redis TTL decision (60 s vs 300 s) was not flagged: in this run the notes did not record it as a decision, so the checker never saw it.
+These are single live runs on a free model, and differences of one item (20 points on 5 decisions) are within run-to-run noise; they do not show that the document helps or hurts the notes. In both (b) runs no passage reached the notes call (the selector found nothing above its similarity floor for those updates), so the (b) notes differ from (a) only by the document's terms in the repair dictionary, which also means the lower glossary-term counts in (b) are not explained by passages.

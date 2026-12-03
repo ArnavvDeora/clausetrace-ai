@@ -4,7 +4,7 @@
  * 8 lines, then the close pass) and scores it against the "CHECK AFTER CALL 1" gold.
  *
  *   pnpm -r build
- *   node --env-file=.env scripts/eval-call.mjs [--fixture fixtures/eval-v2/call1] [--doc fixtures/eval-v2/call1/design-doc.md] [--json]
+ *   node --env-file=.env scripts/eval-call.mjs [--fixture fixtures/eval-v2/call1] [--doc fixtures/eval-v2/call1/design-doc.md] [--recommend] [--json]
  *   node --env-file=.env scripts/eval-call.mjs --glossary fixtures/eval-v2/call1/glossary.json   # with a team glossary (spec §3)
  *
  * Needs a model (GROQ_API_KEY); without one it says so and exits 0, so CI can run it.
@@ -146,8 +146,8 @@ const engine = createNotesEngine({
   onError: (err) => errors.push(String(err?.message ?? err)),
   log: (l) => logs.push(l),
   ...(teamTerms.length > 0 ? { glossary: async () => teamTerms } : {}),
-  // The notes call only carries passages when it is also recommending (as live), so --doc turns that on.
-  ...(docPath !== null ? { recommendations: { emit: () => undefined, conflicts: () => [] } } : {}),
+  // The notes call only carries passages when it is also recommending (as live), so --doc turns that on, and --recommend turns it on without a document (a fair baseline).
+  ...(docPath !== null || argv.includes('--recommend') ? { recommendations: { emit: () => undefined, conflicts: () => [] } } : {}),
   ...(docPath !== null
     ? (() => {
         const { createPassageSelector, MAX_PASSAGES } = notesDocuments;
