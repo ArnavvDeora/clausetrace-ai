@@ -86,6 +86,14 @@ To restore one:
 gunzip -c /var/backups/clausetrace/2026-10-20.sql.gz | sudo docker compose exec -T postgres psql -U postgres clausetrace
 ```
 
+### Updating to the glossary (Stage 3)
+
+Back up first (see above). The api applies `db/migrations/020_glossary.sql` on start; it
+only adds the `glossary_terms` table, so a rollback to the previous image keeps working.
+There is nothing to configure. Suggestions start with the next upload or closed meeting,
+and existing documents can be re-suggested by uploading them again only if their content
+changed (an identical file is recognised and skipped).
+
 ## How the login works
 
 Everyone has an account: an email and a password (at least 10 characters).

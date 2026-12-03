@@ -6,6 +6,7 @@ import { StateStepper } from '../src/components/StateStepper.js';
 import { JoinCall } from '../src/components/JoinCall.js';
 import { AgendaPanel } from '../src/panels/AgendaPanel.js';
 import { DocumentsPanel } from '../src/components/DocumentsPanel.js';
+import { GlossaryPanel } from '../src/components/GlossaryPanel.js';
 
 const REASON = "Your role (Viewer) can't do this. Ask an Admin.";
 const signedInAs = (role: Role): void => useSession.setState({ status: 'user', role });
@@ -62,6 +63,22 @@ describe('controls a Viewer cannot use', () => {
     render(<AgendaPanel items={[{ text: 'Auth', status: 'pending', segmentIds: [] }]} onChange={async () => {}} onHighlight={() => {}} />);
     expect(screen.queryByRole('button', { name: 'Remove Auth' })).toBeNull();
     expect(screen.getByPlaceholderText('Add an item…')).toBeDisabled();
+  });
+
+  it('lets a Viewer read the glossary but not change it', async () => {
+    signedInAs('viewer');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      suggested: [{ id: 's1', term: 'Razor Pay', soundsLike: [], status: 'suggested', source: 'document', uses: 1, updatedAt: '2026-12-03T10:00:00Z' }],
+      accepted: [], cap: { terms: 50, tokens: 300 },
+    }), { status: 200 })));
+    render(<GlossaryPanel apiUrl="http://api" orgId="3f8a1c2e-0000-4000-8000-0000000000aa" />);
+    expect(await screen.findByText('Razor Pay')).toBeInTheDocument();
+    for (const name of [/^accept$/i, /dismiss razor pay/i, /add term/i]) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button.closest('[title]')).toHaveAttribute('title', REASON);
+    }
+    vi.unstubAllGlobals();
   });
 });
 

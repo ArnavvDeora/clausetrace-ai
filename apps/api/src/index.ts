@@ -2,6 +2,10 @@ import { createServer as createHttpServer } from 'node:http';
 import { consumeAsrHealth, consumeSourceStatus, createRedis, lastEntryMs, publishClosure, publishControl } from '@clausetrace/bus';
 import { createServer } from './server.js';
 import { ingestDocument } from './documents/ingest.js';
+import { acceptedTerms } from './db/glossary-terms.js';
+import { createTeamOrgResolver } from './glossary/team-org.js';
+import { createGlossaryCache, EMPTY_GLOSSARY, RULES_CAP } from './glossary/cache.js';
+import { suggestFromDocument, suggestFromMeeting, withSuggestions } from './glossary/suggest.js';
 import { platformsFromEnv } from './integrations/config.js';
 import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
@@ -53,7 +57,7 @@ import { createTicketService, type TicketService } from './pipeline/ticket-servi
 import { createGitHubClient } from './integrations/github.js';
 import { briefMaterial, readAgenda, saveAgenda, saveBrief } from './db/briefs.js';
 import { meetingActionItems, openActionItems } from './db/actions.js';
-import { teamGlossary } from './db/glossary.js';
+import { meetingKeyterms } from './db/glossary.js';
 
 const port = Number(process.env.PORT ?? 8080);
 const pool = createPool();
@@ -78,6 +82,13 @@ console.log(
 );
 
 const keyterms = await loadKeyterms();
+
+// Each team's glossary, for repair and the notes prompt: per team, never shared, and
+// refreshed on every edit (onGlossaryChanged) as well as when a meeting starts.
+const glossaries = createGlossaryCache({
+  load: (orgId) => acceptedTerms(pool, orgId, RULES_CAP),
+  onError: (err) => console.error(JSON.stringify({ msg: 'glossary load failed' }), err),
+});
 
 // Notes and the meeting type need a model; without one a meeting still runs with
 // transcript, entities and matches, which is announced here rather than discovered.
@@ -165,11 +176,27 @@ function consume(meetingId: string): void {
     queue.raiseFloor(3);
   });
 
+  // The team's sounds-like spellings, loaded before the first line arrives when it can be.
+  // A failed lookup is retried from a later line (createTeamOrgResolver), not given up on.
+  const team = createTeamOrgResolver({
+    lookup: async () => (await getMeeting(pool, meetingId))?.orgId ?? null,
+    onFound: (orgId) => {
+      glossaries
+        .refresh(orgId)
+        .catch((err: unknown) => console.error(JSON.stringify({ msg: 'glossary load failed', meetingId }), err));
+    },
+    onError: (err) => console.error(JSON.stringify({ msg: 'glossary team lookup failed', meetingId }), err),
+  });
+
   const enricher = createEnricher({
     pool,
     meetingId,
     extractor,
     keyterms,
+    teamGlossary: () => {
+      const orgId = team.get();
+      return orgId === null ? EMPTY_GLOSSARY : glossaries.get(orgId);
+    },
     search: (req) => search({ pool, embedder }, req),
     emit: broadcast,
     // A meeting that cannot be read is not searched unscoped: that would reach into
@@ -208,6 +235,8 @@ function consume(meetingId: string): void {
           meetingId,
           llm,
           initial,
+          // The accepted glossary as the spelling reference (spec §3), from the same cache as repair.
+          glossary: async () => (meeting ? glossaries.get(meeting.orgId).terms : []),
           ...(meeting ? { startedAt: meeting.createdAt } : {}),
           filedTickets: async () =>
             (await meetingActionItems(pool, meetingId)).filter((a) => a.issue !== null).map((a) => a.text),
@@ -394,11 +423,7 @@ async function closePass(engine: NotesEngine, meetingId: string): Promise<void> 
 async function glossaryFor(meetingId: string): Promise<string[]> {
   const meeting = await getMeeting(pool, meetingId);
   if (meeting === null) return [];
-  return teamGlossary(pool, {
-    orgId: meeting.orgId,
-    excludeMeetingId: meetingId,
-    agenda: await readAgenda(pool, meetingId),
-  });
+  return meetingKeyterms(pool, { orgId: meeting.orgId, meetingId, agenda: await readAgenda(pool, meetingId) });
 }
 
 function meetingClosed(
@@ -417,6 +442,15 @@ function meetingClosed(
   notesEngines.delete(meetingId);
   classifiers.delete(meetingId);
   checkers.delete(meetingId);
+  // The glossary page's suggestions (spec §3): regex over the final lines, no model, and
+  // nothing waits on it, for every kind of close.
+  void suggestFromMeeting(pool, meetingId)
+    .then((terms) => {
+      if (terms > 0) console.log(JSON.stringify({ msg: 'glossary suggested', meetingId, terms }));
+    })
+    .catch((err: unknown) =>
+      console.error(JSON.stringify({ msg: 'glossary suggestion failed', source: 'meeting', meetingId }), err),
+    );
   // A meeting left open for half a day by a crash: closed, but no model is spent on it.
   if (info.reason === 'stale') {
     void saveOutcomes(pool, meetingId)
@@ -491,7 +525,15 @@ const httpServer = createHttpServer(
     allowLinks,
     // gateway is assigned below, before the server accepts its first request.
     onMemberRemoved: (userId, orgId) => gateway.disconnectUser(userId, orgId),
-    documents: { ingest: (orgId, filename, bytes) => ingestDocument({ pool, embedder }, { orgId, filename, bytes }) },
+    documents: withSuggestions(
+      { ingest: (orgId, filename, bytes) => ingestDocument({ pool, embedder }, { orgId, filename, bytes }) },
+      (orgId, documentId) => suggestFromDocument(pool, orgId, documentId),
+      (err) => console.error(JSON.stringify({ msg: 'glossary suggestion failed', source: 'document' }), err),
+    ),
+    onGlossaryChanged: (orgId) =>
+      void glossaries.refresh(orgId).catch((err: unknown) =>
+        console.error(JSON.stringify({ msg: 'glossary reload failed', orgId }), err),
+      ),
     onConsume: consume,
     search: (req) => search({ pool, embedder }, req),
     ask: (q) => answerQuestion({ llm, search: (req) => search({ pool, embedder }, req) }, q),

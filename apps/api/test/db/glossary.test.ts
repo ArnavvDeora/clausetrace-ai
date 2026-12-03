@@ -5,7 +5,9 @@ import { runMigrations } from '../../src/db/migrate.js';
 import { createOrg, createMeeting } from '../../src/db/meetings.js';
 import { upsertEntities } from '../../src/db/entities.js';
 import { insertSegment } from '../../src/db/segments.js';
-import { dedupeTerms, teamGlossary } from '../../src/db/glossary.js';
+import { dedupeTerms, meetingKeyterms, teamGlossary } from '../../src/db/glossary.js';
+import { addTerm, suggestTerms } from '../../src/db/glossary-terms.js';
+import { estimateTokens } from '@clausetrace/nlp';
 
 let pool: Pool;
 
@@ -69,5 +71,44 @@ describe('teamGlossary', () => {
 
   it('caps and dedupes', () => {
     expect(dedupeTerms(['Redis', 'redis', 'TTL', 'x'.repeat(80), 'JWT'], 2)).toEqual(['Redis', 'TTL']);
+  });
+});
+
+describe('meetingKeyterms', () => {
+  it('sends the agenda, then the accepted glossary, then the most-said terms', async () => {
+    const orgId = await createOrg(pool, 'keyterms-order-org');
+    const earlier = await createMeeting(pool, { orgId, title: 'Earlier', severity: 'SEV-3' });
+    await said(earlier, 21, 'checkout-svc');
+    await addTerm(pool, orgId, { term: 'Razorpay', soundsLike: [], createdBy: null });
+    await suggestTerms(pool, orgId, ['NotAccepted'], 'meeting');
+    const now = await createMeeting(pool, { orgId, title: 'Now', severity: 'SEV-3' });
+
+    const terms = await meetingKeyterms(pool, {
+      orgId,
+      meetingId: now,
+      agenda: [{ text: 'Cart cache', status: 'pending', segmentIds: [] }],
+    });
+    expect(terms).toEqual(['Cart cache', 'Razorpay', 'checkout-svc']);
+  });
+
+  it('never goes over the worker’s caps, and accepted terms are never pushed out by frequency terms', async () => {
+    const orgId = await createOrg(pool, 'keyterms-cap-org');
+    const earlier = await createMeeting(pool, { orgId, title: 'Earlier', severity: 'SEV-3' });
+    for (let i = 0; i < 10; i++) await said(earlier, 100 + i, `frequent-svc-${i}`);
+    for (let i = 0; i < 60; i++) await addTerm(pool, orgId, { term: `Accepted${String(i).padStart(2, '0')}`, soundsLike: [], createdBy: null });
+    const now = await createMeeting(pool, { orgId, title: 'Now', severity: 'SEV-3' });
+
+    const terms = await meetingKeyterms(pool, { orgId, meetingId: now });
+    expect(terms.length).toBeLessThanOrEqual(50);
+    expect(terms.reduce((n, t) => n + estimateTokens(t), 0)).toBeLessThanOrEqual(300);
+    expect(terms.some((t) => t.startsWith('frequent-svc'))).toBe(false);
+  }, 30_000);
+
+  it('never sends another team’s glossary', async () => {
+    const orgId = await createOrg(pool, 'keyterms-iso-a');
+    const other = await createOrg(pool, 'keyterms-iso-b');
+    await addTerm(pool, other, { term: 'Their Secret', soundsLike: [], createdBy: null });
+    const now = await createMeeting(pool, { orgId, title: 'Now', severity: 'SEV-3' });
+    expect(await meetingKeyterms(pool, { orgId, meetingId: now })).not.toContain('Their Secret');
   });
 });

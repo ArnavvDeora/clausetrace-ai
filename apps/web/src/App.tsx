@@ -6,6 +6,7 @@ import { orgFromToken, UNAUTHORISED } from './auth.js';
 import { fetchDocuments, fetchMeetings, type MeetingListItem } from './api.js';
 import { GraphView } from './graph/GraphView.js';
 import { DocumentsPanel } from './components/DocumentsPanel.js';
+import { GlossaryPanel } from './components/GlossaryPanel.js';
 import { MeetingView } from './views/MeetingView.js';
 import { InsightsView } from './views/InsightsView.js';
 import { Sidebar } from './shell/Sidebar.js';
@@ -159,8 +160,9 @@ function Shell(): JSX.Element {
             orgId === null ? (
               <NeedsTeam what="your documents" />
             ) : (
-              <div className="mx-auto max-w-4xl p-6">
+              <div className="mx-auto max-w-4xl space-y-8 p-6">
                 <DocumentsPanel apiUrl={API_URL} orgId={orgId} onCountChange={setDocumentCount} />
+                <GlossaryPanel apiUrl={API_URL} orgId={orgId} />
               </div>
             )
           ) : route.view === 'insights' ? (

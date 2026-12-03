@@ -1,3 +1,4 @@
+import { spellingReference } from './spelling.js';
 import { z } from 'zod';
 import { completeJson, type Llm } from '@clausetrace/llm';
 import type { Playbook } from '@clausetrace/playbooks';
@@ -73,6 +74,11 @@ export interface NotesEngineDeps {
     /** What has been flagged against team memory so far, so advice can address it. */
     conflicts?: () => Array<{ decision: string; reason: string; source: string }>;
   };
+  /**
+   * The team's accepted glossary terms, read per call, as the spelling reference. Absent
+   * (or unreadable), the call is exactly what it was before (the evaluation relies on it).
+   */
+  glossary?: () => Promise<string[]>;
   everySegments?: number;
   everyMs?: number;
   maxMs?: number;
@@ -267,6 +273,8 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
   const closeTpm = deps.closeBudget?.tokensPerMinute ?? (Number(process.env.NOTES_CLOSE_TPM) || 6_000);
   const closeMaxMs = deps.closeBudget?.maxTotalMs ?? (Number(process.env.NOTES_CLOSE_MAX_MS) || 600_000);
   const closeSleep = deps.closeBudget?.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const spelling = async (): Promise<string> =>
+    spellingReference((await deps.glossary?.().catch(() => [] as string[])) ?? []);
   const log = deps.log ?? ((line: Record<string, unknown>) => console.log(JSON.stringify(line)));
   const meetingDay = deps.startedAt ?? new Date(now()).toISOString();
 
@@ -440,6 +448,7 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
         .join('\n');
       const recommending = deps.recommendations !== undefined;
       const conflicts = deps.recommendations?.conflicts?.() ?? [];
+      const reference = await spelling();
       let system = agenda.length > 0 ? `${systemPrompt(playbook)}\n${AGENDA_PROMPT}` : systemPrompt(playbook);
       if (askTitle) system += `\n${TITLE_PROMPT}`;
       if (recommending) system += `\n${recommendPrompt(playbook.lifecycle)}`;
@@ -463,6 +472,7 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
                       ? `Called in speech: ${[...aliases].map(([d, n]) => `${d} is ${n}`).join('; ')}. Use the spoken names for owners.\n\n`
                       : '\n')
                   : '\n') +
+                reference +
                 `Current notes:\n${JSON.stringify(notes)}\n\n` +
                 (agenda.length > 0
                   ? `Agenda:\n${agenda.map((a, i) => `${i + 1}. ${a.text} (${a.status})`).join('\n')}\n\n`
@@ -644,6 +654,7 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
     // Issues this meeting already filed, so the close pass never asks for them again (M4).
     const filed = [...ticketed, ...((await deps.filedTickets?.().catch(() => [])) ?? [])];
     const system = closePrompt(playbook);
+    const reference = await spelling();
     const parts = chunk(lines);
     const started = now();
     const spent: Array<{ at: number; tokens: number }> = [];
@@ -672,6 +683,7 @@ export function createNotesEngine(deps: NotesEngineDeps): NotesEngine {
       const user =
         `Meeting date: ${localDay(meetingDay)}\n` +
         `Participants: ${[...speakers].join(', ') || 'unknown'}\n\n` +
+        reference +
         `Notes so far:\n${JSON.stringify(brief)}\n\n` +
         (filed.length > 0 ? `Already filed as tickets (never ask for these again):\n${filed.map((f) => `- ${f}`).join('\n')}\n\n` : '') +
         `Transcript part:\n${text}`;

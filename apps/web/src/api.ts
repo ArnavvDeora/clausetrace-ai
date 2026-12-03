@@ -259,6 +259,62 @@ export async function deleteDocument(apiUrl: string, orgId: string, id: string):
   await expectOk(res, 'delete document');
 }
 
+export interface GlossaryTerm {
+  id: string;
+  term: string;
+  soundsLike: string[];
+  status: 'suggested' | 'accepted' | 'dismissed';
+  source: 'document' | 'meeting' | 'manual';
+  uses: number;
+  updatedAt: string;
+}
+
+export interface Glossary {
+  suggested: GlossaryTerm[];
+  /** In the order they are sent; `sent: false` is past the keyterm cap. */
+  accepted: Array<GlossaryTerm & { sent: boolean }>;
+  cap: { terms: number; tokens: number };
+}
+
+async function glossaryWrite(res: Response): Promise<GlossaryTerm> {
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { message?: string; reason?: string };
+    throw new Error(body.message ?? body.reason ?? `glossary update failed: ${res.status}`);
+  }
+  return ((await res.json()) as { term: GlossaryTerm }).term;
+}
+
+export async function fetchGlossary(apiUrl: string, orgId: string): Promise<Glossary> {
+  const res = await apiFetch(`${apiUrl}/api/glossary?orgId=${orgId}`);
+  await expectOk(res, 'fetch glossary');
+  return (await res.json()) as Glossary;
+}
+
+export async function addGlossaryTerm(apiUrl: string, orgId: string, input: { term: string; soundsLike: string[] }): Promise<GlossaryTerm> {
+  return glossaryWrite(
+    await apiFetch(`${apiUrl}/api/glossary?orgId=${orgId}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    }),
+  );
+}
+
+export async function updateGlossaryTerm(
+  apiUrl: string,
+  orgId: string,
+  id: string,
+  patch: { term?: string; soundsLike?: string[]; status?: 'accepted' | 'dismissed' },
+): Promise<GlossaryTerm> {
+  return glossaryWrite(
+    await apiFetch(`${apiUrl}/api/glossary/${id}?orgId=${orgId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(patch),
+    }),
+  );
+}
+
 export type NodeType = 'person' | 'meeting' | 'decision' | 'action' | 'document' | 'topic';
 export type EdgeType = 'spoke_in' | 'decided_in' | 'owns' | 'action_of' | 'mentions' | 'contradicts' | 'updates';
 export interface GraphNode {

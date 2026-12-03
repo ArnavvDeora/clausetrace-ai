@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FakeLlm } from '@clausetrace/llm';
 import { PLAYBOOKS } from '@clausetrace/playbooks';
-import { repair } from '@clausetrace/nlp';
+import { compileSoundsLike, repair } from '@clausetrace/nlp';
 import type { MeetingNotes, TranscriptSegmentEvent } from '@clausetrace/shared';
 import { createNotesEngine } from '../../src/pipeline/notes.js';
 // @ts-expect-error plain .mjs, shared with scripts/eval-call.mjs
@@ -130,5 +130,23 @@ describe('Call 1 fixture (CT-17)', () => {
     expect(score.junk.count).toBe(0);
     // The command was filed, not written down.
     expect((notes.action_items ?? []).some((a) => /open an issue/i.test(a.text))).toBe(false);
+  });
+});
+
+describe('Call 1 with the team glossary (spec §3 Testing)', () => {
+  const glossary = JSON.parse(readFileSync(join(DIR, 'glossary.json'), 'utf8')) as Array<{ term: string; soundsLike: string[] }>;
+  const repaired = transcript.lines
+    .map((l) => repair(l.text, glossary.map((g) => g.term), compileSoundsLike(glossary)))
+    .join('\n');
+
+  it('fixes what only this team can say is wrong: "card" is the cart', () => {
+    expect(text).toMatch(/\bcard\b/i); // the built-in repair rightly leaves it
+    expect(repaired).not.toMatch(/\bcard\b/i);
+    expect(repaired).toMatch(/cache the cart/i);
+  });
+
+  it('keeps every checklist term the built-in repair already found', () => {
+    for (const term of gold.entities as string[]) expect(repaired.toLowerCase()).toContain(term.toLowerCase());
+    expect(repaired.match(/t3\.medium/g)).toHaveLength(2);
   });
 });

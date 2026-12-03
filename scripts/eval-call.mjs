@@ -5,6 +5,7 @@
  *
  *   pnpm -r build
  *   node --env-file=.env scripts/eval-call.mjs [--fixture fixtures/eval-v2/call1] [--json]
+ *   node --env-file=.env scripts/eval-call.mjs --glossary fixtures/eval-v2/call1/glossary.json   # with a team glossary (spec §3)
  *
  * Needs a model (GROQ_API_KEY); without one it says so and exits 0, so CI can run it.
  * The offline check of the same fixture is apps/api/test/eval/call1-fixture.test.ts.
@@ -28,7 +29,7 @@ const pkg = (name) => import(new URL(`../packages/${name}/dist/index.js`, import
 const { chooseLlm } = await api('llm.js');
 const { createNotesEngine } = await api('pipeline/notes.js');
 const { PLAYBOOKS } = await pkg('playbooks');
-const { repair, loadKeyterms } = await pkg('nlp');
+const { repair, loadKeyterms, compileSoundsLike } = await pkg('nlp');
 const { extractEntities } = await pkg('extract');
 const { scoreCall } = await import(pathToFileURL(join(fixtureDir, 'score.mjs')).href);
 
@@ -60,6 +61,12 @@ const llm = {
 };
 
 const keyterms = await loadKeyterms();
+// A team glossary, as the api would load it for this team: sounds-like rules for the
+// repair, accepted terms for the dictionary and the notes calls' spelling reference.
+const glossaryArg = argv.includes('--glossary') ? argv[argv.indexOf('--glossary') + 1] : null;
+const glossary = glossaryArg ? JSON.parse(await readFile(join(ROOT, glossaryArg), 'utf8')) : [];
+const teamTerms = glossary.map((g) => g.term);
+const teamRules = compileSoundsLike(glossary);
 const MID = '00000000-0000-4000-8000-0000000c0001';
 const lines = transcript.lines.map((l, i) => ({
   type: 'transcript:segment',
@@ -68,7 +75,7 @@ const lines = transcript.lines.map((l, i) => ({
   segmentId: l.id,
   speaker: l.speaker,
   // The same repair the pipeline runs before persistence.
-  text: repair(l.text, keyterms),
+  text: repair(l.text, [...teamTerms, ...keyterms], teamRules),
   isFinal: true,
   ts: transcript.meetingDate,
 }));
@@ -96,6 +103,7 @@ const engine = createNotesEngine({
   onTicketRequested: (item) => requested.push(item.text),
   onError: (err) => errors.push(String(err?.message ?? err)),
   log: (l) => logs.push(l),
+  ...(teamTerms.length > 0 ? { glossary: async () => teamTerms } : {}),
 });
 
 const t0 = performance.now();
@@ -113,8 +121,18 @@ const extracted = extractEntities(transcriptText).map((e) => e.rawValue);
 const liveScore = scoreCall({ notes: live, requested, gold, transcriptText, extracted });
 const finalScore = scoreCall({ notes, requested, gold, transcriptText, extracted });
 
+// Spelled exactly as the glossary has it, in the repaired transcript and in the final notes.
+const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const exact = (hay, term) => new RegExp(`(?<![A-Za-z0-9_])${escape(term)}(?![A-Za-z0-9_])`).test(hay);
+const notesText = Object.values(notes).flat().map((b) => b.text).join('\n');
+const glossaryScore = {
+  terms: teamTerms.length,
+  inTranscript: teamTerms.filter((t) => exact(transcriptText, t)),
+  inNotes: teamTerms.filter((t) => exact(notesText, t)),
+};
+
 if (argv.includes('--json')) {
-  console.log(JSON.stringify({ live: liveScore, final: finalScore, notes, title, calls, waits, errors, seconds }, null, 2));
+  console.log(JSON.stringify({ live: liveScore, final: finalScore, notes, title, calls, waits, errors, seconds, glossary: glossaryScore }, null, 2));
 } else {
   const pct = (x) => (x === null ? 'n/a' : `${Math.round(x * 100)}%`);
   console.log(`eval-call: ${transcript.lines.length} lines, ${calls} model calls (${waits} rate-limit waits), ${seconds}s, ${errors.length} failed updates`);

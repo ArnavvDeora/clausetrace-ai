@@ -21,6 +21,7 @@ import { PLAYBOOKS, type MemoryKind, type PlaybookId } from '@clausetrace/playbo
 import type { DocSource, Match, SearchRequest } from '../retrieval/search.js';
 import { activeEntities, upsertEntities } from '../db/entities.js';
 import type { EnrichmentPolicy } from './queue.js';
+import type { TeamGlossary } from '../glossary/cache.js';
 
 const SOURCES: Record<MemoryKind, DocSource[]> = {
   corpus: ['MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED'],
@@ -46,6 +47,12 @@ export interface EnricherDeps {
   meetingId: string;
   extractor: EntityExtractor;
   keyterms: string[];
+  /**
+   * This meeting's team glossary (spec §3), read per line: its sounds-like spellings are
+   * repaired after the built-in aliases, and its accepted terms join the dictionary.
+   * Absent, repair is exactly what it was.
+   */
+  teamGlossary?: () => TeamGlossary;
   search: (req: SearchRequest) => Promise<Match[]>;
   emit: (event: ServerEvent) => void;
   /**
@@ -109,11 +116,26 @@ export function createEnricher(deps: EnricherDeps): Enricher {
     });
   }
 
+  let teamRepairWarned = false;
+
   return {
     prepare(text) {
       // Redaction first (§6), then repair: repairing a secret would be pointless, and
       // the dictionary should never see one.
       const { clean, redactions } = redact(text);
+      // A team's own terms and spellings are user input: whatever they do, the line is
+      // still repaired with the built-in rules and the consumer carries on.
+      try {
+        const team = deps.teamGlossary?.();
+        if (team !== undefined && (team.terms.length > 0 || team.rules.length > 0)) {
+          return { text: repair(clean, [...team.terms, ...deps.keyterms], team.rules), redactions };
+        }
+      } catch (err) {
+        if (!teamRepairWarned) {
+          teamRepairWarned = true;
+          console.error(JSON.stringify({ msg: 'team glossary repair failed', meetingId: deps.meetingId }), err);
+        }
+      }
       return { text: repair(clean, deps.keyterms), redactions };
     },
 

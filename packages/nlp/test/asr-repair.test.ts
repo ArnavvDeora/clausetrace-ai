@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { repair, repairAliases } from '../src/index.js';
+import { applyAliases, combinedMatcher, compileSoundsLike, repair, repairAliases } from '../src/index.js';
 
 const DICTIONARY = ['payment-svc', 'checkout-api', 'pgbouncer', 'kubernetes', 'ERR_5011'];
 
@@ -85,5 +85,96 @@ describe('repairAliases (CT-04: terms Deepgram mishears)', () => {
     const text = 'I watch TV at medium volume; the details are in the post. Postgres stays.';
     expect(repairAliases(text)).toBe(text);
     expect(repairAliases('more detail on the card')).toBe('more detail on the card');
+  });
+});
+
+describe('team sounds-like rules', () => {
+  const rules = compileSoundsLike([
+    { term: 'cart', soundsLike: ['card'] },
+    { term: 'Razorpay', soundsLike: ['razor pay', 'razer pay'] },
+    { term: 'C++', soundsLike: ['see plus plus'] },
+    { term: 'Falcon v2', soundsLike: ['falcon', 'falcon vee two'] },
+  ]);
+
+  it('repairs a team spelling to its term, any case, across spaces and hyphens', () => {
+    expect(applyAliases('the CARD total and the razer-pay webhook', rules)).toBe('the cart total and the Razorpay webhook');
+  });
+
+  it('only matches whole words', () => {
+    expect(applyAliases('a cardboard box and a postcard', rules)).toBe('a cardboard box and a postcard');
+  });
+
+  it('prefers the longest spelling, and never repairs a term it has just written', () => {
+    expect(applyAliases('ship falcon vee two today', rules)).toBe('ship Falcon v2 today');
+    expect(applyAliases('falcon', rules)).toBe('Falcon v2');
+  });
+
+  it('treats a spelling as text, never as a pattern', () => {
+    const tricky = compileSoundsLike([{ term: 'a.b', soundsLike: ['x.y (z)'] }]);
+    expect(applyAliases('x.y (z) and xzy (z)', tricky)).toBe('a.b and xzy (z)');
+    expect(applyAliases('see plus plus', rules)).toBe('C++');
+  });
+
+  it('never expands $ in a term', () => {
+    const money = compileSoundsLike([{ term: '$HOME', soundsLike: ['dollar home'] }]);
+    expect(applyAliases('cd dollar home', money)).toBe('cd $HOME');
+  });
+
+  it('drops spellings too short or with no letters', () => {
+    expect(compileSoundsLike([{ term: 'TTL', soundsLike: ['tl', '60', 'tee tee el'] }])).toHaveLength(1);
+  });
+
+  it('runs after the built-in aliases and before the dictionary', () => {
+    expect(repair('tv medium on the card page', ['t3.medium'], rules)).toBe('t3.medium on the cart page');
+    expect(repair('tv medium on the card page', ['t3.medium'])).toBe('t3.medium on the card page');
+  });
+
+  it('compiles a hyphen-run spelling safely and stays fast on long hyphen lines', () => {
+    const run = compileSoundsLike([{ term: 'AB', soundsLike: ['a - - - - - - - - b', 'x'.repeat(61)] }]);
+    expect(run).toHaveLength(1);
+    expect(applyAliases('a-b and a - b', run)).toBe('AB and AB');
+    const line = '- '.repeat(500) + '-'.repeat(1000);
+    const start = performance.now();
+    applyAliases(line, run);
+    applyAliases(`a${'-'.repeat(60)}c`, run);
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+
+  it('matches across several separators', () => {
+    expect(applyAliases('the razer -  pay hook', rules)).toBe('the Razorpay hook');
+  });
+
+  it('builds the combined matcher once per rule set and reuses it', () => {
+    const set = compileSoundsLike([{ term: 'Razorpay', soundsLike: ['razer pay', 'raser pay'] }]);
+    const first = combinedMatcher(set);
+    expect(applyAliases('the razer pay and raser pay', set)).toBe('the Razorpay and Razorpay');
+    expect(applyAliases('razer pay again', set)).toBe('Razorpay again');
+    expect(combinedMatcher(set)).toBe(first);
+    expect(combinedMatcher(compileSoundsLike([{ term: 'Razorpay', soundsLike: ['razer pay'] }]))).not.toBe(first);
+  });
+
+  it('keeps a Devanagari spelling and applies it', () => {
+    const r = compileSoundsLike([{ term: 'Razorpay', soundsLike: ['रेजर पे'] }]);
+    expect(r).toHaveLength(1);
+    expect(applyAliases('हम रेजर पे use', r)).toBe('हम Razorpay use');
+  });
+
+  describe('hyphenated dictionary terms are text, never patterns', () => {
+    it('repairs a term with regex characters without throwing', () => {
+      expect(() => repair('use the C++ sdk', ['C++-sdk'])).not.toThrow();
+      expect(repair('use the C++ sdk', ['C++-sdk'])).toBe('use the C++-sdk');
+    });
+
+    it('stays fast on a catastrophic-backtracking term', () => {
+      const line = 'a'.repeat(29);
+      const start = performance.now();
+      repair(line, ['(a+)+-zzzz']);
+      expect(performance.now() - start).toBeLessThan(100);
+    });
+
+    it('inserts a term containing $& literally', () => {
+      expect(repair('the pay svc-x here', ['pay-$&-svc'])).toBe('the pay svc-x here');
+      expect(repair('the pay $& svc here', ['pay-$&-svc'])).toBe('the pay-$&-svc here');
+    });
   });
 });

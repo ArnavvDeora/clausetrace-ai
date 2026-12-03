@@ -1,5 +1,7 @@
 import type { Pool } from 'pg';
 import type { AgendaItem } from '@clausetrace/shared';
+import { capKeyterms } from '@clausetrace/nlp';
+import { acceptedTerms } from './glossary-terms.js';
 
 /**
  * Well under Deepgram's limits (100 keyterms, 500 tokens in all); the worker caps the
@@ -43,10 +45,30 @@ export async function teamGlossary(
      limit $3`,
     [opts.orgId, opts.excludeMeetingId ?? null, cap * 2, NOT_VOCABULARY],
   );
-  const agenda = (opts.agenda ?? [])
-    .map((a) => a.text)
-    .filter((t) => t.trim().split(/\s+/).length <= MAX_AGENDA_WORDS);
+  const agenda = agendaTerms(opts.agenda);
   return dedupeTerms([...agenda, ...rows.map((r) => r.term)], cap);
+}
+
+/** An agenda item is boosted only when it is a term ("Razorpay webhook"), not a sentence. */
+export function agendaTerms(agenda: AgendaItem[] = []): string[] {
+  return agenda.map((a) => a.text).filter((t) => t.trim().split(/\s+/).length <= MAX_AGENDA_WORDS);
+}
+
+/**
+ * What a meeting's stream is told to expect, in priority order (spec §3): this meeting's
+ * agenda, the team's accepted glossary (most-used first), then the terms the team says
+ * most. Cut by the worker's own rule (50 terms, 300 tokens), so the accepted glossary is
+ * never pushed out by frequency terms and nothing here is dropped by the worker.
+ */
+export async function meetingKeyterms(
+  pool: Pool,
+  opts: { orgId: string; meetingId: string; agenda?: AgendaItem[] },
+): Promise<string[]> {
+  const [accepted, frequent] = await Promise.all([
+    acceptedTerms(pool, opts.orgId),
+    teamGlossary(pool, { orgId: opts.orgId, excludeMeetingId: opts.meetingId }),
+  ]);
+  return capKeyterms([...agendaTerms(opts.agenda), ...accepted.map((a) => a.term), ...frequent]);
 }
 
 /** Case-insensitive dedupe, short phrases only (a keyterm is a term, not a sentence). */

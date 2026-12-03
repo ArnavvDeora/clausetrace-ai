@@ -1,12 +1,13 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import type { Pool } from 'pg';
 import type { ServerEvent, StageLine, TranscriptSegmentEvent } from '@clausetrace/shared';
-import { RegexEntityExtractor } from '@clausetrace/nlp';
+import { RegexEntityExtractor, compileSoundsLike } from '@clausetrace/nlp';
 import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { createOrg, createMeeting } from '../../src/db/meetings.js';
 import { insertSegment } from '../../src/db/segments.js';
 import { createEnricher } from '../../src/pipeline/enrich.js';
+import { EMPTY_GLOSSARY } from '../../src/glossary/cache.js';
 import type { SearchRequest } from '../../src/retrieval/search.js';
 import type { PlaybookId } from '@clausetrace/playbooks';
 
@@ -341,5 +342,34 @@ describe('match provenance', () => {
     await enricher([{ docId: 'd-1' }]).enrich([segment()]);
     const match = emitted.find((e) => e.type === 'match:historical');
     expect(match?.type === 'match:historical' && match.matches[0]?.meetingId).toBe('m-old');
+  });
+});
+
+describe('team sounds-like in prepare()', () => {
+  it('repairs with this meeting’s team glossary, and only that one', () => {
+    const base = { pool, meetingId, extractor: new RegexEntityExtractor(), keyterms: [], search: async () => [], emit: () => undefined };
+    const ours = createEnricher({
+      ...base,
+      teamGlossary: () => ({ terms: ['cart'], rules: compileSoundsLike([{ term: 'cart', soundsLike: ['card'] }]) }),
+    });
+    const theirs = createEnricher({ ...base, teamGlossary: () => EMPTY_GLOSSARY });
+    const none = createEnricher(base);
+    expect(ours.prepare('the card total is wrong').text).toBe('the cart total is wrong');
+    expect(theirs.prepare('the card total is wrong').text).toBe('the card total is wrong');
+    expect(none.prepare('the card total is wrong').text).toBe('the card total is wrong');
+  });
+  it('falls back to the built-in repair, and logs once, when the team glossary throws', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const e = createEnricher({
+        pool, meetingId, extractor: new RegexEntityExtractor(), keyterms: ['payment-svc'], search: async () => [], emit: () => undefined,
+        teamGlossary: () => { throw new Error('bad rule'); },
+      });
+      expect(e.prepare('the payment svc and engine x').text).toBe('the payment-svc and Nginx');
+      e.prepare('again');
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
