@@ -32,8 +32,8 @@ function tolerance(term: string): number {
  * correction is worse than a missed one, because it invents an entity that was never
  * said and the extractor downstream cannot tell the difference.
  */
-export function repair(text: string, dictionary: string[]): string {
-  const aliased = repairAliases(text);
+export function repair(text: string, dictionary: string[], teamAliases: readonly AliasRule[] = []): string {
+  const aliased = applyAliases(repairAliases(text), teamAliases);
   const terms = dictionary.filter((t) => t.length >= MIN_TERM_LENGTH);
   if (terms.length === 0) return aliased;
 
@@ -64,7 +64,7 @@ export function repair(text: string, dictionary: string[]): string {
  * out letter by letter, split in two, or turned into a common word. Each pattern is a
  * phrase no ordinary sentence contains, so the substitution cannot invent a term.
  */
-const ALIASES: Array<[RegExp, string]> = [
+const ALIASES: AliasRule[] = [
   [/\b(?:tv|tee[ -]?three|t[ -]?three|t[ -]3)[ .-]?medium\b/gi, 't3.medium'],
   [/\b(?:t[ .-]t[ .-]l|tee[ -]tee[ -]el)\b/gi, 'TTL'],
   [/\bengine[ -]?x\b/gi, 'Nginx'],
@@ -109,4 +109,54 @@ export function repairAliases(text: string): string {
   let out = text;
   for (const [pattern, term] of ALIASES) out = out.replace(pattern, term);
   return cashToCache(out);
+}
+
+/** A fixed correction: every match of the pattern becomes the term. */
+export type AliasRule = readonly [RegExp, string];
+
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Shorter than this, a spelling is part of too many ordinary sentences. */
+const MIN_SPELLING = 3;
+
+/**
+ * A team's own mishearings ("razor pay" for Razorpay) as rules of the same shape as
+ * ALIASES. A spelling is text, never a pattern: it is escaped, matched as whole words in
+ * any case, with spaces standing for a space or a hyphen. Longest first, so "falcon vee
+ * two" wins over "falcon".
+ */
+export function compileSoundsLike(
+  entries: ReadonlyArray<{ term: string; soundsLike: readonly string[] }>,
+): AliasRule[] {
+  const pairs: Array<{ spelling: string; term: string }> = [];
+  const seen = new Set<string>();
+  for (const { term, soundsLike } of entries) {
+    for (const raw of soundsLike) {
+      const spelling = raw.trim().replace(/\s+/g, ' ');
+      const key = spelling.toLowerCase();
+      if (spelling.length < MIN_SPELLING || !/[a-z]/i.test(spelling) || spelling === term || seen.has(key)) continue;
+      seen.add(key);
+      pairs.push({ spelling, term });
+    }
+  }
+  pairs.sort((a, b) => b.spelling.length - a.spelling.length);
+  return pairs.map(({ spelling, term }) => {
+    const body = spelling.split(' ').map(escapeRegExp).join('[\\s-]+');
+    return [new RegExp(`(?<![A-Za-z0-9_])${body}(?![A-Za-z0-9_])`, 'gi'), term] as const;
+  });
+}
+
+/**
+ * Applies compiled sounds-like rules in ONE pass over the text: the patterns are joined
+ * into a single alternation (longest first, as compiled), so a term just written ("Falcon
+ * v2") is never matched again by a shorter spelling ("falcon"). The term is inserted as
+ * written: no `$1` expansion. Only for compileSoundsLike's rules, whose patterns have no
+ * capturing groups, so group i is rule i.
+ */
+export function applyAliases(text: string, rules: readonly AliasRule[]): string {
+  if (rules.length === 0) return text;
+  const combined = new RegExp(rules.map(([p]) => `(${p.source})`).join('|'), 'gi');
+  return text.replace(combined, (...args: unknown[]) => {
+    const groups = args.slice(1, rules.length + 1);
+    return rules[groups.findIndex((g) => g !== undefined)]![1];
+  });
 }

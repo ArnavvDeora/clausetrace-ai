@@ -1,6 +1,7 @@
 export { redact } from './redactor.js';
 export type { Redaction, RedactionKind } from './redactor.js';
-export { repair, repairAliases } from './asr-repair.js';
+export { repair, repairAliases, applyAliases, compileSoundsLike } from './asr-repair.js';
+export type { AliasRule } from './asr-repair.js';
 export { normalise } from './normalizer.js';
 export type { LiveEntity, LiveMention } from './normalizer.js';
 export { shouldQuery, situationText, SITUATION_WINDOW_MS } from './situation.js';
@@ -11,7 +12,7 @@ export { OpenAiCompatibleEntityExtractor } from './extractors/openai-compatible.
 export type { OpenAiCompatibleExtractorOptions } from './extractors/openai-compatible.js';
 export { withFallback } from './extractors/fallback.js';
 export type { FallbackOptions } from './extractors/fallback.js';
-export { loadKeyterms } from './keyterms.js';
+export { loadKeyterms, capKeyterms, estimateTokens, MAX_TERMS, MAX_KEYTERM_TOKENS } from './keyterms.js';
 export { TemplateGenerator } from './postmortem/template.js';
 export type { Postmortem, PostmortemInput, PostmortemGenerator } from './postmortem/types.js';
 export { OpenAiCompatiblePostmortemGenerator } from './postmortem/openai-compatible.js';
