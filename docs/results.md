@@ -220,19 +220,22 @@ That distinction is worth stating plainly in the write-up, because "not measured
 
 ## Call 1 replay with an attached design doc (Stage 4, 2026-12-03)
 
-`node --env-file=.env scripts/eval-call.mjs --glossary fixtures/eval-v2/call1/glossary.json [--recommend] [--doc fixtures/eval-v2/call1/design-doc.md]`, model: `GROQ_MODEL` if set, else the default `openai/gpt-oss-120b`. The notes call only carries document passages when it is also recommending (as live), so `--doc` turns recommendations on; `--recommend` turns them on without a document, which makes (a) the fair baseline for (b).
+`node --env-file=.env scripts/eval-call.mjs --glossary fixtures/eval-v2/call1/glossary.json [--recommend] [--doc fixtures/eval-v2/call1/design-doc.md]`, model `openai/gpt-oss-120b` (the default; `GROQ_MODEL` was not set, as printed in the run output).
+
+What is modelled: as in production, the repair dictionary is team terms + built-in keyterms only. The attached document's terms are listed but **not applied**: in production they only bias Deepgram's keyterms, and Deepgram keyterm biasing is not modelled on a text transcript. The notes call carries document passages only when it is also recommending (as live), so `--doc` turns recommendations on and `--recommend` turns them on without a document, which makes (a) the fair baseline. After every notes update the real conflict checker runs against the document, and what it flags becomes the live conflicts that drive the passage queries (the fixture has no agenda, so with no conflict yet the query falls back to the meeting title, as in production).
 
 | | base (no recs, no doc) | (a) recs, no doc | (b1) recs + doc | (b2) recs + doc |
 |---|---|---|---|---|
-| decisions recall (final) | 80% (4/5) | 100% (5/5) | 60% (3/5) | 80% (4/5) |
+| decisions recall (final) | 80% (4/5) | 80% (4/5) | 80% (4/5) | 100% (5/5) |
 | action items recall | 100% | 100% | 100% | 100% |
-| owners accuracy | 67% (2/3) | 100% (3/3) | 100% (3/3) | 67% (2/3) |
+| owners accuracy | 67% (2/3) | 67% (2/3) | 100% (3/3) | 100% (3/3) |
 | junk bullets | 0 | 0 | 0 | 0 |
-| glossary terms in final notes | 7/8 | 7/8 | 5/8 | 6/8 |
+| checklist terms in repaired transcript | 100% | 100% | 100% | 100% |
+| glossary terms in final notes | 7/8 | 6/8 | 6/8 | 7/8 |
+| passages sent (max per notes call) | n/a | n/a | 1 | 1 |
 | conflicts found vs the doc | n/a | n/a | 1 | 1 |
-| passages sent (max per notes call) | n/a | n/a | 0 | 0 |
-| rate-limit waits / failed updates | 5 / 0 | 3 / 0 | 4 / 0 | 5 / 0 |
+| rate-limit waits / failed updates | 5 / 0 | 1 / 1 | 6 / 0 | 9 / 3 |
 
-Conflict in both (b) runs: `contradicts · design doc · Tokens · Access tokens expire in one hour and refresh tokens last thirty days`. An earlier (b)-style run gave `updates` for the same decision and 1 passage sent. Document terms in the repair dictionary: 18 (including Razorpay, Nginx, Sentry, t3.medium). The Redis TTL conflict (60 s vs 300 s) was not found in any run.
+Conflicts: (b1) `contradicts · design doc · Tokens · Access tokens expire in one hour and refresh tokens last thirty days`; (b2) `updates · design doc · Tokens · Access tokens will expire in one hour and refresh tokens will last thirty days`. The Redis TTL conflict (60 s vs 300 s) was not found in either run. Failed updates are Groq `400 json_validate_failed` replies (the model returned invalid JSON), not 429s; 429s were waited out and no run was stopped by one.
 
-These are single live runs on a free model, and differences of one item (20 points on 5 decisions) are within run-to-run noise; they do not show that the document helps or hurts the notes. In both (b) runs no passage reached the notes call (the selector found nothing above its similarity floor for those updates), so the (b) notes differ from (a) only by the document's terms in the repair dictionary, which also means the lower glossary-term counts in (b) are not explained by passages.
+These are single live runs on a free model, and differences of one item (20 points on 5 decisions, 33 on 3 owners) are within run-to-run noise. Against (a), decision recall did not drop in either (b) run, so the passage block is not shown to distract the notes call in this replay; it is also not shown to help.

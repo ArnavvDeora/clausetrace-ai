@@ -68,9 +68,10 @@ const glossary = glossaryArg ? JSON.parse(await readFile(join(ROOT, glossaryArg)
 const teamTerms = glossary.map((g) => g.term);
 const teamRules = compileSoundsLike(glossary);
 
-// --doc <file>: the meeting has this document attached (spec §4). Its terms join the
-// repair dictionary (the replay's stand-in for keyterms), its passages feed the notes
-// call, and the final decisions are checked against it, as the live api does.
+// --doc <file>: the meeting has this document attached (spec §4). Its passages feed the
+// notes call and the decisions are checked against it, as the live api does. Its terms
+// only reach Deepgram's keyterms in production (the repair dictionary is team terms +
+// built-in keyterms), which a text transcript cannot model: they are listed, not applied.
 const docPath = argv.includes('--doc') ? join(ROOT, argv[argv.indexOf('--doc') + 1]) : null;
 let docPassages = [];
 let docTerms = [];
@@ -105,8 +106,8 @@ const nearestDoc = async (embedding, limit) =>
     .map(({ embedding: e, ...p }) => ({ ...p, score: cosine(embedding, e) }))
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
-// Stage 3's team terms first, then the built-in keyterms, then the document's terms.
-const dictionary = [...teamTerms, ...keyterms, ...docTerms];
+// As production's enrich: team terms, then the built-in keyterms.
+const dictionary = [...teamTerms, ...keyterms];
 const notesDocuments = docPath !== null ? await api('pipeline/notes-documents.js') : null;
 let passagesSent = 0;
 const MID = '00000000-0000-4000-8000-0000000c0001';
@@ -122,6 +123,34 @@ const lines = transcript.lines.map((l, i) => ({
   ts: transcript.meetingDate,
 }));
 
+const conflicts = [];
+const contradictions = [];
+let checker = null;
+const checks = [];
+if (docPath !== null) {
+  const { createContradictionChecker, DOCUMENT_MIN_SIMILARITY, DOCUMENT_CANDIDATES } = await api('pipeline/contradict.js');
+  const { citationLabel } = await pkg('shared');
+  checker = createContradictionChecker({
+    meetingId: MID,
+    llm,
+    similarDecisions: async () => [],
+    similarDocuments: async (text) =>
+      (await nearestDoc(await embedder.embed(text), DOCUMENT_CANDIDATES * 2))
+        .filter((p) => p.score >= DOCUMENT_MIN_SIMILARITY)
+        .map((p) => ({
+          docId: p.passageId, title: `${p.filename} · ${p.locator}`, resolution: '', rootCause: p.locator, context: p.text,
+          source: 'DOCUMENT', sourceUrl: null, meetingId: null, createdAt: transcript.meetingDate, score: p.score,
+          signals: { entity: null, lexical: null, semantic: p.score }, documentKind: p.kind,
+        })),
+    emit: (e) => {
+      const line = `${e.relation} · ${citationLabel(e.previous.docKind, e.previous.locator)} · ${e.decision}`;
+      if (!conflicts.includes(line)) conflicts.push(line);
+      contradictions.push({ decision: e.decision, reason: e.reason, source: `${e.previous.title} (${citationLabel(e.previous.docKind, e.previous.locator)})` });
+    },
+    onError: (err) => errors.push(String(err?.message ?? err)),
+  });
+}
+
 let notes = {};
 let title = transcript.title;
 const requested = [];
@@ -136,7 +165,11 @@ const engine = createNotesEngine({
   save: async (_v, n) => {
     notes = n;
   },
-  emit: () => undefined,
+  // As production: every notes update is checked against the attached document, and what it flags
+  // becomes the "conflicts" the next update's passage queries and recommendations see.
+  emit: (event) => {
+    if (checker) checks.push(checker.check(event.notes));
+  },
   title: {
     read: async () => title,
     save: async (from, to) => (title === from ? ((title = to), true) : false),
@@ -147,7 +180,7 @@ const engine = createNotesEngine({
   log: (l) => logs.push(l),
   ...(teamTerms.length > 0 ? { glossary: async () => teamTerms } : {}),
   // The notes call only carries passages when it is also recommending (as live), so --doc turns that on, and --recommend turns it on without a document (a fair baseline).
-  ...(docPath !== null || argv.includes('--recommend') ? { recommendations: { emit: () => undefined, conflicts: () => [] } } : {}),
+  ...(docPath !== null || argv.includes('--recommend') ? { recommendations: { emit: () => undefined, conflicts: () => contradictions } } : {}),
   ...(docPath !== null
     ? (() => {
         const { createPassageSelector, MAX_PASSAGES } = notesDocuments;
@@ -173,27 +206,8 @@ for (const l of lines) {
 await engine.flush();
 const live = structuredClone(notes);
 await engine.closePass(lines);
-const conflicts = [];
-if (docPath !== null) {
-  const { createContradictionChecker, DOCUMENT_MIN_SIMILARITY, DOCUMENT_CANDIDATES } = await api('pipeline/contradict.js');
-  const { citationLabel } = await pkg('shared');
-  const checker = createContradictionChecker({
-    meetingId: MID,
-    llm,
-    similarDecisions: async () => [],
-    similarDocuments: async (text) =>
-      (await nearestDoc(await embedder.embed(text), DOCUMENT_CANDIDATES * 2))
-        .filter((p) => p.score >= DOCUMENT_MIN_SIMILARITY)
-        .map((p) => ({
-          docId: p.passageId, title: `${p.filename} · ${p.locator}`, resolution: '', rootCause: p.locator, context: p.text,
-          source: 'DOCUMENT', sourceUrl: null, meetingId: null, createdAt: transcript.meetingDate, score: p.score,
-          signals: { entity: null, lexical: null, semantic: p.score }, documentKind: p.kind,
-        })),
-    emit: (e) => conflicts.push(`${e.relation} · ${citationLabel(e.previous.docKind, e.previous.locator)} · ${e.decision}`),
-    onError: (err) => errors.push(String(err?.message ?? err)),
-  });
-  await checker.check(notes);
-}
+if (checker) await Promise.all(checks.splice(0));
+if (checker) await checker.check(notes);
 const seconds = Math.round((performance.now() - t0) / 100) / 10;
 
 const transcriptText = lines.map((l) => l.text).join('\n');
@@ -212,7 +226,7 @@ const glossaryScore = {
 };
 
 if (argv.includes('--json')) {
-  console.log(JSON.stringify({ live: liveScore, final: finalScore, notes, title, calls, waits, errors, seconds, glossary: glossaryScore, doc: docPath ? { terms: docTerms, passagesSent, conflicts } : null }, null, 2));
+  console.log(JSON.stringify({ live: liveScore, final: finalScore, notes, title, calls, waits, errors, seconds, model: process.env.GROQ_MODEL ?? 'openai/gpt-oss-120b (default)', glossary: glossaryScore, doc: docPath ? { terms: docTerms, passagesSent, conflicts } : null }, null, 2));
 } else {
   const pct = (x) => (x === null ? 'n/a' : `${Math.round(x * 100)}%`);
   console.log(`eval-call: ${transcript.lines.length} lines, ${calls} model calls (${waits} rate-limit waits), ${seconds}s, ${errors.length} failed updates`);
@@ -231,7 +245,7 @@ if (argv.includes('--json')) {
   console.log(`\nentities: ${pct(finalScore.entities.presentAfterRepair)} of checklist terms in the repaired transcript; ${pct(finalScore.entities.extracted)} extracted by @clausetrace/extract`);
   if (finalScore.entities.missingFromText.length) console.log(`  not in text: ${finalScore.entities.missingFromText.join(', ')}`);
   if (docPath !== null) {
-    console.log(`\ndoc: ${docTerms.length} terms in the repair dictionary (${docTerms.join(', ')}); up to ${passagesSent} passages sent per notes call`);
+    console.log(`\ndoc: ${docTerms.length} terms would be sent to Deepgram (not modelled on a text transcript: ${docTerms.join(', ')}); up to ${passagesSent} passages sent per notes call (no agenda in the fixture; queries are the live conflicts, else the title)`);
     console.log(`conflicts: ${conflicts.length}`);
     for (const c of conflicts) console.log(`  ${c}`);
   }
