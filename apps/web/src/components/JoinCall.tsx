@@ -1,6 +1,7 @@
 import { useState, type JSX } from 'react';
 import { Radio, Sparkles } from 'lucide-react';
 import { useCan } from '../session.js';
+import { DocumentPicker } from './DocumentPicker.js';
 
 const PLATFORMS: Array<{ test: (host: string) => boolean; name: string }> = [
   { test: (h) => h === 'meet.google.com', name: 'Google Meet' },
@@ -23,7 +24,11 @@ const REASONS: Record<string, string> = {
   recall_not_configured: 'Joining Meet and Teams calls is not set up on this server yet.',
   unsupported_meeting_link: 'That link is not a Zoom, Google Meet or Teams meeting.',
   forbidden: 'Your link to this dashboard cannot start meetings.',
+  unknown_document: 'One of the chosen documents is no longer in your team. Untick it and try again.',
+  too_many_documents: 'A meeting can have at most 10 documents.',
 };
+
+const MAX_DOCUMENTS = 10;
 
 /** "a; b ; c" → ["a","b","c"], at most the twelve items the api accepts. */
 export function parseAgenda(text: string): string[] {
@@ -42,14 +47,22 @@ export function parseAgenda(text: string): string[] {
 export function JoinCall({
   start,
   onStarted,
+  documents,
 }: {
-  start: (input: { title: string; meetingUrl: string; agenda?: string[] }) => Promise<string>;
+  start: (input: {
+    title: string;
+    meetingUrl: string;
+    agenda?: string[];
+    documentIds?: string[];
+  }) => Promise<string>;
   onStarted: (meetingId: string) => void;
+  documents?: { apiUrl: string; orgId: string };
 }): JSX.Element {
   const can = useCan('member');
   const [link, setLink] = useState('');
   const [title, setTitle] = useState('');
   const [agenda, setAgenda] = useState('');
+  const [documentIds, setDocumentIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const platform = platformName(link.trim());
@@ -77,6 +90,7 @@ export function JoinCall({
             title: title.trim() || `${platform} meeting`,
             meetingUrl: link.trim(),
             ...(items.length > 0 ? { agenda: items } : {}),
+            ...(documentIds.length > 0 ? { documentIds } : {}),
           })
             .then(onStarted)
             .catch((err: unknown) => {
@@ -132,6 +146,27 @@ export function JoinCall({
             />
           </label>
         </div>
+        {documents !== undefined && (
+          <DocumentPicker
+            apiUrl={documents.apiUrl}
+            orgId={documents.orgId}
+            selected={documentIds}
+            onToggle={(id) =>
+              setDocumentIds((ids) =>
+                ids.includes(id)
+                  ? ids.filter((x) => x !== id)
+                  : ids.length >= MAX_DOCUMENTS
+                    ? ids
+                    : [...ids, id],
+              )
+            }
+            onUploaded={(doc) =>
+              setDocumentIds((ids) =>
+                ids.includes(doc.id) || ids.length >= MAX_DOCUMENTS ? ids : [...ids, doc.id],
+              )
+            }
+          />
+        )}
         <p className="text-[12px] text-fg-faint">
           Then admit &ldquo;ClauseTrace&rdquo; from the lobby when it asks to join.
         </p>

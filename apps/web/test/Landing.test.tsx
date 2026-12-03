@@ -98,7 +98,8 @@ describe('Landing', () => {
 
   it('offers documents and the graph to a team', async () => {
     render(<Landing apiUrl="http://api.test" orgId="o-1" meetings={[]} />);
-    expect(await screen.findByText('data-policy.md')).toBeInTheDocument();
+    // Listed under Documents, and offered as a pick in the join form.
+    expect((await screen.findAllByText('data-policy.md')).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole('link', { name: /manage/i })).toHaveAttribute('href', '/?view=documents');
     expect(screen.getByRole('link', { name: /memory as a graph/i })).toHaveAttribute('href', '/?graph=1');
   });
