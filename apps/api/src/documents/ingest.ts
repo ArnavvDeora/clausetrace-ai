@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { DocumentKind } from '@clausetrace/shared';
 import type { Pool } from 'pg';
 import { extractEntities, type EntityType } from '@clausetrace/extract';
 import { formatOf, mimeOf, toBlocks } from './parse.js';
@@ -21,7 +22,7 @@ export class DocumentError extends Error {
 }
 
 export interface DocumentIngest {
-  ingest(orgId: string, filename: string, bytes: Uint8Array): Promise<{ document: DocumentRow; created: boolean }>;
+  ingest(orgId: string, filename: string, bytes: Uint8Array, kind?: DocumentKind): Promise<{ document: DocumentRow; created: boolean }>;
 }
 
 function entitiesOf(text: string): Array<{ type: EntityType; canonicalValue: string }> {
@@ -36,7 +37,7 @@ function entitiesOf(text: string): Array<{ type: EntityType; canonicalValue: str
  */
 export async function ingestDocument(
   deps: { pool: Pool; embedder: { embed(text: string): Promise<Float32Array> } },
-  input: { orgId: string; filename: string; bytes: Uint8Array },
+  input: { orgId: string; filename: string; bytes: Uint8Array; kind?: DocumentKind },
 ): Promise<{ document: DocumentRow; created: boolean }> {
   const format = formatOf(input.filename);
   if (format === null) {
@@ -75,5 +76,6 @@ export async function ingestDocument(
     pages,
     contentHash: createHash('sha256').update(input.bytes).digest('hex'),
     passages: writes,
+    ...(input.kind ? { kind: input.kind } : {}),
   });
 }

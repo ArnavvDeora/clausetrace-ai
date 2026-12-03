@@ -526,7 +526,10 @@ const httpServer = createHttpServer(
     // gateway is assigned below, before the server accepts its first request.
     onMemberRemoved: (userId, orgId) => gateway.disconnectUser(userId, orgId),
     documents: withSuggestions(
-      { ingest: (orgId, filename, bytes) => ingestDocument({ pool, embedder }, { orgId, filename, bytes }) },
+      {
+        ingest: (orgId, filename, bytes, kind) =>
+          ingestDocument({ pool, embedder }, { orgId, filename, bytes, ...(kind ? { kind } : {}) }),
+      },
       (orgId, documentId) => suggestFromDocument(pool, orgId, documentId),
       (err) => console.error(JSON.stringify({ msg: 'glossary suggestion failed', source: 'document' }), err),
     ),

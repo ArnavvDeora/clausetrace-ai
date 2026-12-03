@@ -34,6 +34,8 @@ import { readNotes } from './db/notes.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { findMeetingByExternal, linkPlatform } from './db/platforms.js';
 import { mountDocumentRoutes } from './routes/documents.js';
+import { mountMeetingDocumentRoutes } from './routes/meeting-documents.js';
+import { MAX_ATTACHED, attachDocument, documentsInOrg } from './db/meeting-documents.js';
 import { mountTaskRoutes } from './routes/tasks.js';
 import { mountGlossaryRoutes } from './routes/glossary.js';
 import { mountGraphRoutes } from './routes/graph.js';
@@ -62,6 +64,8 @@ const CreateMeetingSchema = z.object({
   agenda: z.array(z.string().trim().min(1).max(200)).max(12).optional(),
   /** A Meet, Teams or Zoom link: Recall's bot joins it and streams the audio to us. */
   meetingUrl: z.string().url().max(2000).optional(),
+  /** The team's documents this meeting should use (spec §4); checked before anything is created. */
+  documentIds: z.array(z.string().uuid()).max(MAX_ATTACHED).optional(),
 });
 
 /** A whole agenda, replaced at once: what a person edits is a list of lines. */
@@ -126,6 +130,8 @@ export interface ServerDeps {
    * says where its audio comes from when that is not Discord or the worker's default.
    */
   onMeetingOpened?: (meetingId: string, channelId: string | null, platform?: PlatformJoin) => void;
+  /** Documents were newly attached to a meeting: their summaries are made in the background. */
+  onDocumentsAttached?: (meetingId: string, documentIds: string[]) => void;
   /** Notified after a meeting is closed, so ingestion can be torn down. */
   onMeetingClosed?: (
     meetingId: string,
@@ -483,7 +489,7 @@ export function createServer(deps: ServerDeps = {}): Express {
         res.status(400).json({ error: 'invalid_body' });
         return;
       }
-      const { agenda, meetingUrl, ...meeting } = parsed.data;
+      const { agenda, meetingUrl, documentIds, ...meeting } = parsed.data;
       // A person with a dashboard link may send ClauseTrace into their call. Opening a
       // meeting with no call to join stays the bot's (Discord, replays).
       if (meetingUrl === undefined && !serviceOnly(req, res)) return;
@@ -503,11 +509,21 @@ export function createServer(deps: ServerDeps = {}): Express {
       // is not.
       const orgId = orgOf(req) ?? parsed.data.orgId;
       void (async () => {
+        const wanted = [...new Set(documentIds ?? [])];
+        if (wanted.length > 0 && (await documentsInOrg(pool, orgId, wanted)).length !== wanted.length) {
+          res.status(400).json({ error: 'unknown_document' });
+          return;
+        }
         const id = await createMeeting(pool, { ...meeting, orgId });
         // Before the meeting is announced: its first notes update should know the agenda.
         if (agenda !== undefined && agenda.length > 0) {
           await saveAgenda(pool, id, mergeAgenda(agenda, []));
         }
+        // Before the meeting is announced: the brief and the join keyterms read them.
+        for (const documentId of wanted) {
+          await attachDocument(pool, { orgId, meetingId: id, documentId, attachedBy: principalOf(req)?.userId ?? null });
+        }
+        if (wanted.length > 0) deps.onDocumentsAttached?.(id, wanted);
         if (meetingUrl === undefined) {
           deps.onMeetingOpened?.(id, parsed.data.channelId ?? null);
           res.status(201).json({ id });
@@ -737,6 +753,13 @@ export function createServer(deps: ServerDeps = {}): Express {
     });
 
     mountDocumentRoutes(app, { pool, ingest: deps.documents, orgOf, requireWrite: requireRole('member') });
+    mountMeetingDocumentRoutes(app, {
+      pool,
+      orgOf,
+      requireWrite: requireRole('member'),
+      userOf: (req) => principalOf(req)?.userId ?? null,
+      ...(deps.onDocumentsAttached ? { onAttached: deps.onDocumentsAttached } : {}),
+    });
     mountGlossaryRoutes(app, {
       pool,
       orgOf,
