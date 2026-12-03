@@ -143,6 +143,8 @@ describe('glossary terms', () => {
     expect(cleanTerm('x')).toBeNull();
     expect(cleanTerm('a'.repeat(41))).toBeNull();
     expect(cleanSoundsLike([' razor  pay ', 'Razor Pay', 'rp', '42', 'r'.repeat(61), 'razer pay'])).toEqual(['razor pay', 'razer pay']);
+    // any script's letters count, so a Hinglish team can spell a term in Devanagari
+    expect(cleanSoundsLike(['रेजर पे', '१२३'])).toEqual(['रेजर पे']);
   });
 });
 

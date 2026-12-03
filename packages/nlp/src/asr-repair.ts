@@ -140,7 +140,7 @@ export function compileSoundsLike(
       // overlaps the joiner (that backtracks catastrophically on a hyphen run).
       const spelling = raw.split(/[\s-]+/).filter(Boolean).join(' ');
       const key = spelling.toLowerCase();
-      if (spelling.length < MIN_SPELLING || spelling.length > MAX_SPELLING || !/[a-z]/i.test(spelling) || spelling === term || seen.has(key)) continue;
+      if (spelling.length < MIN_SPELLING || spelling.length > MAX_SPELLING || !/\p{L}/u.test(spelling) || spelling === term || seen.has(key)) continue;
       seen.add(key);
       pairs.push({ spelling, term });
     }

@@ -153,6 +153,12 @@ describe('team sounds-like rules', () => {
     expect(combinedMatcher(compileSoundsLike([{ term: 'Razorpay', soundsLike: ['razer pay'] }]))).not.toBe(first);
   });
 
+  it('keeps a Devanagari spelling and applies it', () => {
+    const r = compileSoundsLike([{ term: 'Razorpay', soundsLike: ['रेजर पे'] }]);
+    expect(r).toHaveLength(1);
+    expect(applyAliases('हम रेजर पे use', r)).toBe('हम Razorpay use');
+  });
+
   describe('hyphenated dictionary terms are text, never patterns', () => {
     it('repairs a term with regex characters without throwing', () => {
       expect(() => repair('use the C++ sdk', ['C++-sdk'])).not.toThrow();

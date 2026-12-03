@@ -55,7 +55,7 @@ export function cleanSoundsLike(raw: string[]): string[] {
   for (const r of raw) {
     const s = r.trim().replace(/\s+/g, ' ');
     const key = s.toLowerCase();
-    if (s.length < 3 || s.length > MAX_SOUNDS_LIKE_CHARS || !/[a-z]/i.test(s) || seen.has(key)) continue;
+    if (s.length < 3 || s.length > MAX_SOUNDS_LIKE_CHARS || !/\p{L}/u.test(s) || seen.has(key)) continue;
     seen.add(key);
     out.push(s);
     if (out.length === MAX_SOUNDS_LIKE) break;
