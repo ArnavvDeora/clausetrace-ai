@@ -11,6 +11,7 @@ import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
 import { attachGateway, type Gateway } from './socket/gateway.js';
 import {
+  citationLabel,
   statusForLevel,
   type ContradictionEvent,
   type MatchHistoricalEvent,
@@ -29,7 +30,7 @@ import { chooseLlm, llmProviderNames } from './llm.js';
 import { answerQuestion } from './qa.js';
 import { createNotesEngine, type NotesEngine } from './pipeline/notes.js';
 import { createClassifier, type Classifier } from './pipeline/classify.js';
-import { createContradictionChecker, DOCUMENT_CANDIDATES, type ContradictionChecker } from './pipeline/contradict.js';
+import { createContradictionChecker, DOCUMENT_CANDIDATES, DOCUMENT_MIN_SIMILARITY, type ContradictionChecker } from './pipeline/contradict.js';
 import { documentPassages, nearestPassages, readDocument, saveSummaryIfMissing } from './db/documents.js';
 import { createDocumentSummarizer, SUMMARY_INPUT_PASSAGES } from './pipeline/document-summary.js';
 import { loadEmbedder } from '@clausetrace/embed';
@@ -270,7 +271,10 @@ function consume(meetingId: string): void {
               (contradictions.get(meetingId) ?? []).map((c) => ({
                 decision: c.decision,
                 reason: c.reason,
-                source: c.previous.kind === 'document' ? c.previous.title : `the decision of ${c.previous.date}`,
+                source:
+                  c.previous.kind === 'document'
+                    ? `${c.previous.title} (${citationLabel(c.previous.docKind, c.previous.locator)})`
+                    : `the decision of ${c.previous.date}`,
               })),
           },
           // Every update may carry a decision the team has already made differently.
@@ -302,11 +306,14 @@ function consume(meetingId: string): void {
           );
         },
         // search() fuses by rank, so its signals are not cosines; nearestPassages scores
-        // each passage with its real cosine, by an exact scan of this team's passages.
+        // each passage with its real cosine. Documents attached to this meeting first.
         similarDocuments: async (text) => {
           const meeting = await getMeeting(pool, meetingId);
           if (meeting === null) return [];
-          return nearestPassages(pool, meeting.orgId, await embedder.embed(text), DOCUMENT_CANDIDATES);
+          return nearestPassages(pool, meeting.orgId, await embedder.embed(text), DOCUMENT_CANDIDATES, {
+            meetingId,
+            minSimilarity: DOCUMENT_MIN_SIMILARITY,
+          });
         },
         emit: broadcast,
         onError: (err) =>

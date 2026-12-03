@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import type { ContradictionEvent } from '@clausetrace/shared';
+import type { ContradictionEvent, DocumentKind } from '@clausetrace/shared';
 
 export interface ConflictWrite {
   orgId: string;
@@ -34,9 +34,10 @@ export async function conflictsForMeeting(pool: Pool, meetingId: string): Promis
   const { rows } = await pool.query(
     `select c.meeting_id, c.decision, c.segment_ids, c.relation, c.reason,
             k.id as doc_id, k.title, k.created_at as doc_created_at, k.meeting_id as doc_meeting_id,
-            k.source, k.root_cause, k.symptoms
+            k.source, k.root_cause, k.symptoms, doc.kind as doc_kind
        from memory_conflicts c
        join knowledge_docs k on k.id = c.against_doc_id
+       left join documents doc on doc.id = k.document_id
       where c.meeting_id = $1
       order by c.created_at, c.id`,
     [meetingId],
@@ -58,6 +59,7 @@ export async function conflictsForMeeting(pool: Pool, meetingId: string): Promis
         kind: document ? ('document' as const) : ('decision' as const),
         locator: document ? (r.root_cause as string | null) || null : null,
         excerpt: document ? ((r.symptoms as string | null) ?? null) : null,
+        docKind: document ? ((r.doc_kind as DocumentKind | null) ?? null) : null,
       },
     };
   });

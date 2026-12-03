@@ -66,6 +66,7 @@ describe('contradiction checker', () => {
           kind: 'decision',
           locator: null,
           excerpt: null,
+          docKind: null,
         },
       }),
     ]);
@@ -180,5 +181,35 @@ describe('documents', () => {
     });
     await checker.check(decisions);
     expect(llm.calls).toHaveLength(0);
+  });
+});
+
+describe('document kind on the card', () => {
+  it('says which kind of document was contradicted', async () => {
+    const passage: Match = {
+      docId: 'k1',
+      title: 'auth.md · Tokens',
+      resolution: '',
+      rootCause: 'Tokens',
+      context: 'Access tokens last 15 minutes.',
+      source: 'DOCUMENT',
+      sourceUrl: null,
+      meetingId: null,
+      createdAt: '2026-11-20T10:00:00.000Z',
+      score: 0.8,
+      signals: { entity: null, lexical: null, semantic: 0.8 },
+      documentKind: 'design',
+    };
+    const llm = new FakeLlm().reply('contradict', { verdicts: [{ n: 1, relation: 'updates', reason: 'Longer tokens.' }] });
+    const events: ContradictionEvent[] = [];
+    const checker = createContradictionChecker({
+      meetingId: ID,
+      llm,
+      similarDecisions: async () => [],
+      similarDocuments: async () => [passage],
+      emit: (e) => events.push(e),
+    });
+    await checker.check(notes('Access tokens last one hour'));
+    expect(events[0]!.previous).toMatchObject({ kind: 'document', locator: 'Tokens', docKind: 'design' });
   });
 });

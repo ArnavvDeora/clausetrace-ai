@@ -180,23 +180,32 @@ export async function documentPassages(
  * candidates from the whole table, and a team's few passages lose to the public corpus.
  * "+ 0" keeps the planner off that index, so this is an exact scan, which is cheap
  * because one team has few passages.
+ *
+ * With a meeting, passages of the documents attached to it come first, then the rest
+ * (spec §4). The floor is applied here, before the limit, so a weak attached passage
+ * never takes the place of a strong one. Without options the order is exactly as before.
  */
 export async function nearestPassages(
   pool: Pool,
   orgId: string,
   embedding: Float32Array,
   limit: number,
+  opts: { meetingId?: string; minSimilarity?: number } = {},
 ): Promise<Match[]> {
   const { rows } = await pool.query(
     `select d.id, d.title, d.resolution, d.root_cause, d.symptoms, d.source_url, d.meeting_id, d.created_at,
+            doc.kind, (md.document_id is not null) as attached,
             (1 - min(c.embedding <=> $2::vector))::float8 as score
        from knowledge_chunks c
        join knowledge_docs d on d.id = c.doc_id
+       left join documents doc on doc.id = d.document_id
+       left join meeting_documents md on md.document_id = d.document_id and md.meeting_id = $4::uuid
       where d.org_id = $1 and d.source = 'DOCUMENT' and c.kind = 'PASSAGE'
-      group by d.id
-      order by min(c.embedding <=> $2::vector) + 0
+      group by d.id, doc.kind, md.document_id
+     having (1 - min(c.embedding <=> $2::vector)) >= $5
+      order by (md.document_id is null), min(c.embedding <=> $2::vector) + 0
       limit $3`,
-    [orgId, vector(embedding), limit],
+    [orgId, vector(embedding), limit, opts.meetingId ?? null, opts.minSimilarity ?? -1],
   );
   return rows.map((r) => {
     const score = Number(r.score);
@@ -212,6 +221,7 @@ export async function nearestPassages(
       createdAt: new Date(r.created_at as string).toISOString(),
       score,
       signals: { entity: null, lexical: null, semantic: score },
+      documentKind: (r.kind as DocumentKind | null) ?? null,
     };
   });
 }

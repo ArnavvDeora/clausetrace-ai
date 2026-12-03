@@ -3,7 +3,8 @@ import type { Pool } from 'pg';
 import { randomUUID } from 'node:crypto';
 import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
-import { createOrg } from '../../src/db/meetings.js';
+import { createOrg, createMeeting } from '../../src/db/meetings.js';
+import { attachDocument } from '../../src/db/meeting-documents.js';
 import {
   storeDocument,
   listDocuments,
@@ -182,5 +183,43 @@ describe('document kind and summary', () => {
     expect(await saveSummaryIfMissing(pool, document.id, 'First.')).toBe(true);
     expect(await saveSummaryIfMissing(pool, document.id, 'Second.')).toBe(false);
     expect((await readDocument(pool, document.id))?.summary).toBe('First.');
+  });
+});
+
+describe('nearestPassages with a meeting: attached documents first', () => {
+  it('puts an attached passage above a closer unattached one, keeps order without a meeting, and drops weak rows first', async () => {
+    const org = await createOrg(pool, `attached-first-${randomUUID()}`);
+    const rival = await createOrg(pool, `attached-rival-${randomUUID()}`);
+    const one = (orgId: string, hash: string, x: number, kind: 'design' | 'other') =>
+      storeDocument(pool, {
+        orgId,
+        filename: `${hash}.md`,
+        mime: 'text/markdown',
+        bytes: 10,
+        pages: null,
+        contentHash: `${hash}-${randomUUID()}`,
+        kind,
+        passages: [{ text: hash, locator: 'Tokens', embedding: vec(x), entities: [] }],
+      });
+    const close = await one(org, 'close', 0, 'other'); // cosine 1.0 to vec(0)
+    const attached = await one(org, 'attached', 0.6, 'design'); // cosine ~ 0.86
+    const weak = await one(org, 'weak', 40, 'design'); // cosine ~ 0.02
+    await one(rival, 'rival', 0, 'design'); // another team's, closest of all
+    const meeting = await createMeeting(pool, { orgId: org, title: 'Auth', severity: 'SEV-3' });
+    await attachDocument(pool, { orgId: org, meetingId: meeting, documentId: attached.document.id, attachedBy: null });
+    await attachDocument(pool, { orgId: org, meetingId: meeting, documentId: weak.document.id, attachedBy: null });
+    expect(close.document.id).toBeTruthy();
+
+    const plain = await nearestPassages(pool, org, vec(0), 2);
+    expect(plain.map((m) => m.context)).toEqual(['close', 'attached']);
+
+    const first = await nearestPassages(pool, org, vec(0), 2, { meetingId: meeting, minSimilarity: 0.55 });
+    expect(first.map((m) => m.context)).toEqual(['attached', 'close']);
+    expect(first[0]!.documentKind).toBe('design');
+    expect(first[1]!.documentKind).toBe('other');
+
+    const all = await nearestPassages(pool, org, vec(0), 10, { meetingId: meeting });
+    expect(all.map((m) => m.context)).toEqual(['attached', 'weak', 'close']);
+    await pool.query('delete from documents where org_id = any($1)', [[org, rival]]);
   });
 });

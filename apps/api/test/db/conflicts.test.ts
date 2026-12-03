@@ -58,6 +58,7 @@ describe('memory_conflicts', () => {
           kind: 'decision',
           locator: null,
           excerpt: null,
+          docKind: null,
         }),
       },
     ]);
@@ -71,6 +72,7 @@ describe('memory_conflicts', () => {
       bytes: 80,
       pages: null,
       contentHash: randomUUID(),
+      kind: 'incident',
       passages: [
         {
           text: 'Application logs are retained for 90 days.',
@@ -98,6 +100,7 @@ describe('memory_conflicts', () => {
       title: 'data-policy.md · Retention',
       meetingId: null,
       kind: 'document',
+      docKind: 'incident',
       locator: 'Retention',
       excerpt: 'Application logs are retained for 90 days.',
     });

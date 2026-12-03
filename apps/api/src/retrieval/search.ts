@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import type { DocumentKind } from '@clausetrace/shared';
 import { entityArm, lexicalArm, semanticArm } from './arms.js';
 import { fuse, type Ranking } from './rrf.js';
 import { timeArms, type ArmTimings } from './timing.js';
@@ -40,6 +41,8 @@ export interface Match {
   createdAt: string;
   score: number;
   signals: Record<ArmName, number | null>;
+  /** For a document passage: what the team says the document is. Absent for other sources. */
+  documentKind?: DocumentKind | null;
 }
 
 export interface SearchDeps {
