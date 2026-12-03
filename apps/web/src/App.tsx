@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type JSX } from 'react';
-import { BarChart3, FileText, Home, Moon, Network, Sparkles, Sun } from 'lucide-react';
+import { BarChart3, FileText, Home, Moon, Network, Sparkles, Sun, UserRound } from 'lucide-react';
 import { Landing } from './Landing.js';
 import { useMeetingStore } from './store/meetingStore.js';
 import { orgFromToken, UNAUTHORISED } from './auth.js';
@@ -11,6 +11,11 @@ import { InsightsView } from './views/InsightsView.js';
 import { Sidebar } from './shell/Sidebar.js';
 import { linkProps, useRoute, type Route } from './nav.js';
 import { useTheme, type Theme } from './theme.js';
+import { signOut, useSession } from './session.js';
+import { SignIn } from './views/SignIn.js';
+import { AcceptInvite } from './views/AcceptInvite.js';
+import { TeamView } from './views/TeamView.js';
+import { ProfileView } from './views/ProfileView.js';
 
 const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
 /** How often the sidebar re-reads the meeting list, so a live dot goes out when a call ends. */
@@ -22,14 +27,30 @@ const REFRESH_MS = 30_000;
  * the graph and the documents — and tests can choose which.
  */
 export function App(): JSX.Element {
-  const [expired, setExpired] = useState(false);
+  const status = useSession((s) => s.status);
+  const route = useRoute();
   useEffect(() => {
-    const onRefused = (): void => setExpired(true);
+    // A refused token: expired, revoked by a password change, or the person was removed.
+    const onRefused = (): void => signOut('Your session has ended. Sign in again.');
     window.addEventListener(UNAUTHORISED, onRefused);
     return () => window.removeEventListener(UNAUTHORISED, onRefused);
   }, []);
-  if (expired) return <Expired />;
+  // One-time links open whatever the session: the person following one has none yet.
+  if (route.view === 'invite') return <AcceptInvite apiUrl={API_URL} token={route.token} mode="invite" />;
+  if (route.view === 'setPassword') return <AcceptInvite apiUrl={API_URL} token={route.token} mode="reset" />;
+  // A link session (no account yet) can still reach sign-in to move to an account.
+  if (route.view === 'signin' && status === 'link') return <SignIn apiUrl={API_URL} />;
+  if (status === 'loading') return <Loading />;
+  if (status === 'signedOut') return <SignIn apiUrl={API_URL} />;
   return <Shell />;
+}
+
+function Loading(): JSX.Element {
+  return (
+    <div className="flex h-screen items-center justify-center bg-ink text-sm text-fg-mid" role="status">
+      Opening ClauseTrace…
+    </div>
+  );
 }
 
 function useSidebarOpen(): [boolean, () => void] {
@@ -64,12 +85,14 @@ function Shell(): JSX.Element {
   // Remembered across meetings: the store resets on every switch, and the sidebar
   // should not blink empty while the next meeting loads.
   const meetingOrg = useMeetingStore((s) => s.meeting?.orgId ?? null);
+  const sessionTeam = useSession((s) => s.team?.id ?? null);
+  const status = useSession((s) => s.status);
   const [lastMeetingOrg, setLastMeetingOrg] = useState<string | null>(null);
   useEffect(() => {
     if (meetingOrg !== null) setLastMeetingOrg(meetingOrg);
   }, [meetingOrg]);
   const orgId =
-    params.get('org') ?? orgFromToken() ?? import.meta.env.VITE_ORG_ID ?? meetingOrg ?? lastMeetingOrg ?? null;
+    params.get('org') ?? sessionTeam ?? orgFromToken() ?? import.meta.env.VITE_ORG_ID ?? meetingOrg ?? lastMeetingOrg ?? null;
 
   const [meetings, setMeetings] = useState<MeetingListItem[] | null>(null);
   const [documentCount, setDocumentCount] = useState<number | null>(null);
@@ -145,6 +168,10 @@ function Shell(): JSX.Element {
             ) : (
               <InsightsView apiUrl={API_URL} orgId={orgId} />
             )
+          ) : route.view === 'team' ? (
+            status === 'user' ? <TeamView apiUrl={API_URL} /> : <NeedsAccount what="the team" />
+          ) : route.view === 'profile' ? (
+            status === 'user' ? <ProfileView apiUrl={API_URL} /> : <NeedsAccount what="your profile" />
           ) : (
             <Landing
               apiUrl={API_URL}
@@ -169,6 +196,7 @@ function MobileBar({
   theme: Theme;
   onToggleTheme: () => void;
 }): JSX.Element {
+  const status = useSession((s) => s.status);
   const items: Array<{ route: Route; label: string; icon: typeof Home }> = [
     { route: { view: 'home' }, label: 'Home', icon: Home },
     { route: { view: 'graph' }, label: 'Knowledge graph', icon: Network },
@@ -200,8 +228,17 @@ function MobileBar({
       <button type="button" onClick={onToggleTheme} aria-label="Toggle light or dark theme" className="rounded-lg p-2 text-fg-mid">
         {theme === 'dark' ? <Sun className="size-4 text-amber-300" /> : <Moon className="size-4 text-indigo-600" />}
       </button>
+      {status === 'user' && (
+        <a {...linkProps({ view: 'profile' })} aria-label="Profile" className="rounded-lg p-2 text-fg-mid">
+          <UserRound className="size-4" />
+        </a>
+      )}
     </nav>
   );
+}
+
+function NeedsAccount({ what }: { what: string }): JSX.Element {
+  return <p className="p-8 text-sm text-fg-mid">Sign in with your account to see {what}.</p>;
 }
 
 function NeedsTeam({ what }: { what: string }): JSX.Element {
@@ -210,21 +247,5 @@ function NeedsTeam({ what }: { what: string }): JSX.Element {
       Open the dashboard link the bot gives your team to see {what}. In Discord, type{' '}
       <code className="rounded bg-ink-chip px-1.5 py-0.5 font-mono">/clausetrace dashboard</code>.
     </p>
-  );
-}
-
-/** The only login there is: a fresh link from the bot. */
-function Expired(): JSX.Element {
-  return (
-    <div className="flex h-screen items-center justify-center bg-ink px-4 text-fg">
-      <div className="max-w-md text-center">
-        <h1 className="text-[22px] font-semibold text-fg-bright">This link has expired</h1>
-        <p className="mt-3 text-[14px] text-fg-mid">
-          Dashboard links from the bot work for 30 days. In your team&apos;s Discord, type{' '}
-          <code className="rounded bg-ink-chip px-1.5 py-0.5 font-mono text-fg">/clausetrace dashboard</code> for a
-          new one.
-        </p>
-      </div>
-    </div>
   );
 }

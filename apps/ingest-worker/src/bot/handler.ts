@@ -37,6 +37,11 @@ export interface BotDeps {
   api: MeetingsApi;
   /** A meeting's live view, or the team's front page for null. */
   dashboardLink: (meetingId: string | null) => string | Promise<string>;
+  /**
+   * With accounts on, the team's front door is the sign-in page: the dashboard command
+   * links there instead of handing out a token link.
+   */
+  signInLink?: string;
   /** Posts into a channel; absent, the summary is not posted when a meeting ends. */
   post?: (channelId: string, text: string) => Promise<void>;
   /** How often, and how many times, to look for the summary after a meeting ends. */
@@ -157,6 +162,12 @@ export function createCommandHandler(deps: BotDeps): (cmd: BotCommand) => Promis
   }
 
   async function dashboard(): Promise<BotReply> {
+    if (deps.signInLink !== undefined) {
+      return privately(
+        `Sign in to your team's dashboard: ${deps.signInLink}\n` +
+          "No account yet? Ask your team's admin for an invite.",
+      );
+    }
     return privately(
       `Your team's dashboard: ${await deps.dashboardLink(null)}\n` +
         'The link works for 30 days. Share it only inside the team.',

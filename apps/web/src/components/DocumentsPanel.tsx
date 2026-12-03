@@ -1,6 +1,7 @@
 import { useEffect, useState, type ChangeEvent, type JSX } from 'react';
 import { FileText, Trash2, Upload } from 'lucide-react';
 import { deleteDocument, fetchDocuments, uploadDocument, type DocumentItem } from '../api.js';
+import { useCan } from '../session.js';
 
 /** The api's limit; a bigger file is refused here, before it is sent. */
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -22,6 +23,7 @@ export function DocumentsPanel({
   /** Told whenever the list changes, so the sidebar's count keeps up. */
   onCountChange?: (count: number) => void;
 }): JSX.Element {
+  const can = useCan('member');
   const [docs, setDocs] = useState<DocumentItem[] | null>(null);
   const count = docs?.length ?? null;
   useEffect(() => {
@@ -96,22 +98,25 @@ export function DocumentsPanel({
             and live meetings are warned when a decision contradicts one.
           </p>
         </div>
-        <label
-          className={`inline-flex cursor-pointer items-center gap-2 rounded-full bg-signal-info px-4 py-2 text-xs font-medium text-ink hover:bg-signal-info/90 ${
-            busy ? 'pointer-events-none opacity-60' : ''
-          }`}
-        >
-          <Upload className="size-3.5" aria-hidden="true" />
-          {busy ? 'Reading…' : 'Upload document (.pdf / .docx / .md / .txt)'}
-          <input
-            type="file"
-            aria-label="Upload a document"
-            accept=".pdf,.docx,.md,.markdown,.txt"
-            className="sr-only"
-            disabled={busy}
-            onChange={(e) => void onChoose(e)}
-          />
-        </label>
+        {/* The title sits on a wrapper that keeps pointer events: the disabled label has none. */}
+        <span title={can.allowed ? undefined : can.reason} className="inline-flex">
+          <label
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-full bg-signal-info px-4 py-2 text-xs font-medium text-ink hover:bg-signal-info/90 ${
+              busy || !can.allowed ? 'pointer-events-none opacity-60' : ''
+            }`}
+          >
+            <Upload className="size-3.5" aria-hidden="true" />
+            {busy ? 'Reading…' : 'Upload document (.pdf / .docx / .md / .txt)'}
+            <input
+              type="file"
+              aria-label="Upload a document"
+              accept=".pdf,.docx,.md,.markdown,.txt"
+              className="sr-only"
+              disabled={busy || !can.allowed}
+              onChange={(e) => void onChoose(e)}
+            />
+          </label>
+        </span>
       </header>
       {error !== null && (
         <p role="alert" className="rounded-xl border border-signal-bad/40 bg-signal-bad/10 px-3 py-2 text-[13px] text-signal-badText">
@@ -151,8 +156,9 @@ export function DocumentsPanel({
             <button
               type="button"
               aria-label={`Remove ${d.filename}`}
-              title="Remove the document and everything it taught ClauseTrace"
-              className="flex-none rounded-xl p-2 text-fg-mid hover:bg-ink-chip hover:text-signal-bad"
+              title={can.allowed ? 'Remove the document and everything it taught ClauseTrace' : can.reason}
+              disabled={!can.allowed}
+              className="flex-none rounded-xl p-2 text-fg-mid hover:bg-ink-chip hover:text-signal-bad disabled:cursor-not-allowed disabled:opacity-40"
               onClick={() => void onRemove(d.id)}
             >
               <Trash2 className="size-4" />

@@ -54,8 +54,10 @@ Do this before relying on it, with two people in a voice channel:
 - [ ] Both people talk → both names appear in the transcript within a couple of seconds.
 - [ ] After a minute, the meeting type appears in the header; notes start filling in.
 - [ ] `/clausetrace end` → the summary is posted to the channel within about a minute.
-- [ ] Open the link in a private window after deleting the `#t=…` part → "This link has
-      expired". (No link, no access.)
+- [ ] Open the site in a private window → the sign-in page. (No account, no access.)
+- [ ] Sign in as the Owner → Team → invite yourself at another address as Viewer, open
+      the link in a private window, join → "End meeting" and "Send ClauseTrace" are
+      greyed out with "Your role (Viewer) can't do this".
 
 The rest of [discord-live.md](discord-live.md)'s checklist (reconnects, silence) applies
 unchanged.
@@ -66,33 +68,65 @@ All of these run from `/opt/clausetrace/deploy`:
 
 | To | Run |
 |---|---|
-| See what the bot is doing | `docker compose logs -f worker` |
-| See the api (notes, model calls) | `docker compose logs -f api` |
-| Update to the latest code | `git pull && docker compose up -d --build` |
-| Give a tester team its own dashboard link (30 days) | `docker compose run --rm -T api node scripts/invite-team.mjs "Team name"` |
-| Get a link to the Discord bot's team | `docker compose run --rm -T api node scripts/invite-team.mjs discord-team` |
-| Restart the bot | `docker compose restart worker` |
-| Change a key | edit `.env`, then `docker compose up -d` |
-| Stop everything | `docker compose down` (your data stays in Docker volumes) |
+| See what the bot is doing | `sudo docker compose logs -f worker` |
+| See the api (notes, model calls) | `sudo docker compose logs -f api` |
+| Back up the database now | `sudo bash -c 'set -o pipefail; docker compose exec -T postgres pg_dump -U postgres clausetrace \| gzip > /var/backups/clausetrace/manual-$(date +%F-%H%M).sql.gz'` |
+| Update to the latest code | **Back up first (row above)**, then `git pull && sudo docker compose up -d --build` |
+| Make someone a team's Owner (prints a 24 h set-password link) | `sudo docker compose run --rm -T api node scripts/create-owner.mjs you@company.com "Team name"` |
+| Give a tester team its own dashboard link (30 days). Only while `AUTH_ALLOW_LINKS=on`; after the move use the Team page invites | `sudo docker compose run --rm -T api node scripts/invite-team.mjs "Team name"` |
+| Get a link to the Discord bot's team. Only while `AUTH_ALLOW_LINKS=on`; after the move use the Team page invites | `sudo docker compose run --rm -T api node scripts/invite-team.mjs discord-team` |
+| Restart the bot | `sudo docker compose restart worker` |
+| Change a key | edit `.env`, then `sudo docker compose up -d` |
+| Stop everything | `sudo docker compose down` (your data stays in Docker volumes) |
 
 **Backups** are written nightly to `/var/backups/clausetrace/` and kept for seven days.
 To restore one:
 
 ```bash
-gunzip -c /var/backups/clausetrace/2026-10-20.sql.gz | docker compose exec -T postgres psql -U postgres clausetrace
+gunzip -c /var/backups/clausetrace/2026-10-20.sql.gz | sudo docker compose exec -T postgres psql -U postgres clausetrace
 ```
 
 ## How the login works
 
-There are no passwords:
-- Every dashboard link the bot posts carries a token after the `#`. That part of a URL
-  is never sent to any server.
-- The dashboard keeps the token, so it stays signed in.
-- After 30 days the link expires, and the page says to type `/clausetrace dashboard`
-  for a new one.
+Everyone has an account: an email and a password (at least 10 characters).
 
-So whoever can read your team's Discord channel can open the team's dashboard, and
-nobody else can.
+- The Owner is made once with `scripts/create-owner.mjs`, which prints a one-time link
+  to set a password. It works for 24 hours.
+- Owners and Admins invite people from the **Team** page: choose a role, copy the link,
+  send it yourself (there are no invite emails). An invite link works once, for 7 days.
+- Roles: **Owner** (everything, including making Owners and renaming the team),
+  **Admin** (invites, roles, removals and reset links, but cannot change an Owner),
+  **Member** (adds the bot to calls, ends meetings, edits notes, files GitHub issues,
+  uploads documents), **Viewer** (reads everything, changes nothing).
+- Forgotten password: an Admin presses **Reset link** on the Team page and sends the link.
+  Someone who is in more than one team cannot get a reset link (the password is shared
+  across their teams). They can change it under My profile → Password while still signed in,
+  or an operator removes them from the extra team(s) so a reset link works.
+- Removing someone signs them out on their next click and closes their live view.
+- A team always keeps at least one Owner.
+
+The old `#t=` dashboard links work only while `AUTH_ALLOW_LINKS=on` is in `.env`. Leave
+it unset (off) once everyone has an account. `/clausetrace dashboard` in Discord now
+links to the sign-in page.
+
+## Moving an existing team to accounts (once)
+
+From `/opt/clausetrace/deploy`:
+
+1. Back up: `sudo bash -c 'set -o pipefail; docker compose exec -T postgres pg_dump -U postgres clausetrace | gzip > /var/backups/clausetrace/before-accounts.sql.gz'`
+   Then check it: `sudo ls -lh /var/backups/clausetrace/before-accounts.sql.gz` should be more
+   than a few KB; if not, stop. The nightly cleanup deletes backups older than 7 days, so
+   copy it somewhere else to keep it longer, e.g. `sudo cp /var/backups/clausetrace/before-accounts.sql.gz /root/`.
+2. Add `AUTH_ALLOW_LINKS=on` to `.env`, so the links people already have keep working
+   during the move.
+3. Deploy: `git pull && sudo docker compose up -d --build`
+4. Find the team's id: `sudo docker compose exec -T postgres psql -U postgres clausetrace -c "select id, name, created_at from orgs order by created_at"`
+   (the Discord bot's team is `discord-team`).
+5. Make the Owner, keeping every meeting, document and memory:
+   `sudo docker compose run --rm -T api node scripts/create-owner.mjs you@company.com "Team name" --org <id>`
+6. Open the printed link, set the password, then invite the team from the Team page.
+7. Once everyone has signed in, remove `AUTH_ALLOW_LINKS=on` from `.env` and run
+   `sudo docker compose up -d`.
 
 ## When something goes wrong
 

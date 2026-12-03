@@ -39,7 +39,7 @@ describe('with no secret configured — the development default', () => {
 });
 
 describe('with a secret configured', () => {
-  const app = () => createServer({ pool, authSecret: SECRET });
+  const app = () => createServer({ pool, authSecret: SECRET, allowLinks: true });
 
   it('refuses a request with no token', async () => {
     const res = await request(app()).get(`/api/meetings/${meetingInA}`);
@@ -110,7 +110,7 @@ describe('with a secret configured', () => {
 });
 
 describe('links and roles', () => {
-  const app = () => createServer({ pool, authSecret: SECRET });
+  const app = () => createServer({ pool, authSecret: SECRET, allowLinks: true });
 
   it('mints a 30-day viewer link for the service token’s own org', async () => {
     const res = await request(app())
@@ -153,7 +153,7 @@ describe('links and roles', () => {
 });
 
 describe('tenant gaps', () => {
-  const app = () => createServer({ pool, authSecret: SECRET, onConsume: () => {} });
+  const app = () => createServer({ pool, authSecret: SECRET, allowLinks: true, onConsume: () => {} });
 
   it('refuses to mark another org’s action item done', async () => {
     const { rows } = await pool.query(
@@ -181,6 +181,7 @@ describe('tenant gaps', () => {
     const server = createServer({
       pool,
       authSecret: SECRET,
+      allowLinks: true,
       search: async (req) => {
         scope = req.scope;
         return [];

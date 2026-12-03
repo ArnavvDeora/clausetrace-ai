@@ -11,11 +11,14 @@ import {
   Plus,
   Sparkles,
   Sun,
+  Users,
 } from 'lucide-react';
 import { PLAYBOOKS } from '@clausetrace/playbooks';
 import type { MeetingListItem } from '../api.js';
 import { linkProps, type Route } from '../nav.js';
 import type { Theme } from '../theme.js';
+import { initials } from '../speakers.js';
+import { ROLE_LABEL, roleAtLeast, useSession } from '../session.js';
 
 /** "Today, 08:12", "Yesterday, 14:00", or "19 Nov, 10:00". */
 export function whenLabel(iso: string, now = new Date()): string {
@@ -34,6 +37,9 @@ const NAV: Array<{ route: Route; label: string; icon: typeof Home }> = [
   { route: { view: 'documents' }, label: 'Team Documents', icon: FileText },
   { route: { view: 'insights' }, label: 'Team Insights', icon: BarChart3 },
 ];
+
+/** Owners and Admins only: the api refuses everyone else anyway. */
+const TEAM_NAV: { route: Route; label: string; icon: typeof Home } = { route: { view: 'team' }, label: 'Team', icon: Users };
 
 export function Sidebar({
   route,
@@ -54,6 +60,11 @@ export function Sidebar({
   onToggleTheme: () => void;
 }): JSX.Element {
   const dark = theme === 'dark';
+  const status = useSession((s) => s.status);
+  const user = useSession((s) => s.user);
+  const team = useSession((s) => s.team);
+  const role = useSession((s) => s.role);
+  const nav = status === 'user' && role !== null && roleAtLeast(role, 'admin') ? [...NAV, TEAM_NAV] : NAV;
 
   return (
     <aside
@@ -100,7 +111,7 @@ export function Sidebar({
         </a>
 
         <nav className="mt-1 flex flex-col gap-0.5">
-          {NAV.map(({ route: target, label, icon: Icon }) => {
+          {nav.map(({ route: target, label, icon: Icon }) => {
             const active = route.view === target.view;
             return (
               <a
@@ -173,7 +184,31 @@ export function Sidebar({
         )}
       </div>
 
-      <div className="border-t border-edge p-3">
+      <div className="flex flex-col gap-1 border-t border-edge p-3">
+        {status === 'user' && user !== null && role !== null && team !== null && (
+          <a
+            {...linkProps({ view: 'profile' })}
+            aria-label="My profile"
+            title="My profile"
+            aria-current={route.view === 'profile' ? 'page' : undefined}
+            className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 hover:bg-ink-chip ${open ? '' : 'justify-center'}`}
+          >
+            <span
+              aria-hidden="true"
+              className="flex size-7 flex-none items-center justify-center rounded-full bg-signal-info/20 text-[11px] font-semibold text-signal-info"
+            >
+              {initials(user.name || user.email)}
+            </span>
+            {open && (
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-medium text-fg-bright">{user.name || user.email}</span>
+                <span className="block truncate text-[11px] text-fg-faint">
+                  {ROLE_LABEL[role]} · {team.name}
+                </span>
+              </span>
+            )}
+          </a>
+        )}
         <button
           type="button"
           onClick={onToggleTheme}

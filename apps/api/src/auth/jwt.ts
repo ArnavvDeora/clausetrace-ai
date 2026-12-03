@@ -3,13 +3,19 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 export interface Claims {
   /** The tenant. Every org-scoped read and write is keyed to this (§6). */
   org: string;
+  /** A user id for `kind: 'user'`; 'link' for a legacy viewer link; free text for a service. */
   sub?: string;
   exp?: number;
   /**
-   * `service` is the bot: it opens meetings and mints links. `viewer` is a person who
-   * opened a link. Absent means service, so tokens minted before roles keep working.
+   * `service` is the bot: it opens meetings and mints links. `viewer` without `kind` is a
+   * legacy dashboard link. With `kind: 'user'` it is the account's role at sign-in —
+   * informational only: the api reads the current role from the database.
+   * Absent means service, so tokens minted before roles keep working.
    */
-  role?: 'service' | 'viewer';
+  role?: 'service' | 'viewer' | 'owner' | 'admin' | 'member';
+  /** users.token_version at sign-in; a password change bumps it and ends the session. */
+  tv?: number;
+  kind?: 'user';
 }
 
 export type VerifyResult =

@@ -17,6 +17,13 @@ describe('signJwt', () => {
     const result = verifyJwt(token, SECRET);
     expect(result.ok && result.claims).toMatchObject({ org: ORG, sub: 'priya' });
   });
+
+  it('carries an account’s claims: user id, role, token version and kind', () => {
+    const sub = '3f8a1c2e-0000-4000-8000-0000000000aa';
+    const token = signJwt({ org: ORG, sub, role: 'admin', tv: 3, kind: 'user' }, SECRET, 7 * 86_400);
+    const result = verifyJwt(token, SECRET);
+    expect(result.ok && result.claims).toMatchObject({ org: ORG, sub, role: 'admin', tv: 3, kind: 'user' });
+  });
 });
 
 describe('verifyJwt', () => {

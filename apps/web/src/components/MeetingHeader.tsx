@@ -17,6 +17,7 @@ import { SuggestionBar } from './SuggestionBar.js';
 import { requestIncidentState } from '../socket/client.js';
 import { PostmortemDialog } from './PostmortemDialog.js';
 import { initials, speakerAvatar, speakerOrder } from '../speakers.js';
+import { useCan } from '../session.js';
 
 /**
  * One line: what the meeting is, who is in it, and what can be done to it. The
@@ -29,6 +30,7 @@ export function MeetingHeader({
   apiUrl: string;
   meetingId: string;
 }): JSX.Element {
+  const can = useCan('member');
   const meeting = useMeetingStore((s) => s.meeting);
   const connection = useMeetingStore((s) => s.connection);
   const health = useMeetingStore((s) => s.health);
@@ -247,7 +249,8 @@ export function MeetingHeader({
           {!ended ? (
             <button
               type="button"
-              disabled={closing || meeting === null}
+              disabled={closing || meeting === null || !can.allowed}
+              title={can.allowed ? undefined : can.reason}
               onClick={() => {
                 setClosing(true);
                 void closeMeeting(apiUrl, meetingId)

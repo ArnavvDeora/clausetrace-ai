@@ -39,7 +39,7 @@ afterAll(async () => {
 });
 
 function app(over: Partial<ServerDeps> = {}) {
-  return createServer({ pool, authSecret: SECRET, ...over });
+  return createServer({ pool, authSecret: SECRET, allowLinks: true, ...over });
 }
 
 describe('POST /api/brief', () => {

@@ -102,6 +102,8 @@ export interface IncidentState {
   dismissedRecommendations: string[];
   lastSeq: string | null;
   connection: ConnectionStatus;
+  /** The api refused this meeting to a signed-in person: it belongs to another team, or is not there. */
+  accessDenied: boolean;
 }
 
 export function emptyState(): IncidentState {
@@ -133,6 +135,7 @@ export function emptyState(): IncidentState {
     dismissedRecommendations: [],
     lastSeq: null,
     connection: 'connecting',
+    accessDenied: false,
   };
 }
 
@@ -267,6 +270,7 @@ interface MeetingStore extends IncidentState {
   enqueue(event: ServerEvent): void;
   flush(): void;
   setConnection(status: ConnectionStatus): void;
+  setAccessDenied(): void;
   setMeeting(meta: MeetingMeta): void;
   /** meeting:closed — the earliest close time wins, so a replay never moves it. */
   setClosed(closedAt: string): void;
@@ -300,6 +304,10 @@ export const useMeetingStore = create<MeetingStore>((set) => ({
 
   setConnection(status) {
     set({ connection: status });
+  },
+
+  setAccessDenied() {
+    set({ accessDenied: true });
   },
 
   setClosed(closedAt) {

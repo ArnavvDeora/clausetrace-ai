@@ -1,5 +1,6 @@
 import { useState, type JSX } from 'react';
 import type { AgendaItem } from '@clausetrace/shared';
+import { useCan } from '../session.js';
 
 const STATUS: Record<AgendaItem['status'], { mark: string; label: string; tone: string }> = {
   pending: { mark: '○', label: 'Not yet', tone: 'text-fg-ghost' },
@@ -22,6 +23,7 @@ export function AgendaPanel({
   onChange: (texts: string[]) => Promise<void>;
   onHighlight: (segmentIds: string[]) => void;
 }): JSX.Element {
+  const can = useCan('member');
   const [draft, setDraft] = useState('');
   const decided = items.filter((i) => i.status === 'decided').length;
   const texts = items.map((i) => i.text);
@@ -53,14 +55,16 @@ export function AgendaPanel({
                   {item.text}
                 </button>
                 <span className={`flex-none rounded-full bg-ink-panel px-2 py-0.5 text-[10px] font-semibold uppercase ${s.tone}`}>{s.label}</span>
-                <button
-                  type="button"
-                  aria-label={`Remove ${item.text}`}
-                  onClick={() => void onChange(texts.filter((t) => t !== item.text))}
-                  className="flex-none px-1 text-[12px] text-fg-ghost opacity-0 hover:text-fg-mid focus:opacity-100 group-hover:opacity-100"
-                >
-                  ×
-                </button>
+                {can.allowed && (
+                  <button
+                    type="button"
+                    aria-label={`Remove ${item.text}`}
+                    onClick={() => void onChange(texts.filter((t) => t !== item.text))}
+                    className="flex-none px-1 text-[12px] text-fg-ghost opacity-0 hover:text-fg-mid focus:opacity-100 group-hover:opacity-100"
+                  >
+                    ×
+                  </button>
+                )}
               </li>
             );
           })}
@@ -80,6 +84,8 @@ export function AgendaPanel({
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Add an item…"
           maxLength={200}
+          disabled={!can.allowed}
+          title={can.allowed ? undefined : can.reason}
           className="w-full rounded-xl border border-edge bg-ink-sunken px-3 py-2 text-[12px] text-fg placeholder:text-fg-ghost focus:border-signal-info focus:outline-none"
         />
       </form>

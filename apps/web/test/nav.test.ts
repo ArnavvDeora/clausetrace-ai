@@ -66,3 +66,19 @@ describe('whenLabel', () => {
     expect(whenLabel(new Date(2026, 10, 19, 10, 0).toISOString(), now)).not.toMatch(/Today|Yesterday/);
   });
 });
+
+describe('account routes', () => {
+  it('reads invite and reset tokens from the fragment, and account views from the query', () => {
+    expect(parseRoute('', '#invite=abc')).toEqual({ view: 'invite', token: 'abc' });
+    expect(parseRoute('?meeting=m-1', '#reset=xyz')).toEqual({ view: 'setPassword', token: 'xyz' });
+    expect(parseRoute('?view=signin')).toEqual({ view: 'signin' });
+    expect(parseRoute('?view=team')).toEqual({ view: 'team' });
+    expect(parseRoute('?view=profile')).toEqual({ view: 'profile' });
+  });
+
+  it('links to them', () => {
+    expect(hrefFor({ view: 'team' })).toBe('/?view=team');
+    expect(hrefFor({ view: 'profile' })).toBe('/?view=profile');
+    expect(hrefFor({ view: 'signin' })).toBe('/?view=signin');
+  });
+});

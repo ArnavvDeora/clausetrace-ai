@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { useMeetingStore } from '../src/store/meetingStore.js';
 import { App } from '../src/App.js';
+import { useSession } from '../src/session.js';
 
 // The dashboard tests are about layout, not the socket; a real connection would only
 // leave reconnect timers running after the file finishes.
@@ -11,6 +12,7 @@ vi.mock('../src/socket/client.js', () => ({
 }));
 
 beforeEach(() => {
+  useSession.setState({ status: 'open', notice: null });
   window.history.pushState({}, '', '/?meeting=i-1');
   useMeetingStore.getState().reset();
   vi.stubGlobal(
@@ -88,16 +90,35 @@ describe('App tabs', () => {
   });
 });
 
-describe('an expired link', () => {
-  it('says how to get a new one instead of showing an empty room', async () => {
+describe('a link session', () => {
+  it('can reach the sign-in page', () => {
+    useSession.setState({ status: 'link', notice: null });
+    window.history.pushState({}, '', '/?view=signin');
+    render(<App />);
+    expect(screen.getByRole('heading', { name: /sign in to clausetrace/i })).toBeInTheDocument();
+  });
+});
+
+describe('a meeting the api refuses to a signed-in person', () => {
+  it('says the meeting is not in their team instead of showing an empty room', () => {
+    useSession.setState({ status: 'user', notice: null });
+    useMeetingStore.getState().setAccessDenied();
+    render(<App />);
+    expect(screen.getByRole('alert')).toHaveTextContent("This meeting isn't in your team");
+    expect(screen.queryByLabelText('Live transcript')).not.toBeInTheDocument();
+  });
+});
+
+describe('a refused token', () => {
+  it('signs out and offers the sign-in page with the reason', async () => {
     const { UNAUTHORISED } = await import('../src/auth.js');
     const { act } = await import('@testing-library/react');
     render(<App />);
     act(() => {
       window.dispatchEvent(new Event(UNAUTHORISED));
     });
-    expect(screen.getByRole('heading', { name: /link has expired/i })).toBeInTheDocument();
-    expect(screen.getByText('/clausetrace dashboard')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /sign in to clausetrace/i })).toBeInTheDocument();
+    expect(screen.getByText('Your session has ended. Sign in again.')).toBeInTheDocument();
   });
 });
 

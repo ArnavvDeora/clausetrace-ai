@@ -24,6 +24,27 @@ describe('the link token', () => {
     expect(window.location.search).toBe('?meeting=m1');
   });
 
+  it('does not replace an account session; the fragment is still scrubbed', () => {
+    const account = token({ org: 'org-1', sub: 'u1', kind: 'user' });
+    localStorage.setItem('clausetrace.token', account);
+    window.history.pushState({}, '', `/?meeting=m1#t=${token({ org: 'org-2', role: 'viewer' })}`);
+
+    captureToken();
+
+    expect(authToken()).toBe(account);
+    expect(localStorage.getItem('clausetrace.token')).toBe(account);
+    expect(window.location.hash).toBe('');
+    expect(window.location.search).toBe('?meeting=m1');
+  });
+
+  it('still replaces another link, and takes the link when there is no session', () => {
+    localStorage.setItem('clausetrace.token', token({ org: 'org-1', role: 'viewer' }));
+    const fresh = token({ org: 'org-2', role: 'viewer' });
+    window.history.pushState({}, '', `/#t=${fresh}`);
+    captureToken();
+    expect(authToken()).toBe(fresh);
+  });
+
   it('survives a reload with no fragment', () => {
     window.history.pushState({}, '', `/#t=${token({ org: 'org-1' })}`);
     captureToken();

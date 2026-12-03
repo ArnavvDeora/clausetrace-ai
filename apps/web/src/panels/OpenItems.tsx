@@ -1,6 +1,7 @@
 import { useState, type JSX } from 'react';
 import { Circle } from 'lucide-react';
 import type { OpenActionItem } from '../api.js';
+import { useCan } from '../session.js';
 
 /** What earlier meetings promised and nobody has closed — the first thing a team should see. */
 export function OpenItems({
@@ -10,6 +11,7 @@ export function OpenItems({
   items: OpenActionItem[];
   onDone: (id: string) => Promise<void>;
 }): JSX.Element | null {
+  const can = useCan('member');
   const [done, setDone] = useState<Set<string>>(new Set());
   const open = items.filter((i) => !done.has(i.id));
   if (open.length === 0) return null;
@@ -28,9 +30,10 @@ export function OpenItems({
             <button
               type="button"
               aria-label={`Mark done: ${i.text}`}
-              title="Mark done"
+              title={can.allowed ? 'Mark done' : can.reason}
+              disabled={!can.allowed}
               onClick={() => void onDone(i.id).then(() => setDone((s) => new Set(s).add(i.id)))}
-              className="mt-0.5 flex-none text-fg-faint hover:text-signal-ok"
+              className="mt-0.5 flex-none text-fg-faint hover:text-signal-ok disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Circle className="size-4" />
             </button>
