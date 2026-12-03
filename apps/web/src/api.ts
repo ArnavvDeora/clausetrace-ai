@@ -1,6 +1,6 @@
 import { apiFetch } from './auth.js';
 import type { PlaybookId } from '@clausetrace/playbooks';
-import type { MeetingNotes } from '@clausetrace/shared';
+import type { DocumentKind, MeetingNotes } from '@clausetrace/shared';
 import type { MeetingMeta } from './store/meetingStore.js';
 
 export interface StoredPostmortem {
@@ -126,7 +126,7 @@ export async function setAgenda(apiUrl: string, meetingId: string, items: string
  */
 export async function startMeeting(
   apiUrl: string,
-  input: { orgId: string; title: string; meetingUrl: string; agenda?: string[] },
+  input: { orgId: string; title: string; meetingUrl: string; agenda?: string[]; documentIds?: string[] },
 ): Promise<string> {
   const res = await apiFetch(`${apiUrl}/api/meetings`, {
     method: 'POST',
@@ -225,6 +225,8 @@ export interface DocumentItem {
   pages: number | null;
   passages: number;
   uploadedAt: string;
+  kind: DocumentKind;
+  summary?: string | null;
   /** The opening of the first passage. Present in the list, absent right after an upload. */
   excerpt?: string | null;
 }
@@ -240,8 +242,9 @@ export async function uploadDocument(
   apiUrl: string,
   orgId: string,
   file: File,
+  kind?: DocumentKind,
 ): Promise<{ document: DocumentItem; created: boolean }> {
-  const res = await apiFetch(`${apiUrl}/api/documents?name=${encodeURIComponent(file.name)}&orgId=${orgId}`, {
+  const res = await apiFetch(`${apiUrl}/api/documents?name=${encodeURIComponent(file.name)}&orgId=${orgId}${kind ? `&kind=${kind}` : ''}`, {
     method: 'POST',
     headers: { 'content-type': 'application/octet-stream' },
     body: file,
@@ -254,6 +257,48 @@ export async function uploadDocument(
   return { document, created: res.status === 201 };
 }
 
+export async function setDocumentKind(apiUrl: string, orgId: string, id: string, kind: DocumentKind): Promise<DocumentItem> {
+  const res = await apiFetch(`${apiUrl}/api/documents/${id}?orgId=${orgId}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ kind }),
+  });
+  await expectOk(res, 'set document kind');
+  return ((await res.json()) as { document: DocumentItem }).document;
+}
+
+export interface MeetingDocument {
+  id: string;
+  filename: string;
+  kind: DocumentKind;
+  summary: string | null;
+  excerpt: string | null;
+  uploadedAt: string;
+  attachedAt: string;
+  attachedBy: string | null;
+}
+
+export async function fetchMeetingDocuments(apiUrl: string, meetingId: string): Promise<MeetingDocument[]> {
+  const res = await apiFetch(`${apiUrl}/api/meetings/${meetingId}/documents`);
+  await expectOk(res, 'fetch meeting documents');
+  return (await res.json()) as MeetingDocument[];
+}
+
+export async function attachDocument(apiUrl: string, meetingId: string, documentId: string): Promise<MeetingDocument[]> {
+  const res = await apiFetch(`${apiUrl}/api/meetings/${meetingId}/documents`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ documentId }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { documents?: MeetingDocument[]; message?: string; error?: string };
+  if (!res.ok || body.documents === undefined) throw new Error(body.message ?? body.error ?? `status ${res.status}`);
+  return body.documents;
+}
+
+export async function detachDocument(apiUrl: string, meetingId: string, documentId: string): Promise<void> {
+  const res = await apiFetch(`${apiUrl}/api/meetings/${meetingId}/documents/${documentId}`, { method: 'DELETE' });
+  await expectOk(res, 'detach document');
+}
 export async function deleteDocument(apiUrl: string, orgId: string, id: string): Promise<void> {
   const res = await apiFetch(`${apiUrl}/api/documents/${id}?orgId=${orgId}`, { method: 'DELETE' });
   await expectOk(res, 'delete document');

@@ -10,6 +10,8 @@ import {
   markItemDone,
   setAgenda,
   startMeeting,
+  attachDocument,
+  uploadDocument,
 } from '../src/api.js';
 
 afterEach(() => {
@@ -166,5 +168,27 @@ describe('startMeeting', () => {
     expect(await startMeeting('http://api.test', { orgId: 'o', title: 't', meetingUrl: 'https://meet.google.com/a' })).toBe('m-1');
     stubFetch({ status: 501, body: { error: 'recall_not_configured' } });
     await expect(startMeeting('http://api.test', { orgId: 'o', title: 't', meetingUrl: 'https://meet.google.com/a' })).rejects.toThrow('recall_not_configured');
+  });
+});
+
+describe('meeting documents api', () => {
+  it('attaches a document and returns the meeting’s list', async () => {
+    const fn = vi.fn(async () => new Response(JSON.stringify({ documents: [{ id: 'd1' }] }), { status: 201 }));
+    vi.stubGlobal('fetch', fn);
+    const list = await attachDocument('http://api', 'm1', 'd1');
+    expect(list).toEqual([{ id: 'd1' }]);
+    expect(fn).toHaveBeenCalledWith('http://api/api/meetings/m1/documents', expect.objectContaining({ method: 'POST', body: JSON.stringify({ documentId: 'd1' }) }));
+  });
+
+  it('says why an attach was refused', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'too_many_documents', message: 'A meeting can have up to 10 documents.' }), { status: 409 })));
+    await expect(attachDocument('http://api', 'm1', 'd1')).rejects.toThrow('A meeting can have up to 10 documents.');
+  });
+
+  it('sends the kind with an upload', async () => {
+    const fn = vi.fn(async () => new Response(JSON.stringify({ document: { id: 'd1' } }), { status: 201 }));
+    vi.stubGlobal('fetch', fn);
+    await uploadDocument('http://api', 'o1', new File(['x'], 'a.md'), 'design');
+    expect((fn.mock.calls[0] as unknown[])[0]).toBe('http://api/api/documents?name=a.md&orgId=o1&kind=design');
   });
 });
