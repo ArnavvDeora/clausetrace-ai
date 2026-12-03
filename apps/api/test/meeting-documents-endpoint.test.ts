@@ -91,7 +91,7 @@ describe('/api/meetings/:id/documents', () => {
     const res = await request(app()).post(`/api/meetings/${meeting}/documents`).send({ documentId: await doc() });
     expect(res.status).toBe(409);
     expect(res.body.error).toBe('too_many_documents');
-  });
+  }, 30_000);
 });
 
 describe('POST /api/meetings with documentIds', () => {

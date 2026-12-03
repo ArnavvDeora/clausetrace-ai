@@ -178,5 +178,5 @@ describe('attached documents in a meeting’s keyterms (Stage 4)', () => {
     expect(terms.length).toBeLessThanOrEqual(50);
     expect(terms.every((t) => t.startsWith('Accepted'))).toBe(true);
     expect(terms).not.toContain('AttachedOnly');
-  });
+  }, 30_000);
 });

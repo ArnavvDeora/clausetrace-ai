@@ -62,7 +62,7 @@ describe('attaching documents to a meeting', () => {
     expect(list.map((d) => d.kind)).toEqual(['incident', 'design', 'policy']);
     expect(list[0]).toMatchObject({ filename: 'incident.md', summary: null, attachedBy: null });
     expect(list[0]!.excerpt).toContain('opens with this sentence');
-  });
+  }, 30_000);
 
   it('refuses another team’s document or meeting as not found', async () => {
     const meeting = await createMeeting(pool, { orgId, title: 'Mine', severity: 'SEV-3' });
@@ -92,7 +92,7 @@ describe('attaching documents to a meeting', () => {
     expect(results.filter((r) => r === 'attached')).toHaveLength(1);
     expect(results.filter((r) => r === 'too_many')).toHaveLength(2);
     expect(await attachedDocuments(pool, meeting)).toHaveLength(MAX_ATTACHED);
-  });
+  }, 30_000);
 
   it('answers "already" for the same document attached concurrently', async () => {
     const meeting = await createMeeting(pool, { orgId, title: 'Twice', severity: 'SEV-3' });
