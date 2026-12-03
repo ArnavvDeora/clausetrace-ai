@@ -140,9 +140,9 @@ Check after deploy:
 
     sudo docker compose exec -T postgres psql -U postgres clausetrace -c "select count(*) from action_items" -c "select count(*) from tasks where notes_key like 'legacy:%'"
 
-The two counts match. To see a live notes → task round trip without a call:
-
-    sudo docker compose run --rm -T api node scripts/replay-notes.mjs --email you@company.com fixtures/tasks-replay.notes.json --close
+The two counts match (the second is 0 if you had no action items before). Do not run
+`scripts/replay-notes.mjs` against production: it writes a real meeting with junk tasks, and
+refuses to run unless `REPLAY_ALLOW=1` is set, for test and development databases only.
 
 ## When something goes wrong
 

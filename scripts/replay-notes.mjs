@@ -2,7 +2,7 @@
 // functions the live notes save and the close pass use (saveLiveNotes, then
 // closeMeeting + saveOutcomes). For the tasks e2e test and for checking a deploy.
 //
-//   node scripts/replay-notes.mjs --email you@company.com fixtures/tasks-replay.notes.json [--close]
+//   REPLAY_ALLOW=1 node scripts/replay-notes.mjs --email you@company.com fixtures/tasks-replay.notes.json [--close]
 //
 // Imports the BUILT api: pnpm -r --filter "./packages/*" --filter "./apps/*" build.
 import { readFile } from 'node:fs/promises';
@@ -10,6 +10,13 @@ import { createPool } from '../apps/api/dist/db/pool.js';
 import { runMigrations } from '../apps/api/dist/db/migrate.js';
 import { closeMeeting, createMeeting } from '../apps/api/dist/db/meetings.js';
 import { saveLiveNotes, saveOutcomes } from '../apps/api/dist/db/notes.js';
+
+// It writes a real meeting with real tasks into the member's team. Never point it at production.
+if (process.env.REPLAY_ALLOW !== '1') {
+  console.error('replay-notes writes a real "Tasks replay" meeting and tasks into the database it connects to.');
+  console.error('Run it only against a test or development database, with REPLAY_ALLOW=1 set.');
+  process.exit(1);
+}
 
 const args = process.argv.slice(2);
 const at = args.indexOf('--email');

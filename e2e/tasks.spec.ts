@@ -45,7 +45,7 @@ test.describe.serial('tasks', () => {
     const replay = execFileSync(
       process.execPath,
       ['scripts/replay-notes.mjs', '--email', OWNER_EMAIL, 'fixtures/tasks-replay.notes.json', '--close'],
-      { cwd: ROOT, encoding: 'utf8' },
+      { cwd: ROOT, encoding: 'utf8', env: { ...process.env, REPLAY_ALLOW: '1' } },
     );
     expect(replay).toMatch(/Meeting: [0-9a-f-]{36}/);
 
