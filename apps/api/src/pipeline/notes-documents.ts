@@ -1,5 +1,6 @@
 import { citationLabel, type AgendaItem } from '@clausetrace/shared';
 import type { PassageCandidate } from '../db/meeting-documents.js';
+import { defang, quoted } from './untrusted.js';
 
 /** Spec §4: at most 3 short passages, at most 600 characters in all. */
 export const MAX_PASSAGES = 3;
@@ -85,12 +86,6 @@ export function pickPassages(
     text: bestWindow(c.text, c.query, each),
   }));
 }
-
-/** Document text is untrusted: no `<` survives (no tag can open), and each passage stays on one line. */
-const defang = (text: string): string => text.replaceAll('<', '‹').replace(/\s+/g, ' ').trim();
-
-/** Inside its quotes a passage may not close them, so it cannot fake a [D2] or a transcript header on its line. */
-const quoted = (text: string): string => defang(text).replaceAll('"', '”');
 
 /** The notes call's view of the attached documents; empty when there is nothing to show. */
 export function documentsBlock(passages: CitedPassage[]): string {
