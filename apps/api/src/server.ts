@@ -6,6 +6,7 @@ import { PLAYBOOK_IDS, type PlaybookId } from '@clausetrace/playbooks';
 import type { Match, SearchRequest } from './retrieval/search.js';
 import {
   createMeeting,
+  discardMeeting,
   getMeeting,
   setConsentMessageId,
   setMeetingType,
@@ -515,15 +516,35 @@ export function createServer(deps: ServerDeps = {}): Express {
           return;
         }
         const id = await createMeeting(pool, { ...meeting, orgId });
-        // Before the meeting is announced: its first notes update should know the agenda.
-        if (agenda !== undefined && agenda.length > 0) {
-          await saveAgenda(pool, id, mergeAgenda(agenda, []));
+        // Nothing below may leave a half-built meeting: it is not announced yet, so no worker or
+        // bot knows it, and a failure removes it again.
+        const attachedIds: string[] = [];
+        let refused: 'not_found' | 'too_many' | null = null;
+        try {
+          // Before the meeting is announced: its first notes update should know the agenda.
+          if (agenda !== undefined && agenda.length > 0) {
+            await saveAgenda(pool, id, mergeAgenda(agenda, []));
+          }
+          // Before the meeting is announced: the brief and the join keyterms read them.
+          for (const documentId of wanted) {
+            const result = await attachDocument(pool, { orgId, meetingId: id, documentId, attachedBy: principalOf(req)?.userId ?? null });
+            if (result === 'attached' || result === 'already') attachedIds.push(documentId);
+            else {
+              refused = result;
+              break;
+            }
+          }
+        } catch (err: unknown) {
+          await discardMeeting(pool, id, orgId).catch(() => undefined);
+          throw err;
         }
-        // Before the meeting is announced: the brief and the join keyterms read them.
-        for (const documentId of wanted) {
-          await attachDocument(pool, { orgId, meetingId: id, documentId, attachedBy: principalOf(req)?.userId ?? null });
+        if (refused !== null) {
+          await discardMeeting(pool, id, orgId);
+          if (refused === 'too_many') res.status(409).json({ error: 'too_many_documents' });
+          else res.status(400).json({ error: 'unknown_document' });
+          return;
         }
-        if (wanted.length > 0) deps.onDocumentsAttached?.(id, wanted);
+        if (attachedIds.length > 0) deps.onDocumentsAttached?.(id, attachedIds);
         if (meetingUrl === undefined) {
           deps.onMeetingOpened?.(id, parsed.data.channelId ?? null);
           res.status(201).json({ id });

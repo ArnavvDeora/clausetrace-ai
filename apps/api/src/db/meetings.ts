@@ -94,6 +94,11 @@ export async function setConsentMessageId(
   ]);
 }
 
+/** Removes a meeting that was created a moment ago and never announced; what hangs off it goes with it. */
+export async function discardMeeting(pool: Pool, meetingId: string, orgId: string): Promise<void> {
+  await pool.query('delete from meetings where id = $1 and org_id = $2', [meetingId, orgId]);
+}
+
 /**
  * Closes an open meeting. The `closed_at is null` guard makes this idempotent-safe:
  * a second call affects no rows and returns null, which the endpoint maps to 409.
