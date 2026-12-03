@@ -30,7 +30,8 @@ import { answerQuestion } from './qa.js';
 import { createNotesEngine, type NotesEngine } from './pipeline/notes.js';
 import { createClassifier, type Classifier } from './pipeline/classify.js';
 import { createContradictionChecker, DOCUMENT_CANDIDATES, type ContradictionChecker } from './pipeline/contradict.js';
-import { nearestPassages } from './db/documents.js';
+import { documentPassages, nearestPassages, readDocument, saveSummaryIfMissing } from './db/documents.js';
+import { createDocumentSummarizer, SUMMARY_INPUT_PASSAGES } from './pipeline/document-summary.js';
 import { loadEmbedder } from '@clausetrace/embed';
 import { chooseGenerator, loadKeyterms, LlmPostmortemGenerator, warmTagger } from '@clausetrace/nlp';
 import { search, type Match } from './retrieval/search.js';
@@ -391,6 +392,14 @@ const briefer = createBriefer({
     ),
 });
 
+const summarizer = createDocumentSummarizer({
+  llm,
+  read: (id) => readDocument(pool, id),
+  passages: async (id) => (await documentPassages(pool, id, SUMMARY_INPUT_PASSAGES)).map((p) => p.text),
+  save: async (id, text) => void (await saveSummaryIfMissing(pool, id, text)),
+  onError: (documentId, err) => console.error(JSON.stringify({ msg: 'document summary failed', documentId }), err),
+});
+
 /** In the background: the meeting is open and the room is filling while this is written. */
 async function briefMeeting(meetingId: string): Promise<void> {
   const meeting = await getMeeting(pool, meetingId);
@@ -541,6 +550,10 @@ const httpServer = createHttpServer(
     search: (req) => search({ pool, embedder }, req),
     ask: (q) => answerQuestion({ llm, search: (req) => search({ pool, embedder }, req) }, q),
     brief: (q) => briefer.brief(q),
+    // On attach, one call makes each new document's summary (spec §4); the brief waits for it.
+    onDocumentsAttached: (_meetingId, ids) => {
+      for (const id of ids) void summarizer.ensure(id);
+    },
     onTaskChanged: broadcastTask,
     ...(tickets ? { tickets } : {}),
     onAgendaChanged: (meetingId, items) =>
