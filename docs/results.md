@@ -233,6 +233,6 @@ That distinction is worth stating plainly in the write-up, because "not measured
 | passages sent (max per notes call) | n/a | n/a | 0 | 0 |
 | rate-limit waits / failed updates | 5 / 0 | 3 / 0 | 4 / 0 | 5 / 0 |
 
-Conflict in both (b) runs: . An earlier (b)-style run gave  for the same decision and 1 passage sent. Document terms in the repair dictionary: 18 (including Razorpay, Nginx, Sentry, t3.medium). The Redis TTL conflict (60 s vs 300 s) was not found in any run.
+Conflict in both (b) runs: `contradicts · design doc · Tokens · Access tokens expire in one hour and refresh tokens last thirty days`. An earlier (b)-style run gave `updates` for the same decision and 1 passage sent. Document terms in the repair dictionary: 18 (including Razorpay, Nginx, Sentry, t3.medium). The Redis TTL conflict (60 s vs 300 s) was not found in any run.
 
 These are single live runs on a free model, and differences of one item (20 points on 5 decisions) are within run-to-run noise; they do not show that the document helps or hurts the notes. In both (b) runs no passage reached the notes call (the selector found nothing above its similarity floor for those updates), so the (b) notes differ from (a) only by the document's terms in the repair dictionary, which also means the lower glossary-term counts in (b) are not explained by passages.
