@@ -21,6 +21,7 @@ import { PLAYBOOKS, type MemoryKind, type PlaybookId } from '@clausetrace/playbo
 import type { DocSource, Match, SearchRequest } from '../retrieval/search.js';
 import { activeEntities, upsertEntities } from '../db/entities.js';
 import type { EnrichmentPolicy } from './queue.js';
+import type { TeamGlossary } from '../glossary/cache.js';
 
 const SOURCES: Record<MemoryKind, DocSource[]> = {
   corpus: ['MINED_PUBLIC', 'SYNTHETIC', 'AUTHORED'],
@@ -46,6 +47,12 @@ export interface EnricherDeps {
   meetingId: string;
   extractor: EntityExtractor;
   keyterms: string[];
+  /**
+   * This meeting's team glossary (spec §3), read per line: its sounds-like spellings are
+   * repaired after the built-in aliases, and its accepted terms join the dictionary.
+   * Absent, repair is exactly what it was.
+   */
+  teamGlossary?: () => TeamGlossary;
   search: (req: SearchRequest) => Promise<Match[]>;
   emit: (event: ServerEvent) => void;
   /**
@@ -114,7 +121,11 @@ export function createEnricher(deps: EnricherDeps): Enricher {
       // Redaction first (§6), then repair: repairing a secret would be pointless, and
       // the dictionary should never see one.
       const { clean, redactions } = redact(text);
-      return { text: repair(clean, deps.keyterms), redactions };
+      const team = deps.teamGlossary?.();
+      if (team === undefined || (team.terms.length === 0 && team.rules.length === 0)) {
+        return { text: repair(clean, deps.keyterms), redactions };
+      }
+      return { text: repair(clean, [...team.terms, ...deps.keyterms], team.rules), redactions };
     },
 
     async enrich(segments, policy = { retrieval: true }, nowMs = Date.now()) {

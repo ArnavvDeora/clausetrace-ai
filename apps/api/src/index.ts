@@ -2,6 +2,8 @@ import { createServer as createHttpServer } from 'node:http';
 import { consumeAsrHealth, consumeSourceStatus, createRedis, lastEntryMs, publishClosure, publishControl } from '@clausetrace/bus';
 import { createServer } from './server.js';
 import { ingestDocument } from './documents/ingest.js';
+import { acceptedTerms } from './db/glossary-terms.js';
+import { createGlossaryCache, EMPTY_GLOSSARY, RULES_CAP } from './glossary/cache.js';
 import { suggestFromDocument, suggestFromMeeting, withSuggestions } from './glossary/suggest.js';
 import { platformsFromEnv } from './integrations/config.js';
 import { createPool } from './db/pool.js';
@@ -79,6 +81,13 @@ console.log(
 );
 
 const keyterms = await loadKeyterms();
+
+// Each team's glossary, for repair and the notes prompt: per team, never shared, and
+// refreshed on every edit (onGlossaryChanged) as well as when a meeting starts.
+const glossaries = createGlossaryCache({
+  load: (orgId) => acceptedTerms(pool, orgId, RULES_CAP),
+  onError: (err) => console.error(JSON.stringify({ msg: 'glossary load failed' }), err),
+});
 
 // Notes and the meeting type need a model; without one a meeting still runs with
 // transcript, entities and matches, which is announced here rather than discovered.
@@ -166,11 +175,22 @@ function consume(meetingId: string): void {
     queue.raiseFloor(3);
   });
 
+  // The team's sounds-like spellings, loaded before the first line arrives when it can be.
+  let teamOrg: string | null = null;
+  void getMeeting(pool, meetingId)
+    .then((m) => {
+      if (m === null) return;
+      teamOrg = m.orgId;
+      return glossaries.refresh(m.orgId);
+    })
+    .catch((err: unknown) => console.error(JSON.stringify({ msg: 'glossary load failed', meetingId }), err));
+
   const enricher = createEnricher({
     pool,
     meetingId,
     extractor,
     keyterms,
+    teamGlossary: () => (teamOrg === null ? EMPTY_GLOSSARY : glossaries.get(teamOrg)),
     search: (req) => search({ pool, embedder }, req),
     emit: broadcast,
     // A meeting that cannot be read is not searched unscoped: that would reach into
