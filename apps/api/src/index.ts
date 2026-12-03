@@ -2,6 +2,7 @@ import { createServer as createHttpServer } from 'node:http';
 import { consumeAsrHealth, consumeSourceStatus, createRedis, lastEntryMs, publishClosure, publishControl } from '@clausetrace/bus';
 import { createServer } from './server.js';
 import { ingestDocument } from './documents/ingest.js';
+import { suggestFromDocument, suggestFromMeeting, withSuggestions } from './glossary/suggest.js';
 import { platformsFromEnv } from './integrations/config.js';
 import { createPool } from './db/pool.js';
 import { runMigrations } from './db/migrate.js';
@@ -413,6 +414,15 @@ function meetingClosed(
   notesEngines.delete(meetingId);
   classifiers.delete(meetingId);
   checkers.delete(meetingId);
+  // The glossary page's suggestions (spec §3): regex over the final lines, no model, and
+  // nothing waits on it, for every kind of close.
+  void suggestFromMeeting(pool, meetingId)
+    .then((terms) => {
+      if (terms > 0) console.log(JSON.stringify({ msg: 'glossary suggested', meetingId, terms }));
+    })
+    .catch((err: unknown) =>
+      console.error(JSON.stringify({ msg: 'glossary suggestion failed', source: 'meeting', meetingId }), err),
+    );
   // A meeting left open for half a day by a crash: closed, but no model is spent on it.
   if (info.reason === 'stale') {
     void saveOutcomes(pool, meetingId)
@@ -487,7 +497,11 @@ const httpServer = createHttpServer(
     allowLinks,
     // gateway is assigned below, before the server accepts its first request.
     onMemberRemoved: (userId, orgId) => gateway.disconnectUser(userId, orgId),
-    documents: { ingest: (orgId, filename, bytes) => ingestDocument({ pool, embedder }, { orgId, filename, bytes }) },
+    documents: withSuggestions(
+      { ingest: (orgId, filename, bytes) => ingestDocument({ pool, embedder }, { orgId, filename, bytes }) },
+      (orgId, documentId) => suggestFromDocument(pool, orgId, documentId),
+      (err) => console.error(JSON.stringify({ msg: 'glossary suggestion failed', source: 'document' }), err),
+    ),
     onConsume: consume,
     search: (req) => search({ pool, embedder }, req),
     ask: (q) => answerQuestion({ llm, search: (req) => search({ pool, embedder }, req) }, q),

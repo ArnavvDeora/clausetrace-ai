@@ -6,8 +6,9 @@ import { runMigrations } from '../../src/db/migrate.js';
 import { createOrg, createMeeting } from '../../src/db/meetings.js';
 import { insertSegment } from '../../src/db/segments.js';
 import { storeDocument } from '../../src/db/documents.js';
+import type { DocumentRow } from '../../src/db/documents.js';
 import { listGlossary } from '../../src/db/glossary-terms.js';
-import { suggestFromDocument, suggestFromMeeting } from '../../src/glossary/suggest.js';
+import { suggestFromDocument, suggestFromMeeting, withSuggestions } from '../../src/glossary/suggest.js';
 
 let pool: Pool;
 beforeAll(async () => {
@@ -56,5 +57,48 @@ describe('suggestion', () => {
 
   it('does nothing for a meeting that is not there', async () => {
     expect(await suggestFromMeeting(pool, randomUUID())).toBe(0);
+  });
+});
+
+describe('withSuggestions', () => {
+  const doc = { id: 'd1' } as DocumentRow;
+
+  it('answers the upload without waiting for suggestions', async () => {
+    let called: [string, string] | null = null;
+    const ingest = withSuggestions(
+      { ingest: async () => ({ document: doc, created: true }) },
+      (orgId, documentId) => {
+        called = [orgId, documentId];
+        return new Promise(() => undefined); // never settles
+      },
+      () => undefined,
+    );
+    await expect(ingest.ingest('org-1', 'a.md', new Uint8Array())).resolves.toEqual({ document: doc, created: true });
+    expect(called).toEqual(['org-1', 'd1']);
+  });
+
+  it('reports a failed suggestion without failing the upload', async () => {
+    const errors: unknown[] = [];
+    const ingest = withSuggestions(
+      { ingest: async () => ({ document: doc, created: true }) },
+      async () => {
+        throw new Error('db down');
+      },
+      (err) => errors.push(err),
+    );
+    await ingest.ingest('org-1', 'a.md', new Uint8Array());
+    await new Promise((r) => setImmediate(r));
+    expect(errors).toHaveLength(1);
+  });
+
+  it('skips a re-upload of a document the team already has', async () => {
+    let calls = 0;
+    const ingest = withSuggestions(
+      { ingest: async () => ({ document: doc, created: false }) },
+      async () => void calls++,
+      () => undefined,
+    );
+    await ingest.ingest('org-1', 'a.md', new Uint8Array());
+    expect(calls).toBe(0);
   });
 });
