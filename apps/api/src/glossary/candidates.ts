@@ -30,7 +30,7 @@ function trimName(raw: string): string | null {
 
 const isWordChar = (c: string | undefined): boolean => c !== undefined && /[a-z0-9_]/.test(c);
 
-/** How often a lower-cased term stands alone in lower-cased text (extractEntities dedupes, so count here). */
+/** How often a lower-cased term stands alone in a lower-cased chunk. */
 function countWord(lower: string, term: string): number {
   let n = 0;
   for (let i = lower.indexOf(term); i !== -1; i = lower.indexOf(term, i + term.length)) {
@@ -39,6 +39,9 @@ function countWord(lower: string, term: string): number {
   return Math.max(n, 1);
 }
 
+/** Sentences and lines. A full stop only ends one before whitespace, so t3.medium and v2.4 stay whole. */
+const CHUNK = /[.!?]+(?=\s|$)|\n+/;
+
 /**
  * Terms worth suggesting from a document or a transcript (spec §3): the vocabulary types
  * the regex extractor finds, as written, plus capitalised multi-word names said or written
@@ -46,16 +49,26 @@ function countWord(lower: string, term: string): number {
  */
 export function glossaryCandidates(text: string, max = MAX_CANDIDATES): string[] {
   const found = new Map<string, { term: string; first: number; count: number }>();
-  const add = (term: string, at: number, count: number): void => {
-    const key = term.toLowerCase();
-    const seen = found.get(key);
-    if (seen) seen.count = Math.max(seen.count, count);
-    else found.set(key, { term, first: at, count });
-  };
-  const lower = text.toLowerCase();
-
-  for (const e of extractEntities(text)) {
-    if (SUGGESTED_TYPES.has(e.type) && /[A-Za-z]/.test(e.rawValue)) add(e.rawValue.trim(), e.start, countWord(lower, e.rawValue.trim().toLowerCase()));
+  // extractEntities dedupes within one call, so it runs per sentence and each term is counted
+  // inside its own (short) chunk, then summed. Linear in the text, not terms x text.
+  let offset = 0;
+  for (const chunk of text.split(CHUNK)) {
+    const at = offset;
+    offset = text.indexOf(chunk, offset) + chunk.length;
+    if (chunk.length < 2) continue;
+    const lower = chunk.toLowerCase();
+    const seenHere = new Set<string>();
+    for (const e of extractEntities(chunk)) {
+      if (!SUGGESTED_TYPES.has(e.type) || !/[A-Za-z]/.test(e.rawValue)) continue;
+      const term = e.rawValue.trim();
+      const key = term.toLowerCase();
+      if (seenHere.has(key)) continue;
+      seenHere.add(key);
+      const n = countWord(lower, key);
+      const seen = found.get(key);
+      if (seen) seen.count += n;
+      else found.set(key, { term, first: at + e.start, count: n });
+    }
   }
 
   const names = new Map<string, { name: string; count: number; first: number }>();
@@ -67,7 +80,12 @@ export function glossaryCandidates(text: string, max = MAX_CANDIDATES): string[]
     if (seen) seen.count++;
     else names.set(key, { name, count: 1, first: m.index ?? 0 });
   }
-  for (const n of names.values()) if (n.count >= MIN_NAME_REPEATS) add(n.name, n.first, n.count);
+  for (const n of names.values()) {
+    if (n.count < MIN_NAME_REPEATS) continue;
+    const seen = found.get(n.name.toLowerCase());
+    if (seen) seen.count = Math.max(seen.count, n.count);
+    else found.set(n.name.toLowerCase(), { term: n.name, first: n.first, count: n.count });
+  }
 
   return [...found.values()]
     .sort((a, b) => b.count - a.count || a.first - b.first)

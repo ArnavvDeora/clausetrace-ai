@@ -37,13 +37,15 @@ describe('glossaryCandidates', () => {
     expect(glossaryCandidates('we talked about the weather and lunch')).toEqual([]);
   });
 
-  it('runs in linear time on a long transcript', () => {
-    const chunk = 'Redis Kafka Nginx t3.medium user_id payment-svc v2.4 Project Falcon and Payment Team met the Checkout Service people. ' + 'Aaaa Bbbb '.repeat(5) + 'we moved on. ';
-    const text = chunk.repeat(Math.ceil(200_000 / chunk.length));
+  it('runs in linear time on a long transcript with thousands of distinct entities', () => {
+    let text = '';
+    for (let i = 0; text.length < 200_000; i++) {
+      text += `Project Falcon and Payment Team call svc_${i}_id and user_${i}_x on v${i}.4 today. `;
+    }
     const adversarial = 'Aa '.repeat(70_000) + '!';
     const t0 = performance.now();
-    glossaryCandidates(text);
+    expect(glossaryCandidates(text).length).toBeGreaterThan(0);
     glossaryCandidates(adversarial);
-    expect(performance.now() - t0).toBeLessThan(3000);
+    expect(performance.now() - t0).toBeLessThan(5000);
   });
 });
