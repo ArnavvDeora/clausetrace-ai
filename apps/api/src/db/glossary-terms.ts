@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { capKeyterms } from '@clausetrace/nlp';
 
 export type GlossaryStatus = 'suggested' | 'accepted' | 'dismissed';
 export type GlossarySource = 'document' | 'meeting' | 'manual';
@@ -187,4 +188,10 @@ export async function updateTerm(
     if ((err as { code?: string }).code === '23505') return 'duplicate';
     throw err;
   }
+}
+
+/** Which accepted terms (already in uses order) fit under the keyterm cap; the page names the rest. */
+export function markSent<T extends { term: string }>(accepted: T[]): Array<T & { sent: boolean }> {
+  const sent = new Set(capKeyterms(accepted.map((a) => a.term)).map((t) => t.toLowerCase()));
+  return accepted.map((a) => ({ ...a, sent: sent.has(a.term.toLowerCase()) }));
 }

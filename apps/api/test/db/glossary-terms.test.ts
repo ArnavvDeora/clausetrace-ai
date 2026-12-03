@@ -5,7 +5,7 @@ import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { createOrg } from '../../src/db/meetings.js';
 import {
-  acceptedTerms, addTerm, cleanSoundsLike, cleanTerm, listGlossary, suggestTerms, updateTerm,
+  acceptedTerms, addTerm, cleanSoundsLike, cleanTerm, listGlossary, markSent, suggestTerms, updateTerm,
 } from '../../src/db/glossary-terms.js';
 
 let pool: Pool;
@@ -143,5 +143,14 @@ describe('glossary terms', () => {
     expect(cleanTerm('x')).toBeNull();
     expect(cleanTerm('a'.repeat(41))).toBeNull();
     expect(cleanSoundsLike([' razor  pay ', 'Razor Pay', 'rp', '42', 'r'.repeat(61), 'razer pay'])).toEqual(['razor pay', 'razer pay']);
+  });
+});
+
+describe('markSent', () => {
+  it('marks the terms past the cap as not sent, in uses order', () => {
+    const accepted = Array.from({ length: 55 }, (_, i) => ({ term: `T${i}` }));
+    const marked = markSent(accepted);
+    expect(marked.filter((t) => t.sent)).toHaveLength(50);
+    expect(marked.slice(50).every((t) => !t.sent)).toBe(true);
   });
 });

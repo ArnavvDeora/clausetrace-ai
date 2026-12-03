@@ -53,7 +53,7 @@ import { createTicketService, type TicketService } from './pipeline/ticket-servi
 import { createGitHubClient } from './integrations/github.js';
 import { briefMaterial, readAgenda, saveAgenda, saveBrief } from './db/briefs.js';
 import { meetingActionItems, openActionItems } from './db/actions.js';
-import { teamGlossary } from './db/glossary.js';
+import { meetingKeyterms } from './db/glossary.js';
 
 const port = Number(process.env.PORT ?? 8080);
 const pool = createPool();
@@ -394,11 +394,7 @@ async function closePass(engine: NotesEngine, meetingId: string): Promise<void> 
 async function glossaryFor(meetingId: string): Promise<string[]> {
   const meeting = await getMeeting(pool, meetingId);
   if (meeting === null) return [];
-  return teamGlossary(pool, {
-    orgId: meeting.orgId,
-    excludeMeetingId: meetingId,
-    agenda: await readAgenda(pool, meetingId),
-  });
+  return meetingKeyterms(pool, { orgId: meeting.orgId, meetingId, agenda: await readAgenda(pool, meetingId) });
 }
 
 function meetingClosed(
