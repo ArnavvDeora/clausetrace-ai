@@ -1,5 +1,6 @@
 import type { JSX } from 'react';
 import { ShieldAlert } from 'lucide-react';
+import { citationLabel, documentKindLabel } from '@clausetrace/shared';
 import { useMeetingStore } from '../store/meetingStore.js';
 
 /**
@@ -29,19 +30,22 @@ export function Contradictions(): JSX.Element | null {
               <span>
                 {hard ? 'Contradicts' : 'Updates'}{' '}
                 {c.previous.kind === 'document'
-                  ? `your document ${c.previous.title}`
+                  ? `your ${c.previous.docKind ? documentKindLabel(c.previous.docKind) : 'document'} ${c.previous.title}`
                   : `a decision from ${c.previous.date}`}
               </span>
             </span>
             <p className="text-[13px] font-medium leading-snug text-fg-bright">{c.decision}</p>
             {c.previous.kind === 'document' ? (
-              <blockquote
-                className={`border-l-2 pl-2 text-[11.5px] italic text-fg-mid ${
-                  hard ? 'border-signal-bad/60' : 'border-signal-warn/60'
-                }`}
-              >
-                “{c.previous.excerpt}”
-              </blockquote>
+              <>
+                <blockquote
+                  className={`border-l-2 pl-2 text-[11.5px] italic text-fg-mid ${
+                    hard ? 'border-signal-bad/60' : 'border-signal-warn/60'
+                  }`}
+                >
+                  “{c.previous.excerpt}”
+                </blockquote>
+                <p className="text-[11px] text-fg-faint">{citationLabel(c.previous.docKind, c.previous.locator)}</p>
+              </>
             ) : (
               <p className="text-[12px] text-fg-mid">
                 Earlier: <span>{c.previous.title}</span>

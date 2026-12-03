@@ -76,4 +76,23 @@ describe('BriefCard', () => {
     expect(section).toHaveTextContent('Unassigned');
     expect(section).toHaveTextContent('Ask legal');
   });
+
+  it('cites an attached document by its kind', () => {
+    const withDoc: Brief = {
+      ...brief,
+      points: [{ text: 'The design doc sets 15-minute tokens.', sources: [1] }],
+      sources: [{ n: 1, kind: 'document', title: 'auth.md', date: '2026-11-20', meetingId: null, docKind: 'design' }],
+    };
+    render(<BriefCard brief={withDoc} hasAgenda onUseAgenda={async () => {}} />);
+    expect(screen.getByText('design doc \u00b7 auth.md')).toBeInTheDocument();
+  });
+
+  it('still shows a document source stored without a kind', () => {
+    const old: Brief = {
+      ...brief,
+      sources: [{ n: 1, kind: 'document', title: 'old.md', date: '2026-11-20', meetingId: null }],
+    };
+    render(<BriefCard brief={old} hasAgenda onUseAgenda={async () => {}} />);
+    expect(screen.getByText('document \u00b7 old.md')).toBeInTheDocument();
+  });
 });

@@ -1,5 +1,5 @@
 import { useState, type JSX } from 'react';
-import type { Brief } from '@clausetrace/shared';
+import { citationLabel, type Brief } from '@clausetrace/shared';
 
 /**
  * Where the team left off, written as the meeting opened: the first thing the room
@@ -47,7 +47,9 @@ export function BriefCard({
                     const s = byN.get(n);
                     return s === undefined ? null : (
                       <span key={n} className="text-[11px] text-fg-faint">
-                        {s.title} · {s.date}
+                        {s.kind === 'document'
+                          ? citationLabel(s.docKind, s.title)
+                          : `${s.title} · ${s.date}`}
                       </span>
                     );
                   })}
