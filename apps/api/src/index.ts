@@ -29,8 +29,9 @@ import { chooseLlm, llmProviderNames } from './llm.js';
 import { answerQuestion } from './qa.js';
 import { createNotesEngine, type NotesEngine } from './pipeline/notes.js';
 import { createClassifier, type Classifier } from './pipeline/classify.js';
-import { createContradictionChecker, DOCUMENT_CANDIDATES, type ContradictionChecker } from './pipeline/contradict.js';
-import { nearestPassages } from './db/documents.js';
+import { createContradictionChecker, DOCUMENT_CANDIDATES, DOCUMENT_MIN_SIMILARITY, type ContradictionChecker } from './pipeline/contradict.js';
+import { documentPassages, nearestPassages, readDocument, saveSummaryIfMissing } from './db/documents.js';
+import { createDocumentSummarizer, SUMMARY_INPUT_PASSAGES } from './pipeline/document-summary.js';
 import { loadEmbedder } from '@clausetrace/embed';
 import { chooseGenerator, loadKeyterms, LlmPostmortemGenerator, warmTagger } from '@clausetrace/nlp';
 import { search, type Match } from './retrieval/search.js';
@@ -52,6 +53,8 @@ import {
   sweepStaleMeetings,
 } from './pipeline/close.js';
 import { createBriefer } from './pipeline/brief.js';
+import { attachedDocuments, nearestAttachedPassages } from './db/meeting-documents.js';
+import { MAX_PASSAGES, conflictSource, createPassageSelector } from './pipeline/notes-documents.js';
 import { createTicketAgent } from './pipeline/tickets.js';
 import { createTicketService, type TicketService } from './pipeline/ticket-service.js';
 import { createGitHubClient } from './integrations/github.js';
@@ -237,6 +240,12 @@ function consume(meetingId: string): void {
           initial,
           // The accepted glossary as the spelling reference (spec §3), from the same cache as repair.
           glossary: async () => (meeting ? glossaries.get(meeting.orgId).terms : []),
+          // At most 3 short passages from this meeting's attached documents (spec §4):
+          // local embeddings and an exact scan, no model call.
+          documents: createPassageSelector({
+            embed: (text) => embedder.embed(text),
+            nearest: (embedding) => nearestAttachedPassages(pool, meetingId, embedding, MAX_PASSAGES),
+          }),
           ...(meeting ? { startedAt: meeting.createdAt } : {}),
           filedTickets: async () =>
             (await meetingActionItems(pool, meetingId)).filter((a) => a.issue !== null).map((a) => a.text),
@@ -268,7 +277,7 @@ function consume(meetingId: string): void {
               (contradictions.get(meetingId) ?? []).map((c) => ({
                 decision: c.decision,
                 reason: c.reason,
-                source: c.previous.kind === 'document' ? c.previous.title : `the decision of ${c.previous.date}`,
+                source: conflictSource(c.previous),
               })),
           },
           // Every update may carry a decision the team has already made differently.
@@ -300,11 +309,14 @@ function consume(meetingId: string): void {
           );
         },
         // search() fuses by rank, so its signals are not cosines; nearestPassages scores
-        // each passage with its real cosine, by an exact scan of this team's passages.
+        // each passage with its real cosine. Documents attached to this meeting first.
         similarDocuments: async (text) => {
           const meeting = await getMeeting(pool, meetingId);
           if (meeting === null) return [];
-          return nearestPassages(pool, meeting.orgId, await embedder.embed(text), DOCUMENT_CANDIDATES);
+          return nearestPassages(pool, meeting.orgId, await embedder.embed(text), DOCUMENT_CANDIDATES, {
+            meetingId,
+            minSimilarity: DOCUMENT_MIN_SIMILARITY,
+          });
         },
         emit: broadcast,
         onError: (err) =>
@@ -379,6 +391,7 @@ const briefer = createBriefer({
     briefMaterial(pool, orgId, excludeMeetingId ? { excludeMeetingId } : {}),
   openItems: (orgId) => openActionItems(pool, orgId),
   openTasks: (orgId) => openTasksByPerson(pool, orgId),
+  attached: (meetingId) => attachedDocuments(pool, meetingId),
   decisions: (orgId, topic, excludeMeetingId) =>
     search(
       { pool, embedder },
@@ -391,11 +404,22 @@ const briefer = createBriefer({
     ),
 });
 
+const summarizer = createDocumentSummarizer({
+  llm,
+  read: (id) => readDocument(pool, id),
+  passages: async (id) => (await documentPassages(pool, id, SUMMARY_INPUT_PASSAGES)).map((p) => p.text),
+  save: async (id, text) => void (await saveSummaryIfMissing(pool, id, text)),
+  onError: (documentId, err) => console.error(JSON.stringify({ msg: 'document summary failed', documentId }), err),
+});
+
 /** In the background: the meeting is open and the room is filling while this is written. */
 async function briefMeeting(meetingId: string): Promise<void> {
   const meeting = await getMeeting(pool, meetingId);
   if (meeting === null) return;
-  const brief = await briefer.brief({ orgId: meeting.orgId, topic: meeting.title, excludeMeetingId: meetingId });
+  // Each attached document's summary first: one call each, shared with the attach hook.
+  // ensure() shares one call per document and never rejects, so they can run together.
+  await Promise.all((await attachedDocuments(pool, meetingId)).filter((d) => d.summary === null).map((d) => summarizer.ensure(d.id)));
+  const brief = await briefer.brief({ orgId: meeting.orgId, topic: meeting.title, excludeMeetingId: meetingId, meetingId });
   await saveBrief(pool, meetingId, brief);
   broadcast({ type: 'brief:ready', meetingId, seq: `${Date.now()}-0`, brief });
 }
@@ -526,7 +550,10 @@ const httpServer = createHttpServer(
     // gateway is assigned below, before the server accepts its first request.
     onMemberRemoved: (userId, orgId) => gateway.disconnectUser(userId, orgId),
     documents: withSuggestions(
-      { ingest: (orgId, filename, bytes) => ingestDocument({ pool, embedder }, { orgId, filename, bytes }) },
+      {
+        ingest: (orgId, filename, bytes, kind) =>
+          ingestDocument({ pool, embedder }, { orgId, filename, bytes, ...(kind ? { kind } : {}) }),
+      },
       (orgId, documentId) => suggestFromDocument(pool, orgId, documentId),
       (err) => console.error(JSON.stringify({ msg: 'glossary suggestion failed', source: 'document' }), err),
     ),
@@ -538,6 +565,10 @@ const httpServer = createHttpServer(
     search: (req) => search({ pool, embedder }, req),
     ask: (q) => answerQuestion({ llm, search: (req) => search({ pool, embedder }, req) }, q),
     brief: (q) => briefer.brief(q),
+    // On attach, one call makes each new document's summary (spec §4); the brief waits for it.
+    onDocumentsAttached: (_meetingId, ids) => {
+      for (const id of ids) void summarizer.ensure(id);
+    },
     onTaskChanged: broadcastTask,
     ...(tickets ? { tickets } : {}),
     onAgendaChanged: (meetingId, items) =>

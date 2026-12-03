@@ -58,4 +58,27 @@ describe('Contradictions', () => {
     const { container } = render(<Contradictions />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('names the document\u2019s kind and section', () => {
+    useMeetingStore.setState({
+      contradictions: [
+        {
+          ...event('contradicts'),
+          previous: {
+            docId: 'p1',
+            title: 'auth.md \u00b7 Tokens',
+            date: '2026-11-01',
+            meetingId: null,
+            kind: 'document' as const,
+            locator: 'Tokens',
+            excerpt: 'Access tokens last 15 minutes.',
+            docKind: 'design' as const,
+          },
+        },
+      ],
+    });
+    render(<Contradictions />);
+    expect(screen.getByText('design doc \u00b7 Tokens')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Contradicts your design doc auth.md');
+  });
 });

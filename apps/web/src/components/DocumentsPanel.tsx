@@ -1,6 +1,8 @@
 import { useEffect, useState, type ChangeEvent, type JSX } from 'react';
 import { FileText, Trash2, Upload } from 'lucide-react';
-import { deleteDocument, fetchDocuments, uploadDocument, type DocumentItem } from '../api.js';
+import type { DocumentKind } from '@clausetrace/shared';
+import { deleteDocument, fetchDocuments, setDocumentKind, uploadDocument, type DocumentItem } from '../api.js';
+import { KindSelect } from './KindSelect.js';
 import { useCan } from '../session.js';
 
 /** The api's limit; a bigger file is refused here, before it is sent. */
@@ -29,6 +31,7 @@ export function DocumentsPanel({
   useEffect(() => {
     if (count !== null) onCountChange?.(count);
   }, [count, onCountChange]);
+  const [uploadKind, setUploadKind] = useState<DocumentKind>('other');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -67,7 +70,7 @@ export function DocumentsPanel({
     setBusy(true);
     setError(null);
     try {
-      const { document } = await uploadDocument(apiUrl, orgId, file);
+      const { document } = await uploadDocument(apiUrl, orgId, file, uploadKind);
       setDocs((list) => [document, ...(list ?? []).filter((d) => d.id !== document.id)]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed.');
@@ -76,6 +79,15 @@ export function DocumentsPanel({
     }
   }
 
+  async function onKind(id: string, kind: DocumentKind): Promise<void> {
+    setError(null);
+    try {
+      const updated = await setDocumentKind(apiUrl, orgId, id, kind);
+      setDocs((list) => list?.map((x) => (x.id === id ? { ...x, kind: updated.kind } : x)) ?? null);
+    } catch {
+      setError('Could not change the kind. Try again.');
+    }
+  }
   async function onRemove(id: string): Promise<void> {
     setError(null);
     try {
@@ -98,25 +110,34 @@ export function DocumentsPanel({
             and live meetings are warned when a decision contradicts one.
           </p>
         </div>
-        {/* The title sits on a wrapper that keeps pointer events: the disabled label has none. */}
-        <span title={can.allowed ? undefined : can.reason} className="inline-flex">
-          <label
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-full bg-signal-info px-4 py-2 text-xs font-medium text-ink hover:bg-signal-info/90 ${
-              busy || !can.allowed ? 'pointer-events-none opacity-60' : ''
-            }`}
-          >
-            <Upload className="size-3.5" aria-hidden="true" />
-            {busy ? 'Reading…' : 'Upload document (.pdf / .docx / .md / .txt)'}
-            <input
-              type="file"
-              aria-label="Upload a document"
-              accept=".pdf,.docx,.md,.markdown,.txt"
-              className="sr-only"
-              disabled={busy || !can.allowed}
-              onChange={(e) => void onChoose(e)}
-            />
-          </label>
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <KindSelect
+            label="Kind for new uploads"
+            value={uploadKind}
+            onChange={setUploadKind}
+            disabled={!can.allowed}
+            title={can.allowed ? undefined : can.reason}
+          />
+          {/* The title sits on a wrapper that keeps pointer events: the disabled label has none. */}
+          <span title={can.allowed ? undefined : can.reason} className="inline-flex">
+            <label
+              className={`inline-flex cursor-pointer items-center gap-2 rounded-full bg-signal-info px-4 py-2 text-xs font-medium text-ink hover:bg-signal-info/90 ${
+                busy || !can.allowed ? 'pointer-events-none opacity-60' : ''
+              }`}
+            >
+              <Upload className="size-3.5" aria-hidden="true" />
+              {busy ? 'Reading…' : 'Upload document (.pdf / .docx / .md / .txt)'}
+              <input
+                type="file"
+                aria-label="Upload a document"
+                accept=".pdf,.docx,.md,.markdown,.txt"
+                className="sr-only"
+                disabled={busy || !can.allowed}
+                onChange={(e) => void onChoose(e)}
+              />
+            </label>
+          </span>
+        </div>
       </header>
       {error !== null && (
         <p role="alert" className="rounded-xl border border-signal-bad/40 bg-signal-bad/10 px-3 py-2 text-[13px] text-signal-badText">
@@ -144,6 +165,13 @@ export function DocumentsPanel({
               <span className="flex flex-wrap items-center gap-2">
                 <FileText className="size-4 flex-none text-signal-info" aria-hidden="true" />
                 <span className="text-sm font-semibold text-fg-bright">{d.filename}</span>
+                <KindSelect
+                  label={`Kind of ${d.filename}`}
+                  value={d.kind}
+                  disabled={!can.allowed}
+                  title={can.allowed ? undefined : can.reason}
+                  onChange={(kind) => void onKind(d.id, kind)}
+                />
                 <span className="rounded-full bg-ink-chip px-2 py-0.5 text-[11px] text-fg-mid">
                   {kindOf(d)} · {size(d.bytes)} · {d.passages} passages
                   {d.pages !== null ? ` · ${d.pages} pages` : ''}

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { JoinCall } from '../src/components/JoinCall.js';
 
@@ -7,6 +7,8 @@ function fill(link: string, title = 'Design review') {
   fireEvent.change(screen.getByLabelText(/what is it about/i), { target: { value: title } });
   fireEvent.click(screen.getByRole('button', { name: /send clausetrace/i }));
 }
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('JoinCall', () => {
   it('sends ClauseTrace into the call and opens its live view', async () => {
@@ -38,6 +40,34 @@ describe('JoinCall', () => {
     );
     fill('https://meet.google.com/abc-defg-hij');
     expect(await screen.findByText(/not set up on this server yet/i)).toBeInTheDocument();
+  });
+
+  it('sends the picked documents with the meeting', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([
+      { id: 'd1', filename: 'auth.md', mime: 'text/markdown', bytes: 10, pages: null, passages: 1, uploadedAt: '2026-11-14T10:00:00Z', kind: 'design' },
+    ]), { status: 200 })));
+    const start = vi.fn(async () => 'm-1');
+    render(<JoinCall start={start} onStarted={() => {}} documents={{ apiUrl: 'http://api', orgId: 'o1' }} />);
+    fireEvent.click(await screen.findByLabelText('auth.md'));
+    fill('https://meet.google.com/abc-defg-hij');
+    await waitFor(() =>
+      expect(start).toHaveBeenCalledWith({ title: 'Design review', meetingUrl: 'https://meet.google.com/abc-defg-hij', documentIds: ['d1'] }),
+    );
+  });
+
+  it('shows an unknown_document refusal in words', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('[]', { status: 200 })));
+    render(
+      <JoinCall
+        start={async () => {
+          throw new Error('unknown_document');
+        }}
+        onStarted={() => {}}
+        documents={{ apiUrl: 'http://api', orgId: 'o1' }}
+      />,
+    );
+    fill('https://meet.google.com/abc-defg-hij');
+    expect(await screen.findByText(/no longer in your team/i)).toBeInTheDocument();
   });
 
   it('reminds you to let the bot in', () => {

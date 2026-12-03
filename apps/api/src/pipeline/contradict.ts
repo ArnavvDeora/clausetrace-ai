@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { completeJson, type Llm } from '@clausetrace/llm';
-import type { ContradictionEvent, MeetingNotes } from '@clausetrace/shared';
+import { documentKindLabel, type ContradictionEvent, type MeetingNotes } from '@clausetrace/shared';
 import type { Match } from '../retrieval/search.js';
+import { quoted } from './untrusted.js';
 
 export interface ContradictionCheckerDeps {
   meetingId: string;
@@ -64,7 +65,7 @@ export function createContradictionChecker(deps: ContradictionCheckerDeps): Cont
     const earlier = candidates
       .map((m, i) =>
         m.source === 'DOCUMENT'
-          ? `[${i + 1}] From ${m.title}: "${m.context}"`
+          ? `[${i + 1}] From ${quoted(m.title)}${m.documentKind && m.documentKind !== 'other' ? ` (${documentKindLabel(m.documentKind)})` : ''}: "${quoted(m.context)}"`
           : `[${i + 1}] ${m.title} (${m.createdAt.slice(0, 10)})`,
       )
       .join('\n');
@@ -104,6 +105,7 @@ export function createContradictionChecker(deps: ContradictionCheckerDeps): Cont
           kind: previous.source === 'DOCUMENT' ? 'document' : 'decision',
           locator: previous.source === 'DOCUMENT' ? previous.rootCause || null : null,
           excerpt: previous.source === 'DOCUMENT' ? previous.context : null,
+          docKind: previous.source === 'DOCUMENT' ? (previous.documentKind ?? null) : null,
         },
       });
     }

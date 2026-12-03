@@ -143,6 +143,7 @@ export function Landing({
 
       <JoinCall
         start={(input) => startMeeting(apiUrl, { ...input, orgId })}
+        documents={{ apiUrl, orgId }}
         onStarted={(id) => {
           onMeetingStarted?.();
           navigate({ view: 'meeting', meetingId: id });

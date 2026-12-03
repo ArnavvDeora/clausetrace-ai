@@ -1,6 +1,7 @@
 import express, { type Express, type NextFunction, type Request, type RequestHandler, type Response } from 'express';
 import type { Pool } from 'pg';
-import { deleteDocument, listDocuments } from '../db/documents.js';
+import { DocumentKindSchema } from '@clausetrace/shared';
+import { deleteDocument, listDocuments, setDocumentKind } from '../db/documents.js';
 import { DocumentError, MAX_BYTES, type DocumentIngest } from '../documents/ingest.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,9 +52,15 @@ export function mountDocumentRoutes(
       res.status(400).json({ error: 'invalid_body' });
       return;
     }
+    const kindParam = typeof req.query.kind === 'string' ? req.query.kind : undefined;
+    const kind = kindParam === undefined ? undefined : DocumentKindSchema.safeParse(kindParam);
+    if (kind !== undefined && !kind.success) {
+      res.status(400).json({ error: 'invalid_kind' });
+      return;
+    }
     const ingest = d.ingest;
     void ingest
-      .ingest(orgId, name, new Uint8Array(req.body))
+      .ingest(orgId, name, new Uint8Array(req.body), kind?.data)
       .then(({ document, created }) => res.status(created ? 201 : 200).json({ document }))
       .catch((err: unknown) => {
         if (err instanceof DocumentError) {
@@ -74,6 +81,18 @@ export function mountDocumentRoutes(
     void listDocuments(d.pool, orgId)
       .then((docs) => res.json(docs))
       .catch(() => res.status(500).json({ error: 'read_failed' }));
+  });
+
+  app.patch('/api/documents/:id', write, (req, res) => {
+    const orgId = orgFor(req);
+    const kind = DocumentKindSchema.safeParse((req.body as { kind?: unknown } | undefined)?.kind);
+    if (orgId === null || !UUID.test(req.params.id) || !kind.success) {
+      res.status(400).json({ error: 'invalid_request' });
+      return;
+    }
+    void setDocumentKind(d.pool, orgId, req.params.id, kind.data)
+      .then((document) => (document ? res.json({ document }) : res.status(404).json({ error: 'not_found' })))
+      .catch(() => res.status(500).json({ error: 'update_failed' }));
   });
 
   app.delete('/api/documents/:id', write, (req, res) => {

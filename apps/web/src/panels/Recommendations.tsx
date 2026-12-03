@@ -19,6 +19,7 @@ function Card({
   icon: Icon,
   text,
   segmentIds,
+  cites,
   action,
   onAct,
   onDismiss,
@@ -27,6 +28,8 @@ function Card({
   icon: typeof ListPlus;
   text: string;
   segmentIds?: string[];
+  /** The document passage the card rests on, already labelled. */
+  cites?: string;
   /** The button's label; absent for advice, which is read rather than applied. */
   action?: string;
   onAct?: () => Promise<unknown> | unknown;
@@ -61,6 +64,7 @@ function Card({
         )}
       </div>
       <p className="text-[12.5px] leading-relaxed text-fg-body">{text}</p>
+      {cites !== undefined && <p className="text-[11px] text-fg-faint">From {cites}</p>}
       <div className="flex flex-wrap items-center gap-2">
         {action !== undefined && onAct !== undefined && status !== 'done' && (
           <button
@@ -146,6 +150,7 @@ export function Recommendations({
             icon={kind.icon}
             text={r.text}
             segmentIds={r.segmentIds}
+            {...(r.cites ? { cites: r.cites.label } : {})}
             {...(act !== null ? { action: act.label, onAct: act.run } : {})}
             onDismiss={() => dismiss(r.id)}
           />

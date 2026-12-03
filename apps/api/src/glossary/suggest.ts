@@ -35,8 +35,8 @@ export function withSuggestions(
   onError: (err: unknown) => void,
 ): DocumentIngest {
   return {
-    async ingest(orgId, filename, bytes) {
-      const result = await ingest.ingest(orgId, filename, bytes);
+    async ingest(orgId, filename, bytes, kind) {
+      const result = await ingest.ingest(orgId, filename, bytes, kind);
       if (result.created) void suggest(orgId, result.document.id).catch(onError);
       return result;
     },

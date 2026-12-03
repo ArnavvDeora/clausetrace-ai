@@ -5,8 +5,11 @@ import { runMigrations } from '../../src/db/migrate.js';
 import { createOrg, createMeeting } from '../../src/db/meetings.js';
 import { upsertEntities } from '../../src/db/entities.js';
 import { insertSegment } from '../../src/db/segments.js';
-import { dedupeTerms, meetingKeyterms, teamGlossary } from '../../src/db/glossary.js';
+import { attachedDocumentTerms, dedupeTerms, meetingKeyterms, teamGlossary } from '../../src/db/glossary.js';
 import { addTerm, suggestTerms } from '../../src/db/glossary-terms.js';
+import { storeDocument } from '../../src/db/documents.js';
+import { attachDocument } from '../../src/db/meeting-documents.js';
+import { randomUUID } from 'node:crypto';
 import { estimateTokens } from '@clausetrace/nlp';
 
 let pool: Pool;
@@ -111,4 +114,69 @@ describe('meetingKeyterms', () => {
     const now = await createMeeting(pool, { orgId, title: 'Now', severity: 'SEV-3' });
     expect(await meetingKeyterms(pool, { orgId, meetingId: now })).not.toContain('Their Secret');
   });
+});
+
+describe('attached documents in a meeting’s keyterms (Stage 4)', () => {
+  const attach = async (
+    orgId: string,
+    meetingId: string,
+    entities: Array<{ type: 'SERVICE_NAME' | 'TECH' | 'QUANTITY'; canonicalValue: string }>,
+  ) => {
+    const { document } = await storeDocument(pool, {
+      orgId,
+      filename: `t-${randomUUID()}.md`,
+      mime: 'text/markdown',
+      bytes: 10,
+      pages: null,
+      contentHash: randomUUID(),
+      passages: [
+        { text: 'one', locator: 'A', embedding: new Float32Array(384).fill(0.01), entities },
+        { text: 'two', locator: 'B', embedding: new Float32Array(384).fill(0.01), entities: entities.slice(0, 1) },
+      ],
+    });
+    await attachDocument(pool, { orgId, meetingId, documentId: document.id, attachedBy: null });
+  };
+
+  it('takes the attached documents’ terms, most frequent first, without numbers', async () => {
+    const orgId = await createOrg(pool, `kt-attached-${randomUUID()}`);
+    const meeting = await createMeeting(pool, { orgId, title: 'Payments', severity: 'SEV-3' });
+    await attach(orgId, meeting, [
+      { type: 'SERVICE_NAME', canonicalValue: 'razorpay-webhook' },
+      { type: 'TECH', canonicalValue: 'Nginx' },
+      { type: 'QUANTITY', canonicalValue: '60 seconds' },
+    ]);
+    expect(await attachedDocumentTerms(pool, meeting)).toEqual(['razorpay-webhook', 'Nginx']);
+  });
+
+  it('sends the agenda, then the accepted glossary, then attached terms, then the team’s frequent terms', async () => {
+    const orgId = await createOrg(pool, `kt-order-${randomUUID()}`);
+    const other = await createMeeting(pool, { orgId, title: 'Other', severity: 'SEV-3' });
+    await attach(orgId, other, [{ type: 'TECH', canonicalValue: 'Nginx' }]);
+    await addTerm(pool, orgId, { term: 'Kubernetes', soundsLike: [], createdBy: null });
+    const now = await createMeeting(pool, { orgId, title: 'Now', severity: 'SEV-3' });
+    await attach(orgId, now, [{ type: 'TECH', canonicalValue: 'Sentry' }]);
+
+    const terms = await meetingKeyterms(pool, {
+      orgId,
+      meetingId: now,
+      agenda: [{ text: 'Checkout latency', status: 'pending', segmentIds: [] }],
+    });
+    expect(terms.slice(0, 3)).toEqual(['Checkout latency', 'Kubernetes', 'Sentry']);
+    // Nginx is attached only to the other meeting, so here it can only come in as a frequency term.
+    expect(terms.indexOf('Nginx')).toBeGreaterThan(2);
+  });
+
+  it('never lets an attached document push out an accepted term', async () => {
+    const orgId = await createOrg(pool, `kt-cap-${randomUUID()}`);
+    for (let i = 0; i < 60; i++) {
+      await addTerm(pool, orgId, { term: `Accepted${String(i).padStart(2, '0')}`, soundsLike: [], createdBy: null });
+    }
+    const now = await createMeeting(pool, { orgId, title: 'Now', severity: 'SEV-3' });
+    await attach(orgId, now, [{ type: 'TECH', canonicalValue: 'AttachedOnly' }]);
+
+    const terms = await meetingKeyterms(pool, { orgId, meetingId: now });
+    expect(terms.length).toBeLessThanOrEqual(50);
+    expect(terms.every((t) => t.startsWith('Accepted'))).toBe(true);
+    expect(terms).not.toContain('AttachedOnly');
+  }, 30_000);
 });

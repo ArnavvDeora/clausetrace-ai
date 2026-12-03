@@ -94,6 +94,12 @@ There is nothing to configure. Suggestions start with the next upload or closed 
 and existing documents can be re-suggested by uploading them again only if their content
 changed (an identical file is recognised and skipped).
 
+### Meeting documents (Stage 4)
+
+- Migration `021_meeting_documents.sql` runs on api start, like every migration. It only adds: `documents.kind` (default `other`), `documents.summary`, and the `meeting_documents` table. No backfill is needed; existing documents show as "Document" until someone sets a kind.
+- No new environment variables. Summaries use the same model chain as notes (`GROQ_API_KEY`, then `LLM_FALLBACK_*`, then `OLLAMA_BASE_URL`); with no model configured, documents are attached without a summary and the brief shows their opening instead.
+- Each document is summarized once, on first attach (one model call). A failed call is retried on the next attach or brief.
+
 ## How the login works
 
 Everyone has an account: an email and a password (at least 10 characters).

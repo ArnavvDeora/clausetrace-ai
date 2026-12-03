@@ -84,6 +84,22 @@ const rows: Row[] = [
     min: 'member',
     call: () => request(app).patch('/api/glossary/3f8a1c2e-0000-4000-8000-0000000000ee').send({ status: 'dismissed' }),
   },
+  { action: 'read a meeting’s documents', min: 'viewer', call: () => request(app).get(`/api/meetings/${meeting}/documents`) },
+  {
+    action: 'attach a document',
+    min: 'member',
+    call: () => request(app).post(`/api/meetings/${meeting}/documents`).send({ documentId: '3f8a1c2e-0000-4000-8000-0000000000ee' }),
+  },
+  {
+    action: 'detach a document',
+    min: 'member',
+    call: () => request(app).delete(`/api/meetings/${meeting}/documents/3f8a1c2e-0000-4000-8000-0000000000ee`),
+  },
+  {
+    action: 'change a document’s kind',
+    min: 'member',
+    call: () => request(app).patch('/api/documents/3f8a1c2e-0000-4000-8000-0000000000dd').send({ kind: 'design' }),
+  },
 ];
 
 describe('the role matrix (meetings, notes, documents)', () => {
@@ -114,6 +130,20 @@ describe('cross-team isolation over HTTP', () => {
     const outsider = await makeMember(pool, orgB, 'owner');
     await request(app).get(`/api/meetings/${meeting}`).set('authorization', `Bearer ${outsider.token}`).expect(404);
     await request(app).put(`/api/meetings/${meeting}/agenda`).set('authorization', `Bearer ${outsider.token}`).send({ items: ['x'] }).expect(404);
+  });
+
+  it('hides team A’s meeting documents from team B behind a 404', async () => {
+    const outsider = await makeMember(pool, orgB, 'owner');
+    await request(app).get(`/api/meetings/${meeting}/documents`).set('authorization', `Bearer ${outsider.token}`).expect(404);
+    await request(app)
+      .post(`/api/meetings/${meeting}/documents`)
+      .set('authorization', `Bearer ${outsider.token}`)
+      .send({ documentId: '3f8a1c2e-0000-4000-8000-0000000000ee' })
+      .expect(404);
+    await request(app)
+      .delete(`/api/meetings/${meeting}/documents/3f8a1c2e-0000-4000-8000-0000000000ee`)
+      .set('authorization', `Bearer ${outsider.token}`)
+      .expect(404);
   });
 
   it('refuses an account token for a team the person is not in', async () => {

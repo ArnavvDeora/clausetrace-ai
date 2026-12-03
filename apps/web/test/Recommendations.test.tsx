@@ -131,4 +131,10 @@ describe('Recommendations', () => {
     rerender(<Recommendations onAddAgenda={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /file/i })).not.toBeInTheDocument();
   });
+
+  it('shows which document passage a suggestion rests on', () => {
+    arrive([{ ...ADVICE, cites: { docId: 'k1', label: 'design doc \u00b7 Tokens' } }]);
+    render(<Recommendations onAddAgenda={vi.fn()} />);
+    expect(screen.getByText('From design doc \u00b7 Tokens')).toBeInTheDocument();
+  });
 });

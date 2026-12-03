@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { DocumentsPanel } from '../src/components/DocumentsPanel.js';
 
 const ORG = '3f8a1c2e-0000-4000-8000-0000000000aa';
-const doc = { id: 'd1', filename: 'data-policy.md', mime: 'text/markdown', bytes: 2048, pages: null, passages: 3, uploadedAt: '2026-11-14T10:00:00Z' };
+const doc = { id: 'd1', filename: 'data-policy.md', mime: 'text/markdown', bytes: 2048, pages: null, passages: 3, uploadedAt: '2026-11-14T10:00:00Z', kind: 'other' };
 
 function mockFetch(handler: (url: string, init?: RequestInit) => Response) {
   const fn = vi.fn(async (url: string, init?: RequestInit) => handler(url, init));
@@ -35,7 +35,7 @@ describe('DocumentsPanel', () => {
     await userEvent.upload(screen.getByLabelText(/upload a document/i), file);
     expect(await screen.findByText('data-policy.md')).toBeInTheDocument();
     const post = calls.find((c) => c.init?.method === 'POST')!;
-    expect(post.url).toBe(`http://api/api/documents?name=data-policy.md&orgId=${ORG}`);
+    expect(post.url).toBe(`http://api/api/documents?name=data-policy.md&orgId=${ORG}&kind=other`);
     expect(post.init?.body).toBe(file);
   });
 
@@ -99,5 +99,36 @@ describe('DocumentsPanel', () => {
       Element.prototype.scrollIntoView = original;
       window.location.hash = '';
     }
+  });
+
+  it('uploads with the chosen kind and changes a document’s kind', async () => {
+    const calls: Array<{ url: string; init?: RequestInit }> = [];
+    mockFetch((url, init) => {
+      calls.push({ url, init });
+      if (init?.method === 'POST') return new Response(JSON.stringify({ document: { ...doc, kind: 'design' } }), { status: 201 });
+      if (init?.method === 'PATCH') return new Response(JSON.stringify({ document: { ...doc, kind: 'incident' } }), { status: 200 });
+      return new Response(JSON.stringify([doc]), { status: 200 });
+    });
+    render(<DocumentsPanel apiUrl="http://api" orgId={ORG} />);
+    await screen.findByText('data-policy.md');
+    await userEvent.selectOptions(screen.getByLabelText('Kind for new uploads'), 'design');
+    await userEvent.upload(screen.getByLabelText(/upload a document/i), new File(['# x'], 'auth.md'));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('&kind=design'))).toBe(true));
+
+    await userEvent.selectOptions(screen.getByLabelText('Kind of data-policy.md'), 'incident');
+    const patch = await waitFor(() => calls.find((c) => c.init?.method === 'PATCH')!);
+    expect(patch.url).toBe(`http://api/api/documents/d1?orgId=${ORG}`);
+    expect(patch.init?.body).toBe(JSON.stringify({ kind: 'incident' }));
+  });
+
+  it('shows an error and keeps the previous kind when the change fails', async () => {
+    mockFetch((_url, init) =>
+      init?.method === 'PATCH' ? new Response('{}', { status: 500 }) : new Response(JSON.stringify([doc]), { status: 200 }),
+    );
+    render(<DocumentsPanel apiUrl="http://api" orgId={ORG} />);
+    await screen.findByText('data-policy.md');
+    await userEvent.selectOptions(screen.getByLabelText('Kind of data-policy.md'), 'incident');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not change the kind');
+    expect(screen.getByLabelText('Kind of data-policy.md')).toHaveValue('other');
   });
 });

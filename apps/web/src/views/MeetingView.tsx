@@ -3,6 +3,7 @@ import { History, Lightbulb, Sparkles } from 'lucide-react';
 import { connectMeetingSocket, requestIncidentState } from '../socket/client.js';
 import { MeetingHeader } from '../components/MeetingHeader.js';
 import { AskBox } from '../components/AskBox.js';
+import { MeetingDocuments } from '../components/MeetingDocuments.js';
 import { StateStepper } from '../components/StateStepper.js';
 import { TranscriptPanel } from '../panels/TranscriptPanel.js';
 import { MatchesPanel } from '../panels/MatchesPanel.js';
@@ -254,6 +255,7 @@ export function MeetingView({ apiUrl, meetingId }: { apiUrl: string; meetingId: 
               {...(github ? { onFileAll: () => fileAllTickets(apiUrl, meetingId) } : {})}
             />
             <TicketsFeed />
+            {orgId !== undefined && <MeetingDocuments apiUrl={apiUrl} orgId={orgId} meetingId={meetingId} />}
             {brief !== null && (
               <BriefCard
                 brief={brief}

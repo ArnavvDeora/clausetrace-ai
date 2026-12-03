@@ -115,6 +115,10 @@ Accepted terms do three things, with no extra model calls:
 `PATCH /api/glossary/:id` `{ term?, soundsLike?, status: 'accepted' | 'dismissed' }`.
 Removing a term dismisses it, so later meetings do not suggest it again.
 
+## Documents attached to a meeting
+
+- **Documents attached to a meeting.** Pick or upload documents when adding ClauseTrace to a call, or on the live page. Each gets a 120-word summary for the brief (incident reports and design docs first), conflict checks look at them first, their terms tune transcription, and suggestions cite them by kind ("design doc · section 3").
+
 ## Tasks
 
 Every action item becomes a task, matched to a team member by name or alias; Tasks page (My

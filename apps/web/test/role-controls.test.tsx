@@ -65,6 +65,18 @@ describe('controls a Viewer cannot use', () => {
     expect(screen.getByPlaceholderText('Add an item…')).toBeDisabled();
   });
 
+  it('disables changing a document’s kind, and says why', async () => {
+    signedInAs('viewer');
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([
+      { id: 'd1', filename: 'a.md', mime: 'text/markdown', bytes: 10, pages: null, passages: 1, uploadedAt: '2026-11-14T10:00:00Z', kind: 'other' },
+    ]), { status: 200 })));
+    render(<DocumentsPanel apiUrl="http://api" orgId="3f8a1c2e-0000-4000-8000-0000000000aa" />);
+    const select = await screen.findByLabelText('Kind of a.md');
+    expect(select).toBeDisabled();
+    expect(select).toHaveAttribute('title', REASON);
+    vi.unstubAllGlobals();
+  });
+
   it('lets a Viewer read the glossary but not change it', async () => {
     signedInAs('viewer');
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({

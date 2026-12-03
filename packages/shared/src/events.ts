@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { PLAYBOOK_IDS } from '@clausetrace/playbooks';
 import { PersonTasksSchema } from './tasks.js';
+import { DocumentKindSchema } from './documents.js';
 
 export const EntityTypeSchema = z.enum([
   'ERROR_CODE',
@@ -236,6 +237,8 @@ export const ContradictionEventSchema = z.object({
     locator: z.string().nullable().default(null),
     /** The passage's words, so the room reads what it is contradicting. */
     excerpt: z.string().nullable().default(null),
+    /** The document's kind, for "design doc · section 3". Absent for a decision and for older events. */
+    docKind: DocumentKindSchema.nullable().optional(),
   }),
 });
 export type ContradictionEvent = z.infer<typeof ContradictionEventSchema>;
@@ -261,10 +264,12 @@ export type AgendaUpdateEvent = z.infer<typeof AgendaUpdateEventSchema>;
 /** What a brief may cite: numbered, so the model's citations can be checked. */
 export const BriefSourceSchema = z.object({
   n: z.number().int().min(1),
-  kind: z.enum(['summary', 'decision', 'action', 'question', 'agenda']),
+  kind: z.enum(['summary', 'decision', 'action', 'question', 'agenda', 'document']),
   title: z.string(),
   date: z.string(),
   meetingId: z.string().nullable(),
+  /** For kind "document": what the team says it is. */
+  docKind: DocumentKindSchema.optional(),
 });
 export type BriefSource = z.infer<typeof BriefSourceSchema>;
 
@@ -321,6 +326,8 @@ export const RecommendationSchema = z.object({
   agendaItem: z.string().min(1).max(200).optional(),
   /** For kind "state": where to move the incident. */
   state: IncidentStateSchema.optional(),
+  /** The attached-document passage this advice rests on, as the room should read it. */
+  cites: z.object({ docId: z.string().min(1), label: z.string().min(1) }).optional(),
 });
 export type Recommendation = z.infer<typeof RecommendationSchema>;
 
