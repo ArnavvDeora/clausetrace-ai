@@ -17,7 +17,7 @@ import { createAuthenticator } from './auth/session.js';
 import { createSocketAuth } from './auth/socket.js';
 import { getMeeting, setMeetingType, setTitleIfUnchanged } from './db/meetings.js';
 import { readSegmentsAfter } from './db/segments.js';
-import { readNotes, saveNotes, saveOutcomes } from './db/notes.js';
+import { readNotes, saveLiveNotes, saveOutcomes } from './db/notes.js';
 import { getPlaybook } from '@clausetrace/playbooks';
 import { chooseLlm, llmProviderNames } from './llm.js';
 import { answerQuestion } from './qa.js';
@@ -207,7 +207,9 @@ function consume(meetingId: string): void {
           },
           playbook: async () =>
             getPlaybook((await getMeeting(pool, meetingId))?.type ?? 'brainstorm'),
-          save: (version, notes) => saveNotes(pool, meetingId, version, notes),
+          save: async (version, notes) => {
+            await saveLiveNotes(pool, meetingId, version, notes);
+          },
           // "Make a ticket for that": filed while the room is still talking.
           onTicketRequested: (item) => {
             void tickets?.file(meetingId, item).catch((err: unknown) =>

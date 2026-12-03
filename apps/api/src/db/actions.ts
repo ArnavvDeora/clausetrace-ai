@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { ensureTask, setTaskIssue } from './tasks.js';
 
 export interface OpenActionItem {
   id: string;
@@ -9,49 +10,52 @@ export interface OpenActionItem {
   createdAt: string;
 }
 
-/** What the team said it would do and has not yet done, newest first. */
-export async function openActionItems(
-  pool: Pool,
-  orgId: string,
-  limit = 20,
-): Promise<OpenActionItem[]> {
+/** What the team said it would do and has not yet done, newest first (from tasks). */
+export async function openActionItems(pool: Pool, orgId: string, limit = 20): Promise<OpenActionItem[]> {
   const { rows } = await pool.query(
-    `select a.id, a.text, a.owner, a.meeting_id, m.title, a.created_at
-       from action_items a join meetings m on m.id = a.meeting_id
-      where a.org_id = $1 and a.status = 'open'
-      order by a.created_at desc
+    `select t.id, t.title, coalesce(u.name, t.owner_text) as owner, t.meeting_id, m.title as meeting_title, t.created_at
+       from tasks t join meetings m on m.id = t.meeting_id
+       left join users u on u.id = t.assignee_user_id
+      where t.org_id = $1 and t.status <> 'done'
+      order by t.created_at desc
       limit $2`,
     [orgId, limit],
   );
   return rows.map((r) => ({
     id: r.id,
-    text: r.text,
+    text: r.title,
     owner: r.owner,
     meetingId: r.meeting_id,
-    meetingTitle: r.title,
+    meetingTitle: r.meeting_title,
     createdAt: new Date(r.created_at).toISOString(),
   }));
 }
 
-/** False when no such item exists, so the caller can answer 404 rather than guess. */
+/**
+ * The old "mark done" (OpenItems panel). A person's edit like any other. Null when no
+ * such task is visible, so the caller can answer 404. `closedInMeeting` is accepted for
+ * the old body and no longer stored: nothing ever read it.
+ */
 export async function setActionItemStatus(
   pool: Pool,
   id: string,
   status: 'open' | 'done',
-  closedInMeeting?: string,
+  _closedInMeeting?: string,
   /** Null in development, where nothing is scoped. */
   orgId: string | null = null,
-): Promise<boolean> {
-  const { rowCount } = await pool.query(
-    `update action_items set status = $2, closed_in_meeting = $3
-      where id = $1 and ($4::uuid is null or org_id = $4::uuid)`,
-    [id, status, status === 'done' ? (closedInMeeting ?? null) : null, orgId],
+): Promise<{ orgId: string; meetingId: string | null } | null> {
+  const { rows } = await pool.query<{ org_id: string; meeting_id: string | null }>(
+    `update tasks set status = $2::task_status, edited_by_user = true, updated_at = now()
+      where id = $1 and ($3::uuid is null or org_id = $3::uuid)
+      returning org_id, meeting_id`,
+    [id, status, orgId],
   );
-  return (rowCount ?? 0) > 0;
+  return rows[0] ? { orgId: rows[0].org_id, meetingId: rows[0].meeting_id } : null;
 }
 
 export interface MeetingActionItem {
   id: string;
+  /** The bullet's wording (how the room finds the bullet to link), else the title. */
   text: string;
   owner: string | null;
   segmentIds: string[];
@@ -60,43 +64,36 @@ export interface MeetingActionItem {
 
 const toItem = (r: Record<string, unknown>): MeetingActionItem => ({
   id: r.id as string,
-  text: r.text as string,
-  owner: (r.owner as string | null) ?? null,
+  text: ((r.notes_text as string | null) ?? r.title) as string,
+  owner: (r.owner_text as string | null) ?? null,
   segmentIds: (r.segment_ids as string[]) ?? [],
-  issue: r.issue_number === null ? null : { number: r.issue_number as number, url: r.issue_url as string },
+  issue:
+    r.github_issue_number === null || r.github_issue_url === null
+      ? null
+      : { number: r.github_issue_number as number, url: r.github_issue_url as string },
 });
 
-/**
- * An action item filed mid-meeting is saved then, not at close: the issue needs a row
- * to hang on. Unique (meeting_id, text) makes close's later save of the same item a no-op.
- */
+/** A ticket asked for mid-meeting needs its task now: see ensureTask. */
 export async function ensureActionItem(
   pool: Pool,
   meetingId: string,
   item: { text: string; owner?: string | null; segmentIds: string[] },
 ): Promise<MeetingActionItem> {
-  await pool.query(
-    `insert into action_items (org_id, meeting_id, text, owner, segment_ids)
-     select org_id, id, $2, $3, $4 from meetings where id = $1
-     on conflict (meeting_id, text) do nothing`,
-    [meetingId, item.text, item.owner ?? null, item.segmentIds],
-  );
-  const { rows } = await pool.query(
-    `select id, text, owner, segment_ids, issue_number, issue_url
-       from action_items where meeting_id = $1 and text = $2`,
-    [meetingId, item.text],
-  );
-  return toItem(rows[0]);
+  const { task } = await ensureTask(pool, meetingId, item);
+  return toItem({
+    id: task.id, title: task.title, notes_text: task.notesText, owner_text: task.ownerText, segment_ids: task.segmentIds,
+    github_issue_number: task.githubIssueNumber, github_issue_url: task.githubIssueUrl,
+  });
 }
 
 export async function setIssue(pool: Pool, id: string, number: number, url: string): Promise<void> {
-  await pool.query('update action_items set issue_number = $2, issue_url = $3 where id = $1', [id, number, url]);
+  await setTaskIssue(pool, id, number, url);
 }
 
 export async function meetingActionItems(pool: Pool, meetingId: string): Promise<MeetingActionItem[]> {
   const { rows } = await pool.query(
-    `select id, text, owner, segment_ids, issue_number, issue_url
-       from action_items where meeting_id = $1 order by created_at`,
+    `select id, title, notes_text, owner_text, segment_ids, github_issue_number, github_issue_url
+       from tasks where meeting_id = $1 and source = 'meeting' order by created_at, id`,
     [meetingId],
   );
   return rows.map(toItem);

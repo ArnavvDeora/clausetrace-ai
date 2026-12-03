@@ -1,5 +1,5 @@
 import type { Pool } from 'pg';
-import type { TicketFiledEvent } from '@clausetrace/shared';
+import type { TaskUpdateEvent, TicketFiledEvent } from '@clausetrace/shared';
 import { getMeeting } from '../db/meetings.js';
 import { ensureActionItem, meetingActionItems, setIssue } from '../db/actions.js';
 import type { TicketAgent, TicketItem, TicketResult } from './tickets.js';
@@ -18,6 +18,8 @@ export function createTicketService(deps: {
   agent: TicketAgent;
   publicUrl?: string;
   emit: (event: TicketFiledEvent) => void;
+  /** A task was made or got its issue: the team's open pages refetch. */
+  onTaskChanged?: (event: TaskUpdateEvent) => void;
 }): TicketService {
   const inFlight = new Map<string, Promise<TicketResult>>();
   /** One filing at a time per meeting, so each sees the issues the one before it made. */
@@ -27,6 +29,7 @@ export function createTicketService(deps: {
     const meeting = await getMeeting(deps.pool, meetingId);
     if (meeting === null) throw new Error(`meeting ${meetingId} not found`);
     const row = await ensureActionItem(deps.pool, meetingId, item);
+    deps.onTaskChanged?.({ type: 'task:update', orgId: meeting.orgId, meetingId, taskIds: [row.id], action: 'upsert' });
     if (row.issue !== null) {
       return { action: 'created', number: row.issue.number, url: row.issue.url, steps: 0, decidedBy: 'llm' };
     }
@@ -50,6 +53,7 @@ export function createTicketService(deps: {
 
     if (result.number !== undefined && result.url !== undefined) {
       await setIssue(deps.pool, row.id, result.number, result.url);
+      deps.onTaskChanged?.({ type: 'task:update', orgId: meeting.orgId, meetingId, taskIds: [row.id], action: 'upsert' });
     }
     deps.emit({
       type: 'ticket:filed',

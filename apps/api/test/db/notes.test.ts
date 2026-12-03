@@ -3,7 +3,7 @@ import type { Pool } from 'pg';
 import { createPool } from '../../src/db/pool.js';
 import { runMigrations } from '../../src/db/migrate.js';
 import { createOrg, createMeeting } from '../../src/db/meetings.js';
-import { readNotes, saveNotes, saveOutcomes } from '../../src/db/notes.js';
+import { readNotes, saveLiveNotes, saveNotes, saveOutcomes } from '../../src/db/notes.js';
 import { ensureActionItem, meetingActionItems, setIssue } from '../../src/db/actions.js';
 
 let pool: Pool;
@@ -46,13 +46,40 @@ describe('meeting notes', () => {
   it('stores the final decisions and action items once, however often it runs', async () => {
     const id = await createMeeting(pool, { orgId, title: 'n', severity: 'SEV-3' });
     await saveNotes(pool, id, 1, notes('Use Postgres'));
-    expect(await saveOutcomes(pool, id)).toEqual({ decisions: 1, actionItems: 1 });
-    expect(await saveOutcomes(pool, id)).toEqual({ decisions: 0, actionItems: 0 });
+    expect(await saveOutcomes(pool, id)).toMatchObject({ decisions: 1, actionItems: 1 });
+    expect(await saveOutcomes(pool, id)).toMatchObject({ decisions: 0, actionItems: 0 });
     const { rows } = await pool.query(
-      'select owner, status, segment_ids from action_items where meeting_id = $1',
+      `select owner_text as owner, status::text as status, segment_ids from tasks where meeting_id = $1`,
       [id],
     );
     expect(rows).toEqual([{ owner: 'Priya', status: 'open', segment_ids: ['s2'] }]);
+  });
+
+  it('says whether it stored the version, so only a stored version syncs tasks', async () => {
+    const id = await createMeeting(pool, { orgId, title: 'n', severity: 'SEV-3' });
+    expect(await saveNotes(pool, id, 2, notes('newer'))).toBe(true);
+    expect(await saveNotes(pool, id, 1, notes('older'))).toBe(false);
+  });
+
+  it('writes nothing to the frozen action_items table any more', async () => {
+    const id = await createMeeting(pool, { orgId, title: 'n', severity: 'SEV-3' });
+    await saveNotes(pool, id, 1, notes('Use Postgres'));
+    await saveOutcomes(pool, id);
+    const { rows } = await pool.query('select count(*)::int as n from action_items where meeting_id = $1', [id]);
+    expect(rows[0].n).toBe(0);
+  });
+
+  it('a live save syncs tasks, but one landing after the meeting closed does not bring back what close deleted (writer order)', async () => {
+    const id = await createMeeting(pool, { orgId, title: 'late', severity: 'SEV-3' });
+    const live = await saveLiveNotes(pool, id, 1, notes('Use Postgres'));
+    expect(live?.created).toBe(1);
+    await saveNotes(pool, id, 2, { action_items: [] });
+    await saveOutcomes(pool, id);
+    expect((await pool.query('select 1 from tasks where meeting_id = $1', [id])).rowCount).toBe(0);
+    await pool.query('update meetings set closed_at = now() where id = $1', [id]);
+    expect(await saveLiveNotes(pool, id, 3, notes('late'))).toBeNull();
+    expect((await pool.query('select 1 from tasks where meeting_id = $1', [id])).rowCount).toBe(0);
+    expect((await readNotes(pool, id))!.version).toBe(3);
   });
 });
 

@@ -90,6 +90,17 @@ describe('syncMeetingTasks', () => {
     expect((await listTasks(pool, orgId, { meetingId: m })).map((t) => t.title).sort()).toEqual(['Edited idea', 'Filed idea']);
   });
 
+  it('never deletes a legacy: task at close, whatever the notes say', async () => {
+    const m = await meeting();
+    await pool.query(
+      `insert into tasks (org_id, meeting_id, title, notes_key, source) values ($1, $2, 'Copied from action_items', 'legacy:copied from action_items', 'meeting')`,
+      [orgId, m],
+    );
+    const final = await syncMeetingTasks(pool, m, [], { final: true });
+    expect(final.deleted).toEqual([]);
+    expect((await listTasks(pool, orgId, { meetingId: m })).map((t) => t.title)).toEqual(['Copied from action_items']);
+  });
+
   it('turns a sync into task:update events', () => {
     const sync = { orgId, meetingId: '3f8a1c2e-0000-4000-8000-000000000002', upserted: ['3f8a1c2e-0000-4000-8000-000000000003'], deleted: [], created: 1 };
     expect(syncEvents(sync)).toEqual([{ type: 'task:update', orgId, meetingId: sync.meetingId, taskIds: sync.upserted, action: 'upsert' }]);

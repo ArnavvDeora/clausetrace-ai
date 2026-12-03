@@ -262,7 +262,7 @@ async function insertBullet(client: PoolClient, orgId: string, meetingId: string
  * Every action item of a notes version becomes (or stays) a task, keyed by
  * (meeting_id, notes_key). `final` is the close pass: only then may a task the notes
  * dropped be deleted, and only if nobody touched it, it has no issue, it is still open
- * and no voice ticket made it.
+ * and no voice ticket made it (nor the legacy copy 019 made).
  */
 export async function syncMeetingTasks(
   pool: Pool,
@@ -290,7 +290,7 @@ export async function syncMeetingTasks(
       const { rows } = await client.query<{ id: string }>(
         `delete from tasks
           where meeting_id = $1 and source = 'meeting' and not edited_by_user and github_issue_url is null
-            and status = 'open' and notes_key not like 'voice:%' and not (id = any($2::uuid[]))
+            and status = 'open' and notes_key not like 'voice:%' and notes_key not like 'legacy:%' and not (id = any($2::uuid[]))
           returning id`,
         [meetingId, upserted],
       );
