@@ -9,7 +9,7 @@ import { acceptedTerms } from './glossary-terms.js';
  */
 export const GLOSSARY_CAP = 40;
 /** Values that are numbers, not vocabulary: boosting "60 seconds" helps nobody. */
-const NOT_VOCABULARY = ['QUANTITY', 'HTTP_STATUS', 'STACK_TRACE', 'FILE_PATH'];
+export const NOT_VOCABULARY = ['QUANTITY', 'HTTP_STATUS', 'STACK_TRACE', 'FILE_PATH'];
 /** An agenda item is boosted only when it is a term ("Razorpay webhook"), not a sentence. */
 const MAX_AGENDA_WORDS = 3;
 
@@ -49,6 +49,25 @@ export async function teamGlossary(
   return dedupeTerms([...agenda, ...rows.map((r) => r.term)], cap);
 }
 
+/** At most this many terms come from a meeting's attached documents. */
+export const ATTACHED_TERMS = 20;
+
+/** The vocabulary of the documents attached to a meeting, most frequent first (spec §4). */
+export async function attachedDocumentTerms(pool: Pool, meetingId: string, cap = ATTACHED_TERMS): Promise<string[]> {
+  const { rows } = await pool.query<{ term: string }>(
+    `select de.canonical_value as term
+       from meeting_documents md
+       join knowledge_docs k on k.document_id = md.document_id
+       join doc_entities de on de.doc_id = k.id
+      where md.meeting_id = $1 and de.type::text <> all($3::text[])
+      group by de.canonical_value
+      order by count(*) desc, de.canonical_value
+      limit $2`,
+    [meetingId, cap, NOT_VOCABULARY],
+  );
+  return rows.map((r) => r.term);
+}
+
 /** An agenda item is boosted only when it is a term ("Razorpay webhook"), not a sentence. */
 export function agendaTerms(agenda: AgendaItem[] = []): string[] {
   return agenda.map((a) => a.text).filter((t) => t.trim().split(/\s+/).length <= MAX_AGENDA_WORDS);
@@ -56,7 +75,7 @@ export function agendaTerms(agenda: AgendaItem[] = []): string[] {
 
 /**
  * What a meeting's stream is told to expect, in priority order (spec §3): this meeting's
- * agenda, the team's accepted glossary (most-used first), then the terms the team says
+ * agenda, the team's accepted glossary (most-used first), then the documents attached to this meeting, then the terms the team says
  * most. Cut by the worker's own rule (50 terms, 300 tokens), so the accepted glossary is
  * never pushed out by frequency terms and nothing here is dropped by the worker.
  */
@@ -64,11 +83,12 @@ export async function meetingKeyterms(
   pool: Pool,
   opts: { orgId: string; meetingId: string; agenda?: AgendaItem[] },
 ): Promise<string[]> {
-  const [accepted, frequent] = await Promise.all([
+  const [accepted, attached, frequent] = await Promise.all([
     acceptedTerms(pool, opts.orgId),
+    attachedDocumentTerms(pool, opts.meetingId),
     teamGlossary(pool, { orgId: opts.orgId, excludeMeetingId: opts.meetingId }),
   ]);
-  return capKeyterms([...agendaTerms(opts.agenda), ...accepted.map((a) => a.term), ...frequent]);
+  return capKeyterms([...agendaTerms(opts.agenda), ...accepted.map((a) => a.term), ...attached, ...frequent]);
 }
 
 /** Case-insensitive dedupe, short phrases only (a keyterm is a term, not a sentence). */
