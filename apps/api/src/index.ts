@@ -146,7 +146,11 @@ function broadcast(event: ServerEvent): void {
 const broadcastTask = (event: TaskUpdateEvent): void => gateway.broadcastTask(event);
 /** Called only with a sync that has already committed (the db functions return after commit). */
 const announceSync = (sync: TaskSync | null): void => {
-  if (sync !== null) for (const e of syncEvents(sync)) broadcastTask(e);
+  try {
+    if (sync !== null) for (const e of syncEvents(sync)) broadcastTask(e);
+  } catch (err) {
+    console.error(JSON.stringify({ msg: 'task announce failed' }), err);
+  }
 };
 const controlRedis = createRedis();
 let gateway: Gateway;

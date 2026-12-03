@@ -76,7 +76,10 @@ export function mountTaskRoutes(
     }
     void listTasks(d.pool, orgId, filter)
       .then((tasks) => res.json(tasks))
-      .catch(() => res.status(500).json({ error: 'read_failed' }));
+      .catch((err) => {
+      console.error(JSON.stringify({ msg: 'task route failed', route: 'GET /api/tasks' }), err);
+      res.status(500).json({ error: 'read_failed' });
+    });
   });
 
   app.post('/api/tasks', requireRole('member'), (req, res) => {
@@ -101,7 +104,10 @@ export function mountTaskRoutes(
       );
       tell(task, orgId, 'upsert');
       res.status(201).json(task);
-    })().catch(() => res.status(500).json({ error: 'create_failed' }));
+    })().catch((err) => {
+      console.error(JSON.stringify({ msg: 'task route failed', route: 'POST /api/tasks' }), err);
+      res.status(500).json({ error: 'create_failed' });
+    });
   });
 
   // No requireRole here: a Viewer may change the status of their own task (spec role matrix).
@@ -128,7 +134,10 @@ export function mountTaskRoutes(
       if (updated === null) return void res.status(404).json({ error: 'not_found' });
       tell(updated, orgId, 'upsert');
       res.json(updated);
-    })().catch(() => res.status(500).json({ error: 'update_failed' }));
+    })().catch((err) => {
+      console.error(JSON.stringify({ msg: 'task route failed', route: 'PATCH /api/tasks/:id' }), err);
+      res.status(500).json({ error: 'update_failed' });
+    });
   });
 
   app.delete('/api/tasks/:id', requireRole('member'), (req, res) => {
@@ -141,6 +150,9 @@ export function mountTaskRoutes(
         tell(gone, orgId, 'delete');
         res.status(204).end();
       })
-      .catch(() => res.status(500).json({ error: 'delete_failed' }));
+      .catch((err) => {
+      console.error(JSON.stringify({ msg: 'task route failed', route: 'DELETE /api/tasks/:id' }), err);
+      res.status(500).json({ error: 'delete_failed' });
+    });
   });
 }

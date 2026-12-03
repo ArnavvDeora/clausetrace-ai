@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import type { Pool } from 'pg';
 import type { TicketFiledEvent } from '@clausetrace/shared';
 import { createPool } from '../../src/db/pool.js';
@@ -56,6 +56,23 @@ describe('the ticket service', () => {
     expect(events).toEqual([
       expect.objectContaining({ type: 'ticket:filed', meetingId: m, text: 'Dev builds the session store', action: 'created', number: 42 }),
     ]);
+  });
+
+  it('logs when the task was deleted while its issue was being filed', async () => {
+    const m = await createMeeting(pool, { orgId, title: 'Vanishing task', severity: 'SEV-3' });
+    const agent: TicketAgent = {
+      async file() {
+        await pool.query('delete from tasks where meeting_id = $1', [m]);
+        return { action: 'created', number: 5, url: 'https://github.com/acme/app/issues/5', steps: 1, decidedBy: 'llm' };
+      },
+    };
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await createTicketService({ pool, agent, emit: () => undefined }).file(m, { text: 'Gone soon', owner: null, segmentIds: [] });
+      expect(spy.mock.calls.some((c) => String(c[0]).includes('issue filed but task missing'))).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('files an item once: asking again returns the issue it already has', async () => {

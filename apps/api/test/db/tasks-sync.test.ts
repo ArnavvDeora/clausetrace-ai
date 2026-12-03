@@ -82,7 +82,8 @@ describe('syncMeetingTasks', () => {
     const tasks = await listTasks(pool, orgId, { meetingId: m });
     const id = (title: string) => tasks.find((t) => t.title === title)!.id;
     await updateTask(pool, orgId, id('Edited idea'), { status: 'in_progress' });
-    await setTaskIssue(pool, id('Filed idea'), 9, 'https://github.com/a/b/issues/9');
+    expect(await setTaskIssue(pool, id('Filed idea'), 9, 'https://github.com/a/b/issues/9')).toBe(1);
+    expect(await setTaskIssue(pool, '00000000-0000-0000-0000-000000000000', 9, 'https://github.com/a/b/issues/9')).toBe(0);
     const live = await syncMeetingTasks(pool, m, [], { final: false });
     expect(live.deleted).toEqual([]);
     const final = await syncMeetingTasks(pool, m, [], { final: true });

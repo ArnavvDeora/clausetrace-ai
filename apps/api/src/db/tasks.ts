@@ -327,8 +327,10 @@ export async function ensureTask(
   return result;
 }
 
-export async function setTaskIssue(db: Db, id: string, number: number, url: string): Promise<void> {
-  await db.query('update tasks set github_issue_number = $2, github_issue_url = $3, updated_at = now() where id = $1', [id, number, url]);
+/** Rows updated: 0 means the task is gone (deleted while its issue was being filed). */
+export async function setTaskIssue(db: Db, id: string, number: number, url: string): Promise<number> {
+  const res = await db.query('update tasks set github_issue_number = $2, github_issue_url = $3, updated_at = now() where id = $1', [id, number, url]);
+  return res.rowCount ?? 0;
 }
 
 export function syncEvents(sync: TaskSync): TaskUpdateEvent[] {

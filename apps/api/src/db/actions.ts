@@ -86,8 +86,8 @@ export async function ensureActionItem(
   });
 }
 
-export async function setIssue(pool: Pool, id: string, number: number, url: string): Promise<void> {
-  await setTaskIssue(pool, id, number, url);
+export async function setIssue(pool: Pool, id: string, number: number, url: string): Promise<number> {
+  return setTaskIssue(pool, id, number, url);
 }
 
 export async function meetingActionItems(pool: Pool, meetingId: string): Promise<MeetingActionItem[]> {

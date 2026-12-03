@@ -161,3 +161,19 @@ describe('tasks cross-team isolation', () => {
     await request(app).post('/api/tasks').set(h).send({ title: 'x', meetingId: meeting }).expect(404);
   });
 });
+
+describe('task route failures', () => {
+  it('log the route and the error, and answer 500', async () => {
+    const real = pool.query.bind(pool) as (...a: unknown[]) => unknown;
+    const q = vi.spyOn(pool, 'query').mockImplementation(((...a: unknown[]) =>
+      typeof a[0] === 'string' && a[0].includes('tasks') ? Promise.reject(new Error('db down')) : real(...a)) as never);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await request(app).get('/api/tasks').set(as('member')).expect(500, { error: 'read_failed' });
+      expect(log.mock.calls.some((c) => String(c[0]).includes('GET /api/tasks') && c[1] instanceof Error)).toBe(true);
+    } finally {
+      q.mockRestore();
+      log.mockRestore();
+    }
+  });
+});

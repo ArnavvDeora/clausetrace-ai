@@ -52,7 +52,8 @@ export function createTicketService(deps: {
     });
 
     if (result.number !== undefined && result.url !== undefined) {
-      await setIssue(deps.pool, row.id, result.number, result.url);
+      const updated = await setIssue(deps.pool, row.id, result.number, result.url);
+      if (updated === 0) console.error(JSON.stringify({ msg: 'issue filed but task missing', meetingId, taskId: row.id, issueNumber: result.number }));
       deps.onTaskChanged?.({ type: 'task:update', orgId: meeting.orgId, meetingId, taskIds: [row.id], action: 'upsert' });
     }
     deps.emit({
