@@ -116,4 +116,34 @@ describe('/api/glossary', () => {
       expect(q.body.error).toBe('invalid_term');
     }
   });
+  it('ignores another team’s ?orgId from a signed-in caller: reads and writes stay in their own team', async () => {
+    const authed = createServer({ pool, authSecret: TEST_SECRET, allowLinks: false });
+    const victim = await createOrg(pool, `glossary-victim-${randomUUID()}`);
+    const mine = await createOrg(pool, `glossary-mine-${randomUUID()}`);
+    const secret = (await addTerm(pool, victim, { term: 'Victim Secret', soundsLike: [], createdBy: null })).term;
+    await addTerm(pool, mine, { term: 'My Own Term', soundsLike: [], createdBy: null });
+    const me = await makeMember(pool, mine, 'member');
+    const auth = { authorization: `Bearer ${me.token}` };
+
+    const list = await request(authed).get(`/api/glossary?orgId=${victim}`).set(auth);
+    const names = list.body.accepted.map((x: { term: string }) => x.term);
+    expect(names).toContain('My Own Term');
+    expect(names).not.toContain('Victim Secret');
+    await request(authed).patch(`/api/glossary/${secret.id}?orgId=${victim}`).set(auth).send({ status: 'dismissed' }).expect(404);
+    const written = await request(authed).post(`/api/glossary?orgId=${victim}`).set(auth).send({ term: 'Planted' }).expect(201);
+    const theirs = await request(app()).get(`/api/glossary?orgId=${victim}`);
+    expect(theirs.body.accepted.map((x: { term: string }) => x.term)).not.toContain(written.body.term.term);
+  });
+
+  it('logs a failed read with its route and answers 500', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const broken = { query: () => Promise.reject(new Error('db down')) } as unknown as Pool;
+      const res = await request(createServer({ pool: broken })).get(`/api/glossary?orgId=${orgId}`);
+      expect(res.status).toBe(500);
+      expect(spy.mock.calls.some(([m]) => typeof m === 'string' && m.includes('GET /api/glossary'))).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

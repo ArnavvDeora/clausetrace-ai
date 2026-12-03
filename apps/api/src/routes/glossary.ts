@@ -16,11 +16,12 @@ const PatchSchema = z
 const BAD_TERM = { error: 'invalid_term', message: 'A term is 2 to 40 characters.' };
 
 /** A write that failed: the data layer's "not a term" is the caller's 400, anything else is ours. */
-function writeFailed(res: Response, err: unknown): void {
+function writeFailed(res: Response, route: string, err: unknown): void {
   if (err instanceof Error && err.message === 'invalid glossary term') {
     res.status(400).json(BAD_TERM);
     return;
   }
+  console.error(JSON.stringify({ msg: 'glossary write failed', route }), err);
   res.status(500).json({ error: 'write_failed' });
 }
 
@@ -52,7 +53,10 @@ export function mountGlossaryRoutes(
       .then(({ suggested, accepted }) =>
         res.json({ suggested, accepted: markSent(accepted), cap: { terms: ACCEPTED_CAP, tokens: MAX_KEYTERM_TOKENS } }),
       )
-      .catch(() => res.status(500).json({ error: 'read_failed' }));
+      .catch((err: unknown) => {
+        console.error(JSON.stringify({ msg: 'glossary read failed', route: 'GET /api/glossary' }), err);
+        res.status(500).json({ error: 'read_failed' });
+      });
   });
 
   app.post('/api/glossary', write, (req, res) => {
@@ -72,7 +76,7 @@ export function mountGlossaryRoutes(
         d.onChanged?.(orgId);
         res.status(created ? 201 : 200).json({ term: saved });
       })
-      .catch((err: unknown) => writeFailed(res, err));
+      .catch((err: unknown) => writeFailed(res, 'POST /api/glossary', err));
   });
 
   app.patch('/api/glossary/:id', write, (req, res) => {
@@ -104,6 +108,6 @@ export function mountGlossaryRoutes(
         d.onChanged?.(orgId);
         res.json({ term: saved });
       })
-      .catch((err: unknown) => writeFailed(res, err));
+      .catch((err: unknown) => writeFailed(res, 'PATCH /api/glossary/:id', err));
   });
 }
