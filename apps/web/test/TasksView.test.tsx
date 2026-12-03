@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type { Task } from '@clausetrace/shared';
-import { TasksView, sortMine } from '../src/views/TasksView.js';
+import { TasksView, sortMine, today } from '../src/views/TasksView.js';
 import { useSession } from '../src/session.js';
 import { stubApi, json } from './stubApi.js';
 
@@ -71,5 +71,39 @@ describe('TasksView', () => {
     const add = screen.getAllByRole('button', { name: 'Add task' }).at(-1)!;
     expect(add).toBeDisabled();
     expect(add).toHaveAttribute('title', "Your role (Viewer) can't do this. Ask an Admin.");
+  });
+});
+
+describe('Team tasks meeting filter', () => {
+  it('keeps every meeting on offer after one is picked', async () => {
+    const A = '3f8a1c2e-0000-4000-8000-0000000000a1';
+    const B = '3f8a1c2e-0000-4000-8000-0000000000b2';
+    const all = [t('40', { meetingId: A, meetingTitle: 'Alpha sync' }), t('41', { meetingId: B, meetingTitle: 'Beta review' })];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const u = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+      if (u.pathname === '/api/tasks') return json(u.searchParams.get('meeting') === A ? [all[0]!] : all);
+      return json([]);
+    });
+    render(<TasksView apiUrl="http://api" orgId={ORG} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Team tasks' }));
+    await screen.findByRole('option', { name: 'Beta review' });
+    fireEvent.change(screen.getByLabelText('Filter by meeting'), { target: { value: A } });
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: '41' })).not.toBeInTheDocument());
+    expect(screen.getByRole('option', { name: 'Beta review' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Alpha sync' })).toBeInTheDocument();
+  });
+});
+
+describe('today', () => {
+  it('is the local calendar date, not the UTC one', () => {
+    const was = process.env.TZ;
+    process.env.TZ = 'Asia/Kolkata';
+    try {
+      // 00:30 on 3 Dec in India is still 2 Dec in UTC.
+      expect(today(new Date('2026-12-02T19:00:00.000Z'))).toBe('2026-12-03');
+    } finally {
+      if (was === undefined) delete process.env.TZ;
+      else process.env.TZ = was;
+    }
   });
 });

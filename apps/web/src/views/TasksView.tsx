@@ -13,7 +13,9 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: 'unassigned', label: 'Unassigned' },
 ];
 
-const today = (): string => new Date().toISOString().slice(0, 10);
+/** The local calendar date: due dates are calendar days, and UTC is a day behind in the small hours of IST. */
+export const today = (now: Date = new Date()): string =>
+  `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 const isOverdue = (t: Task, day: string): boolean => t.status !== 'done' && t.dueDate !== null && t.dueDate < day;
 
 /** My tasks: overdue first, then by due date, undated after, done last. */
@@ -31,6 +33,8 @@ export function TasksView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
   const [statusFilter, setStatusFilter] = useState<TaskStatus | ''>('');
   const [meeting, setMeeting] = useState('');
   const [tasks, setTasks] = useState<Task[]>([]);
+  /** The team's tasks with no filter: the meeting menu is built from these, so picking one meeting leaves the others on offer. */
+  const [everyTask, setEveryTask] = useState<Task[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
 
@@ -41,9 +45,12 @@ export function TasksView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
         : tab === 'unassigned'
           ? { assignee: 'none' }
           : { ...(person ? { assignee: person } : {}), ...(statusFilter ? { status: statusFilter } : {}), ...(meeting ? { meeting } : {}) };
+    const filtered = tab === 'team' && (person !== '' || statusFilter !== '' || meeting !== '');
+    if (filtered) fetchTasks(apiUrl, { orgId }).then(setEveryTask).catch(() => undefined);
     fetchTasks(apiUrl, { orgId, ...q })
       .then((list) => {
         setTasks(list);
+        if (!filtered) setEveryTask(list);
         setError(null);
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not load tasks.'));
@@ -57,7 +64,7 @@ export function TasksView({ apiUrl, orgId }: { apiUrl: string; orgId: string }):
 
   const day = today();
   const shown = tab === 'mine' ? sortMine(tasks, day) : tasks;
-  const meetings = [...new Map(tasks.filter((t) => t.meetingId).map((t) => [t.meetingId!, t.meetingTitle ?? 'Meeting'])).entries()];
+  const meetings = [...new Map(everyTask.filter((t) => t.meetingId).map((t) => [t.meetingId!, t.meetingTitle ?? 'Meeting'])).entries()];
   const memberOptions = members.map((m) => ({ userId: m.userId, name: m.name || m.email }));
 
   return (
