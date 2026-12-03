@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { FakeLlm } from '@clausetrace/llm';
 import { createBriefer, type BriefDeps } from '../../src/pipeline/brief.js';
 import type { BriefMaterial } from '../../src/db/briefs.js';
+import type { AttachedDocument } from '../../src/db/meeting-documents.js';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 
@@ -141,5 +142,62 @@ describe('open tasks per person', () => {
       openTasks: async () => Promise.reject(new Error('db down')),
     });
     expect((await briefer.brief({ orgId: ORG, topic: 'x' })).openTasks).toEqual([]);
+  });
+});
+
+describe('attached documents in the brief', () => {
+  const doc = (filename: string, kind: AttachedDocument['kind'], summary: string | null): AttachedDocument => ({
+    id: filename,
+    filename,
+    kind,
+    summary,
+    excerpt: `${filename} begins here.`,
+    uploadedAt: '2026-11-20T10:00:00.000Z',
+    attachedAt: '2026-12-03T09:00:00.000Z',
+    attachedBy: null,
+  });
+  const empty = {
+    material: async () => ({ summaries: [], openQuestions: [], notCovered: [] }),
+    openItems: async () => [],
+    decisions: async () => [],
+  };
+
+  it('numbers attached documents first, in the order given, with their kind, and cites summaries', async () => {
+    const llm = new FakeLlm().reply('brief', {
+      headline: 'Tokens are changing.',
+      points: [{ text: 'The design doc sets 15-minute tokens.', sources: [1] }],
+      openQuestions: [],
+      suggestedAgenda: ['Token lifetime'],
+    });
+    const briefer = createBriefer({
+      llm,
+      ...empty,
+      attached: async () => [doc('incident.md', 'incident', 'The outage of 12 Nov.'), doc('auth.md', 'design', null)],
+    });
+    const brief = await briefer.brief({ orgId: 'o', topic: 'Auth', meetingId: 'm1', excludeMeetingId: 'm1' });
+    expect(brief.sources.slice(0, 2)).toEqual([
+      { n: 1, kind: 'document', title: 'incident.md', date: '2026-11-20', meetingId: null, docKind: 'incident' },
+      { n: 2, kind: 'document', title: 'auth.md', date: '2026-11-20', meetingId: null, docKind: 'design' },
+    ]);
+    const prompt = llm.calls[0]!.messages[1]!.content;
+    expect(prompt).toContain('[1] (incident report, 2026-11-20, "incident.md") The outage of 12 Nov.');
+    // No summary yet: the document's opening stands in for it.
+    expect(prompt).toContain('[2] (design doc, 2026-11-20, "auth.md") auth.md begins here.');
+    expect(brief.generatedBy).toBe('llm');
+  });
+
+  it('is not "empty" when the only material is an attached document, and the template cites it', async () => {
+    const briefer = createBriefer({ llm: null, ...empty, attached: async () => [doc('auth.md', 'design', 'Tokens last 15 minutes. More.')] });
+    const brief = await briefer.brief({ orgId: 'o', topic: 'Auth', meetingId: 'm1' });
+    expect(brief.generatedBy).toBe('template');
+    expect(brief.points[0]).toEqual({ text: 'Tokens last 15 minutes.', sources: [1] });
+  });
+
+  it('works as before with no meeting id', async () => {
+    const attached = vi.fn(async () => [doc('auth.md', 'design', 'x')]);
+    const briefer = createBriefer({ llm: null, ...empty, attached });
+    const brief = await briefer.brief({ orgId: 'o', topic: 'Auth' });
+    expect(attached).not.toHaveBeenCalled();
+    expect(brief.generatedBy).toBe('empty');
   });
 });

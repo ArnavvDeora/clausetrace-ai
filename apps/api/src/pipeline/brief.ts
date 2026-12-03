@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { completeJson, type Llm } from '@clausetrace/llm';
-import type { Brief, BriefSource, PersonTasks } from '@clausetrace/shared';
+import { documentKindLabel, type Brief, type BriefSource, type DocumentKind, type PersonTasks } from '@clausetrace/shared';
 import type { BriefMaterial } from '../db/briefs.js';
 import type { OpenActionItem } from '../db/actions.js';
+import type { AttachedDocument } from '../db/meeting-documents.js';
 
 /** An earlier decision, as retrieval returns it. */
 export interface DecisionRef {
@@ -21,10 +22,12 @@ export interface BriefDeps {
   decisions: (orgId: string, topic: string, excludeMeetingId?: string) => Promise<DecisionRef[]>;
   /** Open tasks grouped by person (stage 2). Absent: the brief has no task list. */
   openTasks?: (orgId: string) => Promise<PersonTasks[]>;
+  /** Documents attached to this meeting, incident and design first (spec §4). */
+  attached?: (meetingId: string) => Promise<AttachedDocument[]>;
 }
 
 export interface Briefer {
-  brief(req: { orgId: string; topic: string; excludeMeetingId?: string }): Promise<Brief>;
+  brief(req: { orgId: string; topic: string; excludeMeetingId?: string; meetingId?: string }): Promise<Brief>;
 }
 
 const AnswerSchema = z.object({
@@ -36,7 +39,7 @@ const AnswerSchema = z.object({
 
 const SYSTEM_PROMPT = [
   'You prepare a team for a meeting. You get the topic and numbered sources from the',
-  "team's own recent meetings: summaries, decisions, open action items, questions nobody",
+  "team's own recent meetings and the documents attached to this meeting: summaries, decisions, open action items, questions nobody",
   'answered, and agenda items a meeting never reached.',
   'Reply with JSON {"headline", "points": [{"text", "sources"}], "openQuestions", "suggestedAgenda"}.',
   '- headline: one sentence on where the team left off that matters for this topic.',
@@ -48,7 +51,7 @@ const SYSTEM_PROMPT = [
 ].join('\n');
 
 /** Enough to brief, few enough that a person reads all of it. */
-const LIMITS = { summary: 5, decision: 5, action: 8, question: 6, agenda: 6 } as const;
+const LIMITS = { document: 5, summary: 5, decision: 5, action: 8, question: 6, agenda: 6 } as const;
 
 /** Enough to see who owes what before the meeting, short enough to read. */
 export const BRIEF_TASK_LIMITS = { people: 8, perPerson: 5 } as const;
@@ -60,23 +63,37 @@ const firstSentence = (text: string): string => {
 
 export function createBriefer(deps: BriefDeps): Briefer {
   return {
-    async brief({ orgId, topic, excludeMeetingId }) {
-      const [material, items, decisions, people] = await Promise.all([
+    async brief({ orgId, topic, excludeMeetingId, meetingId }) {
+      const [material, items, decisions, people, documents] = await Promise.all([
         deps.material(orgId, excludeMeetingId),
         deps.openItems(orgId),
         deps.decisions(orgId, topic, excludeMeetingId).catch(() => []),
         deps.openTasks ? deps.openTasks(orgId).catch(() => []) : Promise.resolve(undefined),
+        meetingId !== undefined && deps.attached ? deps.attached(meetingId).catch(() => []) : Promise.resolve([] as AttachedDocument[]),
       ]);
 
       // Numbered once, in one order, so the prompt, the citations and the page agree.
       const sources: BriefSource[] = [];
       const lines: string[] = [];
-      const add = (kind: BriefSource['kind'], title: string, date: string, meetingId: string | null, body: string) => {
+      const add = (
+        kind: BriefSource['kind'],
+        title: string,
+        date: string,
+        sourceMeetingId: string | null,
+        body: string,
+        docKind?: DocumentKind,
+      ) => {
         const n = sources.length + 1;
-        sources.push({ n, kind, title, date, meetingId });
-        lines.push(`[${n}] (${kind}, ${date}, "${title}") ${body}`);
+        sources.push({ n, kind, title, date, meetingId: sourceMeetingId, ...(docKind ? { docKind } : {}) });
+        lines.push(`[${n}] (${docKind ? documentKindLabel(docKind) : kind}, ${date}, "${title}") ${body}`);
         return n;
       };
+
+      // Attached documents first: they are what this meeting was given to read.
+      const documentN = documents.slice(0, LIMITS.document).map((d) => ({
+        n: add('document', d.filename, d.uploadedAt.slice(0, 10), null, d.summary ?? d.excerpt ?? '', d.kind),
+        d,
+      }));
 
       const summaryN = material.summaries
         .slice(0, LIMITS.summary)
@@ -154,6 +171,10 @@ export function createBriefer(deps: BriefDeps): Briefer {
         ...base,
         headline: `Where your team left off, for "${topic}".`,
         points: [
+          ...documentN
+            .filter(({ d }) => d.summary !== null)
+            .slice(0, 2)
+            .map(({ n, d }) => ({ text: firstSentence(d.summary!), sources: [n] })),
           ...summaryN.slice(0, 3).map(({ n, s }) => ({ text: firstSentence(s.summary), sources: [n] })),
           ...decisionN.slice(0, 3).map(({ n, d }) => ({ text: d.title, sources: [n] })),
         ],

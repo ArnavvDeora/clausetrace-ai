@@ -53,6 +53,7 @@ import {
   sweepStaleMeetings,
 } from './pipeline/close.js';
 import { createBriefer } from './pipeline/brief.js';
+import { attachedDocuments } from './db/meeting-documents.js';
 import { createTicketAgent } from './pipeline/tickets.js';
 import { createTicketService, type TicketService } from './pipeline/ticket-service.js';
 import { createGitHubClient } from './integrations/github.js';
@@ -380,6 +381,7 @@ const briefer = createBriefer({
     briefMaterial(pool, orgId, excludeMeetingId ? { excludeMeetingId } : {}),
   openItems: (orgId) => openActionItems(pool, orgId),
   openTasks: (orgId) => openTasksByPerson(pool, orgId),
+  attached: (meetingId) => attachedDocuments(pool, meetingId),
   decisions: (orgId, topic, excludeMeetingId) =>
     search(
       { pool, embedder },
@@ -404,7 +406,11 @@ const summarizer = createDocumentSummarizer({
 async function briefMeeting(meetingId: string): Promise<void> {
   const meeting = await getMeeting(pool, meetingId);
   if (meeting === null) return;
-  const brief = await briefer.brief({ orgId: meeting.orgId, topic: meeting.title, excludeMeetingId: meetingId });
+  // Each attached document's summary first: one call each, shared with the attach hook.
+  for (const d of await attachedDocuments(pool, meetingId)) {
+    if (d.summary === null) await summarizer.ensure(d.id);
+  }
+  const brief = await briefer.brief({ orgId: meeting.orgId, topic: meeting.title, excludeMeetingId: meetingId, meetingId });
   await saveBrief(pool, meetingId, brief);
   broadcast({ type: 'brief:ready', meetingId, seq: `${Date.now()}-0`, brief });
 }
