@@ -489,3 +489,13 @@ describe('meeting:closed and meeting:title in the reducer (snapshot replay)', ()
     expect(s.liveTitle).toBe('Auth tokens and checkout latency');
   });
 });
+
+describe('setHighlightedSegments', () => {
+  it('sets the highlight and keeps it when applied again, unlike the bullet toggle', () => {
+    useMeetingStore.getState().setHighlightedSegments(['s7']);
+    useMeetingStore.getState().setHighlightedSegments(['s7']);
+    expect(useMeetingStore.getState().highlightedSegmentIds).toEqual(['s7']);
+    useMeetingStore.getState().highlightSegments(['s7']);
+    expect(useMeetingStore.getState().highlightedSegmentIds).toEqual([]);
+  });
+});
