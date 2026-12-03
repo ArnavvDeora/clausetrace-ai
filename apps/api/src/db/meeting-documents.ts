@@ -1,4 +1,5 @@
 import type { Pool } from 'pg';
+import { inTransaction } from './memory.js';
 import { BRIEF_KIND_ORDER, type DocumentKind } from '@clausetrace/shared';
 
 /** Enough for any meeting; the brief, the passage scan and the keyterm budget stay bounded. */
@@ -24,23 +25,27 @@ export async function attachDocument(
   pool: Pool,
   a: { orgId: string; meetingId: string; documentId: string; attachedBy: string | null },
 ): Promise<'attached' | 'already' | 'not_found' | 'too_many'> {
-  const found = await pool.query(
-    `select (select count(*)::int from meeting_documents where meeting_id = m.id) as n,
-            exists (select 1 from meeting_documents where meeting_id = m.id and document_id = d.id) as already
-       from meetings m join documents d on d.org_id = m.org_id
-      where m.id = $1 and d.id = $2 and m.org_id = $3`,
-    [a.meetingId, a.documentId, a.orgId],
-  );
-  const row = found.rows[0] as { n: number; already: boolean } | undefined;
-  if (row === undefined) return 'not_found';
-  if (row.already) return 'already';
-  if (row.n >= MAX_ATTACHED) return 'too_many';
-  await pool.query(
-    `insert into meeting_documents (meeting_id, document_id, org_id, attached_by)
-     values ($1, $2, $3, $4) on conflict do nothing`,
-    [a.meetingId, a.documentId, a.orgId, a.attachedBy],
-  );
-  return 'attached';
+  // The meeting row lock serialises attaches to one meeting, so the count below cannot go stale.
+  return inTransaction(pool, async (client) => {
+    const locked = await client.query('select 1 from meetings where id = $1 and org_id = $2 for update', [a.meetingId, a.orgId]);
+    if (locked.rowCount === 0) return 'not_found';
+    const found = await client.query(
+      `select (select count(*)::int from meeting_documents where meeting_id = $1) as n,
+              exists (select 1 from meeting_documents where meeting_id = $1 and document_id = d.id) as already
+         from documents d where d.id = $2 and d.org_id = $3`,
+      [a.meetingId, a.documentId, a.orgId],
+    );
+    const row = found.rows[0] as { n: number; already: boolean } | undefined;
+    if (row === undefined) return 'not_found';
+    if (row.already) return 'already';
+    if (row.n >= MAX_ATTACHED) return 'too_many';
+    const ins = await client.query(
+      `insert into meeting_documents (meeting_id, document_id, org_id, attached_by)
+       values ($1, $2, $3, $4) on conflict do nothing`,
+      [a.meetingId, a.documentId, a.orgId, a.attachedBy],
+    );
+    return (ins.rowCount ?? 0) > 0 ? 'attached' : 'already';
+  });
 }
 
 export async function detachDocument(pool: Pool, orgId: string, meetingId: string, documentId: string): Promise<boolean> {

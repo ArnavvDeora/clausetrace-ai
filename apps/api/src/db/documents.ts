@@ -153,6 +153,7 @@ export async function readDocument(pool: Pool, id: string): Promise<DocumentRow 
 
 /** First writer wins: a summary, once made, is the document's. */
 export async function saveSummaryIfMissing(pool: Pool, documentId: string, summary: string): Promise<boolean> {
+  if (summary.trim() === '') return false;
   const res = await pool.query('update documents set summary = $2 where id = $1 and summary is null', [documentId, summary]);
   return (res.rowCount ?? 0) > 0;
 }

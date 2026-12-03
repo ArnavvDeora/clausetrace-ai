@@ -81,6 +81,25 @@ describe('attaching documents to a meeting', () => {
     expect(await attachedDocuments(pool, meeting)).toHaveLength(MAX_ATTACHED);
   });
 
+  it('never exceeds the cap under concurrent attaches', async () => {
+    const meeting = await createMeeting(pool, { orgId, title: 'Race', severity: 'SEV-3' });
+    for (let i = 0; i < MAX_ATTACHED - 1; i++) {
+      await attachDocument(pool, { orgId, meetingId: meeting, documentId: await doc(`r${i}.md`), attachedBy: null });
+    }
+    const extra = await Promise.all([doc('x1.md'), doc('x2.md'), doc('x3.md')]);
+    const results = await Promise.all(extra.map((id) => attachDocument(pool, { orgId, meetingId: meeting, documentId: id, attachedBy: null })));
+    expect(results.filter((r) => r === 'attached')).toHaveLength(1);
+    expect(results.filter((r) => r === 'too_many')).toHaveLength(2);
+    expect(await attachedDocuments(pool, meeting)).toHaveLength(MAX_ATTACHED);
+  });
+
+  it('answers "already" for the same document attached concurrently', async () => {
+    const meeting = await createMeeting(pool, { orgId, title: 'Twice', severity: 'SEV-3' });
+    const id = await doc('twice.md');
+    const results = await Promise.all([1, 2].map(() => attachDocument(pool, { orgId, meetingId: meeting, documentId: id, attachedBy: null })));
+    expect(results.sort()).toEqual(['already', 'attached']);
+  });
+
   it('detaches in its own team only', async () => {
     const meeting = await createMeeting(pool, { orgId, title: 'Detach', severity: 'SEV-3' });
     const id = await doc('detach.md');

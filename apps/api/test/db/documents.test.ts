@@ -170,6 +170,13 @@ describe('document kind and summary', () => {
     expect((await setDocumentKind(pool, orgId, document.id, 'incident'))?.kind).toBe('incident');
   });
 
+  it('refuses to cache an empty summary', async () => {
+    const { document } = await storeDocument(pool, write(`sum-empty-${randomUUID()}`));
+    expect(await saveSummaryIfMissing(pool, document.id, '  \n ')).toBe(false);
+    expect((await readDocument(pool, document.id))?.summary).toBeNull();
+    expect(await saveSummaryIfMissing(pool, document.id, 'Real.')).toBe(true);
+  });
+
   it('caches a summary once and never overwrites it', async () => {
     const { document } = await storeDocument(pool, write(`sum-${randomUUID()}`));
     expect(await saveSummaryIfMissing(pool, document.id, 'First.')).toBe(true);
