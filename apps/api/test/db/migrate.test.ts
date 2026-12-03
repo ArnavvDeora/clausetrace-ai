@@ -57,4 +57,22 @@ describe('runMigrations', () => {
     );
     expect(rows[0]?.exists).toBe(true);
   });
+
+  it('adds document kinds, summaries and meeting attachments (021)', async () => {
+    await runMigrations(pool); // the real migrations directory; this file otherwise runs only probes
+    const cols = await pool.query(
+      `select column_name, column_default, is_nullable from information_schema.columns
+        where table_name = 'documents' and column_name in ('kind', 'summary') order by column_name`,
+    );
+    expect(cols.rows).toEqual([
+      { column_name: 'kind', column_default: "'other'::document_kind", is_nullable: 'NO' },
+      { column_name: 'summary', column_default: null, is_nullable: 'YES' },
+    ]);
+    const md = await pool.query(
+      `select column_name from information_schema.columns where table_name = 'meeting_documents' order by column_name`,
+    );
+    expect(md.rows.map((r) => r.column_name)).toEqual(['attached_at', 'attached_by', 'document_id', 'meeting_id', 'org_id']);
+    const rls = await pool.query(`select relrowsecurity from pg_class where relname = 'meeting_documents'`);
+    expect(rls.rows[0].relrowsecurity).toBe(true);
+  });
 });
