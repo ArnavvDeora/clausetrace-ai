@@ -170,6 +170,9 @@ export function MeetingView({ apiUrl, meetingId }: { apiUrl: string; meetingId: 
         {middleTab === 'notes' ? (
           <NotesPanel
             bare
+            apiUrl={apiUrl}
+            meetingId={meetingId}
+            {...(orgId !== undefined ? { orgId } : {})}
             {...(github
               ? {
                   fileTicket: (b) => fileTicket(apiUrl, meetingId, b),

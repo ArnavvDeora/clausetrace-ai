@@ -1,7 +1,10 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
 import { NotesPanel } from '../src/panels/NotesPanel.js';
 import { useMeetingStore, emptyState } from '../src/store/meetingStore.js';
+import { stubApi, json } from './stubApi.js';
+
+vi.mock('../src/socket/tasks.js', () => ({ connectTaskSocket: () => () => undefined }));
 
 beforeEach(() => useMeetingStore.setState(emptyState()));
 
@@ -51,5 +54,11 @@ describe('NotesPanel citations', () => {
       'aria-pressed',
       'true',
     );
+  });
+
+  it('loads the meeting’s tasks so its action items can be edited', async () => {
+    const spy = stubApi({ 'GET /api/tasks': () => json([]), 'GET /api/members': () => json([]) });
+    render(<NotesPanel apiUrl="http://api" meetingId="3f8a1c2e-0000-4000-8000-000000000042" />);
+    await waitFor(() => expect(spy.mock.calls.some(([u]) => String(u).includes('meeting=3f8a1c2e-0000-4000-8000-000000000042'))).toBe(true));
   });
 });
