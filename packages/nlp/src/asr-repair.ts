@@ -117,6 +117,8 @@ export type AliasRule = readonly [RegExp, string];
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Shorter than this, a spelling is part of too many ordinary sentences. */
 const MIN_SPELLING = 3;
+/** A longer spelling is a sentence, not a mishearing. */
+const MAX_SPELLING = 60;
 
 /**
  * A team's own mishearings ("razor pay" for Razorpay) as rules of the same shape as
@@ -131,9 +133,11 @@ export function compileSoundsLike(
   const seen = new Set<string>();
   for (const { term, soundsLike } of entries) {
     for (const raw of soundsLike) {
-      const spelling = raw.trim().replace(/\s+/g, ' ');
+      // Split on every separator the rule will match, so no piece is a bare '-' that
+      // overlaps the joiner (that backtracks catastrophically on a hyphen run).
+      const spelling = raw.split(/[\s-]+/).filter(Boolean).join(' ');
       const key = spelling.toLowerCase();
-      if (spelling.length < MIN_SPELLING || !/[a-z]/i.test(spelling) || spelling === term || seen.has(key)) continue;
+      if (spelling.length < MIN_SPELLING || spelling.length > MAX_SPELLING || !/[a-z]/i.test(spelling) || spelling === term || seen.has(key)) continue;
       seen.add(key);
       pairs.push({ spelling, term });
     }

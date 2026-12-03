@@ -128,4 +128,19 @@ describe('team sounds-like rules', () => {
     expect(repair('tv medium on the card page', ['t3.medium'], rules)).toBe('t3.medium on the cart page');
     expect(repair('tv medium on the card page', ['t3.medium'])).toBe('t3.medium on the card page');
   });
+
+  it('compiles a hyphen-run spelling safely and stays fast on long hyphen lines', () => {
+    const run = compileSoundsLike([{ term: 'AB', soundsLike: ['a - - - - - - - - b', 'x'.repeat(61)] }]);
+    expect(run).toHaveLength(1);
+    expect(applyAliases('a-b and a - b', run)).toBe('AB and AB');
+    const line = '- '.repeat(500) + '-'.repeat(1000);
+    const start = performance.now();
+    applyAliases(line, run);
+    applyAliases(`a${'-'.repeat(60)}c`, run);
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+
+  it('matches across several separators', () => {
+    expect(applyAliases('the razer -  pay hook', rules)).toBe('the Razorpay hook');
+  });
 });

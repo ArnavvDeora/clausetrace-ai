@@ -13,6 +13,7 @@ describe('capKeyterms (shared by the api and the worker)', () => {
   it('never spends more than 300 tokens', () => {
     const long = Array.from({ length: 50 }, (_, i) => `a-rather-long-keyterm-${i}-xxxxxxxxx`);
     const out = capKeyterms(long);
+    expect(out.length).toBeGreaterThan(0);
     expect(out.reduce((n, t) => n + estimateTokens(t), 0)).toBeLessThanOrEqual(MAX_KEYTERM_TOKENS);
   });
 });
