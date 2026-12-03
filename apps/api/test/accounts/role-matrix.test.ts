@@ -77,6 +77,13 @@ const rows: Row[] = [
     call: () => request(app).post('/api/documents?name=a.txt').set('content-type', 'application/octet-stream').send(Buffer.from('hello')),
   },
   { action: 'delete a document', min: 'member', call: () => request(app).delete('/api/documents/3f8a1c2e-0000-4000-8000-0000000000dd') },
+  { action: 'read the glossary', min: 'viewer', call: () => request(app).get('/api/glossary') },
+  { action: 'add a glossary term', min: 'member', call: () => request(app).post('/api/glossary').send({ term: `Matrix ${Date.now()}` }) },
+  {
+    action: 'edit a glossary term',
+    min: 'member',
+    call: () => request(app).patch('/api/glossary/3f8a1c2e-0000-4000-8000-0000000000ee').send({ status: 'dismissed' }),
+  },
 ];
 
 describe('the role matrix (meetings, notes, documents)', () => {

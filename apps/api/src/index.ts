@@ -524,6 +524,10 @@ const httpServer = createHttpServer(
       (orgId, documentId) => suggestFromDocument(pool, orgId, documentId),
       (err) => console.error(JSON.stringify({ msg: 'glossary suggestion failed', source: 'document' }), err),
     ),
+    onGlossaryChanged: (orgId) =>
+      void glossaries.refresh(orgId).catch((err: unknown) =>
+        console.error(JSON.stringify({ msg: 'glossary reload failed', orgId }), err),
+      ),
     onConsume: consume,
     search: (req) => search({ pool, embedder }, req),
     ask: (q) => answerQuestion({ llm, search: (req) => search({ pool, embedder }, req) }, q),

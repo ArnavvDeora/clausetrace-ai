@@ -35,6 +35,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { findMeetingByExternal, linkPlatform } from './db/platforms.js';
 import { mountDocumentRoutes } from './routes/documents.js';
 import { mountTaskRoutes } from './routes/tasks.js';
+import { mountGlossaryRoutes } from './routes/glossary.js';
 import { mountGraphRoutes } from './routes/graph.js';
 import { mountAnalyticsRoutes } from './routes/analytics.js';
 import type { DocumentIngest } from './documents/ingest.js';
@@ -160,6 +161,8 @@ export interface ServerDeps {
   onMemberRemoved?: (userId: string, orgId: string) => void;
   /** A task changed through the api: index.ts tells the team's open pages. */
   onTaskChanged?: (event: TaskUpdateEvent) => void;
+  /** Told after every glossary write, so that team's repair rules and spelling reference reload. */
+  onGlossaryChanged?: (orgId: string) => void;
 }
 
 export interface PlatformsConfig {
@@ -734,7 +737,13 @@ export function createServer(deps: ServerDeps = {}): Express {
     });
 
     mountDocumentRoutes(app, { pool, ingest: deps.documents, orgOf, requireWrite: requireRole('member') });
-    mountTaskRoutes(app, { pool, orgOf, ...(deps.onTaskChanged ? { announce: deps.onTaskChanged } : {}) });
+    mountGlossaryRoutes(app, {
+      pool,
+      orgOf,
+      requireWrite: requireRole('member'),
+      ...(deps.onGlossaryChanged ? { onChanged: deps.onGlossaryChanged } : {}),
+    });
+    mountTaskRoutes(app, { pool, orgOf,...(deps.onTaskChanged ? { announce: deps.onTaskChanged } : {}) });
     mountGraphRoutes(app, { pool, orgOf });
     mountAnalyticsRoutes(app, { pool, orgOf });
 
