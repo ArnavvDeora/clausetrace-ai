@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyAliases, compileSoundsLike, repair, repairAliases } from '../src/index.js';
+import { applyAliases, combinedMatcher, compileSoundsLike, repair, repairAliases } from '../src/index.js';
 
 const DICTIONARY = ['payment-svc', 'checkout-api', 'pgbouncer', 'kubernetes', 'ERR_5011'];
 
@@ -142,5 +142,33 @@ describe('team sounds-like rules', () => {
 
   it('matches across several separators', () => {
     expect(applyAliases('the razer -  pay hook', rules)).toBe('the Razorpay hook');
+  });
+
+  it('builds the combined matcher once per rule set and reuses it', () => {
+    const set = compileSoundsLike([{ term: 'Razorpay', soundsLike: ['razer pay', 'raser pay'] }]);
+    const first = combinedMatcher(set);
+    expect(applyAliases('the razer pay and raser pay', set)).toBe('the Razorpay and Razorpay');
+    expect(applyAliases('razer pay again', set)).toBe('Razorpay again');
+    expect(combinedMatcher(set)).toBe(first);
+    expect(combinedMatcher(compileSoundsLike([{ term: 'Razorpay', soundsLike: ['razer pay'] }]))).not.toBe(first);
+  });
+
+  describe('hyphenated dictionary terms are text, never patterns', () => {
+    it('repairs a term with regex characters without throwing', () => {
+      expect(() => repair('use the C++ sdk', ['C++-sdk'])).not.toThrow();
+      expect(repair('use the C++ sdk', ['C++-sdk'])).toBe('use the C++-sdk');
+    });
+
+    it('stays fast on a catastrophic-backtracking term', () => {
+      const line = 'a'.repeat(29);
+      const start = performance.now();
+      repair(line, ['(a+)+-zzzz']);
+      expect(performance.now() - start).toBeLessThan(100);
+    });
+
+    it('inserts a term containing $& literally', () => {
+      expect(repair('the pay svc-x here', ['pay-$&-svc'])).toBe('the pay svc-x here');
+      expect(repair('the pay $& svc here', ['pay-$&-svc'])).toBe('the pay-$&-svc here');
+    });
   });
 });

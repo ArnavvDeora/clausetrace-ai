@@ -743,7 +743,7 @@ export function createServer(deps: ServerDeps = {}): Express {
       requireWrite: requireRole('member'),
       ...(deps.onGlossaryChanged ? { onChanged: deps.onGlossaryChanged } : {}),
     });
-    mountTaskRoutes(app, { pool, orgOf,...(deps.onTaskChanged ? { announce: deps.onTaskChanged } : {}) });
+    mountTaskRoutes(app, { pool, orgOf, ...(deps.onTaskChanged ? { announce: deps.onTaskChanged } : {}) });
     mountGraphRoutes(app, { pool, orgOf });
     mountAnalyticsRoutes(app, { pool, orgOf });
 

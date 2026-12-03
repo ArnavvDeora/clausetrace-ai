@@ -42,8 +42,11 @@ export function repair(text: string, dictionary: string[], teamAliases: readonly
   let repaired = aliased;
   for (const term of terms) {
     if (!term.includes('-')) continue;
-    const spaced = term.replace(/-/g, '[ -]');
-    repaired = repaired.replace(new RegExp(`\\b${spaced}\\b`, 'gi'), term);
+    // The term is text: every character literal, only its hyphens also match a space, and
+    // it goes in through a function so `$&` is never expanded.
+    const spaced = escapeRegExp(term).replace(/-/g, '[ -]');
+    const pattern = new RegExp(`(?<![A-Za-z0-9_])${spaced}(?![A-Za-z0-9_])`, 'gi');
+    repaired = repaired.replace(pattern, () => term);
   }
 
   return repaired.replace(/[A-Za-z][A-Za-z0-9_]*/g, (token) => {
@@ -149,6 +152,18 @@ export function compileSoundsLike(
   });
 }
 
+const matchers = new WeakMap<readonly AliasRule[], RegExp>();
+
+/** The one alternation for a rule set, built once per set (a team's cache entry), not per line. */
+export function combinedMatcher(rules: readonly AliasRule[]): RegExp {
+  let combined = matchers.get(rules);
+  if (combined === undefined) {
+    combined = new RegExp(rules.map(([p]) => `(${p.source})`).join('|'), 'gi');
+    matchers.set(rules, combined);
+  }
+  return combined;
+}
+
 /**
  * Applies compiled sounds-like rules in ONE pass over the text: the patterns are joined
  * into a single alternation (longest first, as compiled), so a term just written ("Falcon
@@ -158,7 +173,7 @@ export function compileSoundsLike(
  */
 export function applyAliases(text: string, rules: readonly AliasRule[]): string {
   if (rules.length === 0) return text;
-  const combined = new RegExp(rules.map(([p]) => `(${p.source})`).join('|'), 'gi');
+  const combined = combinedMatcher(rules);
   return text.replace(combined, (...args: unknown[]) => {
     const groups = args.slice(1, rules.length + 1);
     return rules[groups.findIndex((g) => g !== undefined)]![1];

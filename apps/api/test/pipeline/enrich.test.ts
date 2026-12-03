@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
 import type { Pool } from 'pg';
 import type { ServerEvent, StageLine, TranscriptSegmentEvent } from '@clausetrace/shared';
 import { RegexEntityExtractor, compileSoundsLike } from '@clausetrace/nlp';
@@ -357,5 +357,19 @@ describe('team sounds-like in prepare()', () => {
     expect(ours.prepare('the card total is wrong').text).toBe('the cart total is wrong');
     expect(theirs.prepare('the card total is wrong').text).toBe('the card total is wrong');
     expect(none.prepare('the card total is wrong').text).toBe('the card total is wrong');
+  });
+  it('falls back to the built-in repair, and logs once, when the team glossary throws', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      const e = createEnricher({
+        pool, meetingId, extractor: new RegexEntityExtractor(), keyterms: ['payment-svc'], search: async () => [], emit: () => undefined,
+        teamGlossary: () => { throw new Error('bad rule'); },
+      });
+      expect(e.prepare('the payment svc and engine x').text).toBe('the payment-svc and Nginx');
+      e.prepare('again');
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -1,6 +1,6 @@
 export { redact } from './redactor.js';
 export type { Redaction, RedactionKind } from './redactor.js';
-export { repair, repairAliases, applyAliases, compileSoundsLike } from './asr-repair.js';
+export { repair, repairAliases, applyAliases, compileSoundsLike, combinedMatcher } from './asr-repair.js';
 export type { AliasRule } from './asr-repair.js';
 export { normalise } from './normalizer.js';
 export type { LiveEntity, LiveMention } from './normalizer.js';
